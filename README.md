@@ -1,7 +1,7 @@
 # 简浏览器 · Jian Browser
 
 <p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="88" alt="简浏览器图标">
+  <img src="docs/jian-orbit.svg" width="88" alt="简浏览器图标">
 </p>
 
 <p align="center"><strong>清爽、可控、重视隐私的 Android 浏览器</strong><br>一个基于 GeckoView 的独立浏览器，适合日常网页浏览、视频试看和资料下载。</p>
@@ -17,17 +17,21 @@
 
 ## 现在的界面
 
-以下截图来自 Redmi K70 上的简浏览器 2.44，展示当前版本的首页、网页工具和标签页界面。
+以下为简浏览器 2.51 在 Redmi K70 上的日间和夜间界面。
 
 <p align="center">
-  <img src="docs/screenshots/2.44/home-2.44-full.png" width="31%" alt="简浏览器首页">
-  <img src="docs/screenshots/2.44/tools-full.png" width="31%" alt="简浏览器网页工具菜单">
-  <img src="docs/screenshots/2.44/tabs-full.png" width="31%" alt="简浏览器标签页">
+  <img src="docs/screenshots/2.51/settings.png" width="31%" alt="设置">
+  <img src="docs/screenshots/2.51/general.png" width="31%" alt="通用设置">
+  <img src="docs/screenshots/2.51/about.png" width="31%" alt="关于简浏览器">
 </p>
 
 ## 主要功能
 
 ### 浏览网页
+
+- 点按夜间模式切换深浅，长按可跟随系统或调整网页深色显示
+- 长按并拖动菜单图标调整顺序，松手保存
+- 书签支持预览和分类，历史记录按网站合并
 
 - 基于 GeckoView，支持现代网页和常见 Web API
 - 搜索引擎可以随时切换
@@ -39,7 +43,7 @@
 
 ### 视频与下载
 
-- 嗅探资源默认关闭，按需开启
+- 嗅探资源默认关闭，按需开启。识别到的视频标题会用于播放器和下载文件名
 - 支持查看媒体类型、画质、时长和大小等可用信息
 - 支持网页视频试看和独立播放器播放
 - 支持可用画质切换、画中画和点播前后跳转
@@ -50,7 +54,8 @@
 
 ### 内容与隐私
 
-- 广告拦截支持全局开关和网站设置
+- 支持手动标记广告、撤销隐藏和按站点设置拦截规则
+- 地址栏盾牌显示连接验证状态。安全模式可限制网页脚本及外部应用唤起
 - 网页翻译支持点按开启或关闭，长按进入设置
 - 支持普通标签和无痕标签
 - 支持网站显示模式，可切换移动版、桌面版或跟随设置
@@ -61,11 +66,11 @@
 
 ## 下载与自动更新
 
-当前稳定版为 **2.46**，支持 Android 8.0 及以上的 ARM64 手机。
+当前稳定版为 **2.51**，支持 Android 8.0 及以上的 ARM64 手机。
 
-- [下载 APK](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.46/jian-browser-2.46-arm64.apk)
-- [SHA-256 校验文件](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.46/SHA256-2.46.txt)
-- [2.46 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.46)
+- [下载 APK](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.51/jian-browser-2.51-arm64.apk)
+- [SHA-256 校验文件](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.51/SHA256-2.51.txt)
+- [2.51 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.51)
 - [在线更新清单](https://raw.githubusercontent.com/yan450863-ui/jian-browser/main/updates/browser.json)
 
 应用会在前台定期检查更新，也可以进入「设置 → 关于 → 检查更新」。下载后会校验安装包，安装仍由用户确认。
