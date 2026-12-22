@@ -1,7 +1,7 @@
 # 简浏览器 · Jian Browser
 
 <p align="center">
-  <img src="docs/brand/github-social-preview.png" alt="简浏览器品牌横幅">
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="88" alt="简浏览器图标">
 </p>
 
 <p align="center"><strong>清爽、可控、重视隐私的 Android 浏览器</strong><br>一个基于 GeckoView 的独立浏览器，适合日常网页浏览、视频试看和资料下载。</p>
@@ -61,11 +61,11 @@
 
 ## 下载与自动更新
 
-当前稳定版为 **2.45**，支持 Android 8.0 及以上的 ARM64 手机。
+当前稳定版为 **2.46**，支持 Android 8.0 及以上的 ARM64 手机。
 
-- [下载 APK](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.45/jian-browser-2.45-arm64.apk)
-- [SHA-256 校验文件](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.45/SHA256-2.45.txt)
-- [2.45 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.45)
+- [下载 APK](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.46/jian-browser-2.46-arm64.apk)
+- [SHA-256 校验文件](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.46/SHA256-2.46.txt)
+- [2.46 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.46)
 - [在线更新清单](https://raw.githubusercontent.com/yan450863-ui/jian-browser/main/updates/browser.json)
 
 应用会在前台定期检查更新，也可以进入「设置 → 关于 → 检查更新」。下载后会校验安装包，安装仍由用户确认。
