@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/newTab"
+        android:icon="@drawable/jian_chrome_add"
+        android:title="@string/jian_tabs_new_tab"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/changeTabLayout"
+        android:title="@string/jian_tabs_switch_to_grid"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/removeTabs"
+        android:title="@string/jian_tabs_close"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/selectTabsToClose"
+        android:title="@string/jian_tabs_select_to_close"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/sortTabs"
+        android:title="@string/jian_tabs_sort"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/recentlyClosedTabs"
+        android:title="@string/jian_tabs_recent"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/dismissTabs"
+        android:title="@string/jian_tabs_dismiss"
+        app:showAsAction="never" />
+</menu>

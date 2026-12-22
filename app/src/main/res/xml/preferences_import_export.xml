@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <Preference
+        android:key="bookmarks_busy"
+        android:selectable="false"
+        android:title="@string/jian_bookmarks_busy" />
+
+    <PreferenceCategory android:title="@string/jian_html_bookmarks">
+        <Preference
+            android:key="import_html_bookmarks"
+            android:title="@string/jian_html_import"
+            android:summary="@string/jian_html_import_hint"
+            android:singleLineTitle="false" />
+        <Preference
+            android:key="export_html_bookmarks"
+            android:title="@string/jian_html_export"
+            android:summary="@string/jian_html_export_hint"
+            android:singleLineTitle="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/backup_bookmarks">
+        <Preference
+            android:key="@string/key_import_bookmarks"
+            android:singleLineTitle="false"
+            android:title="@string/import_backup"/>
+        <Preference
+            android:key="@string/key_export_bookmarks"
+            android:singleLineTitle="false"
+            android:title="@string/export_bookmarks"/>
+        <Preference
+            android:key="@string/key_clear_bookmarks"
+            android:singleLineTitle="false"
+            android:title="@string/clear_bookmarks"/>
+    </PreferenceCategory>
+
+    <!--<PreferenceCategory android:title="@string/backup_tabs">
+        <Preference
+            android:key="export_tab"
+            android:singleLineTitle="false"
+            android:title="@string/export_tabs"/>
+        <Preference
+            android:key="import_tab"
+            android:singleLineTitle="false"
+            android:title="@string/import_tabs"/>
+    </PreferenceCategory>-->
+
+    <PreferenceCategory android:title="@string/backup_settings">
+        <Preference
+            android:key="@string/key_import_settings"
+            android:singleLineTitle="false"
+            android:title="@string/import_settings"/>
+        <Preference
+            android:key="@string/key_export_settings"
+            android:singleLineTitle="false"
+            android:title="@string/export_settings"/>
+        <Preference
+            android:key="@string/key_clear_settings"
+            android:singleLineTitle="false"
+            android:title="@string/clear_settings"/>
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

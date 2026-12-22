@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/toolbar_appbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/jian_browser_system_fill"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <LinearLayout
+            android:id="@+id/tabActionRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/clearGroup"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/jian_clear_group"
+                android:tooltipText="@string/jian_clear_group"
+                app:srcCompat="@drawable/jian_chrome_clean"
+                app:tint="@color/jian_browser_ink" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/searchTabs"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/jian_tabs_search"
+                android:tooltipText="@string/jian_tabs_search"
+                app:srcCompat="@drawable/mozac_ic_search_24"
+                app:tint="@color/jian_browser_ink" />
+
+            <include android:id="@+id/privateModeSwitch" layout="@layout/jian_tab_private_switch" />
+
+            <androidx.appcompat.widget.Toolbar
+                android:id="@+id/toolbar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                app:contentInsetEnd="4dp"
+                app:contentInsetStart="0dp"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium"
+                app:titleMarginStart="4dp"
+                app:titleMarginEnd="4dp"
+                app:titleTextColor="@color/jian_browser_system_ink" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tabSearchRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="8dp"
+            android:visibility="gone">
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/tabSearchClose"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="@string/jian_tabs_search_close"
+                android:tooltipText="@string/jian_tabs_search_close"
+                app:srcCompat="@drawable/mozac_ic_cross_24"
+                app:tint="@color/jian_browser_system_ink" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:addStatesFromChildren="true"
+                android:background="@drawable/jian_tab_search_field"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatEditText
+                    android:id="@+id/tabSearchInput"
+                    style="@style/JianLibrarySearch"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="@string/jian_tabs_search_hint"
+                    android:imeOptions="actionDone|flagNoFullscreen|flagNoPersonalizedLearning"
+                    android:importantForAutofill="no"
+                    android:inputType="textFilter|textNoSuggestions"
+                    android:maxLength="160"
+                    android:saveEnabled="false"
+                    android:singleLine="true" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/tabSearchClear"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:contentDescription="@string/jian_tabs_search_clear"
+                    android:tooltipText="@string/jian_tabs_search_clear"
+                    android:visibility="invisible"
+                    app:srcCompat="@drawable/mozac_ic_cross_circle_24"
+                    app:tint="@color/jian_browser_muted" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/tabsTray"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@+id/tabCloseFeedback"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/tabEmptyState"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/tabSearchEmpty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:textColor="@color/jian_browser_muted" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabEmptyCreate"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="48dp"
+            android:textAllCaps="false"
+            android:visibility="gone"
+            app:icon="@drawable/mozac_ic_tab_new_24"
+            app:iconGravity="textStart" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@id/tabCloseFeedback"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/jian_browser_system_fill"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/toolbar_appbar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/tabCloseStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:paddingVertical="8dp"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@color/jian_browser_ink" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/tabCloseUndo"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:text="@string/jian_tabs_undo_close"
+            android:textAllCaps="false" />
+
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

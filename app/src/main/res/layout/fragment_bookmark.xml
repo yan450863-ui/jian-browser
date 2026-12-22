@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusableInTouchMode="true"
+        xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
+
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/toolbar_appbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/jian_browser_surface"
+            app:elevation="0dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="52dp">
+
+                <androidx.appcompat.widget.Toolbar
+                    android:id="@+id/tool_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:minHeight="48dp"
+                    app:titleTextColor="@color/jian_browser_library_ink" />
+
+                <TextView
+                    android:id="@+id/bookmarkFolderTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_marginHorizontal="96dp"
+                    android:gravity="center"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/jian_browser_library_ink"
+                    android:textSize="16sp" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/bookmarkSearchRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="56dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="12dp">
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/bookmarkSearchClose"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:contentDescription="@string/jian_bookmarks_search_close"
+                    android:tooltipText="@string/jian_bookmarks_search_close"
+                    android:visibility="gone"
+                    app:srcCompat="@drawable/mozac_ic_cross_24"
+                    app:tint="@color/jian_browser_library_ink" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:addStatesFromChildren="true"
+                    android:background="@drawable/jian_tab_search_field"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatEditText
+                        android:id="@+id/bookmarkSearchInput"
+                        style="@style/JianLibrarySearch"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="@string/jian_bookmarks_search"
+                        android:imeOptions="actionDone|flagNoFullscreen|flagNoPersonalizedLearning"
+                        android:importantForAutofill="no"
+                        android:inputType="textFilter|textNoSuggestions"
+                        android:maxLength="160"
+                        android:saveEnabled="false"
+                        android:singleLine="true" />
+
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/bookmarkSearchClear"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:contentDescription="@string/jian_tabs_search_clear"
+                        android:tooltipText="@string/jian_tabs_search_clear"
+                        android:visibility="invisible"
+                        app:srcCompat="@drawable/mozac_ic_cross_circle_24"
+                        app:tint="@color/jian_browser_muted" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <androidx.coordinatorlayout.widget.CoordinatorLayout
+            android:id="@+id/coordinator"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            app:elevation="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/toolbar_appbar">
+
+            <com.google.android.material.appbar.AppBarLayout
+                android:id="@+id/subBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.PathView
+                    android:id="@+id/pathView"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:background="@color/jian_browser_surface"
+                    app:layout_scrollFlags="scroll|enterAlways" />
+            </com.google.android.material.appbar.AppBarLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:foreground="?android:windowContentOverlay"
+                app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+                <com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkRecyclerView
+                    android:id="@+id/recyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <ScrollView
+                    android:id="@+id/bookmarksEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fillViewport="true"
+                    android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="16dp">
+
+                    <ImageView
+                        android:id="@+id/emptySymbol"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_marginBottom="12dp"
+                        android:importantForAccessibility="no"
+                        android:padding="14dp"
+                        app:srcCompat="@drawable/jian_chrome_bookmark"
+                        app:tint="@color/jian_browser_library_ink" />
+
+                    <TextView
+                        android:id="@+id/bookmarksEmptyMessage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite"
+                        android:gravity="center"
+                        android:text="@string/jian_bookmarks_empty"
+                        android:textAppearance="?attr/textAppearanceTitleMedium"
+                        android:textColor="@color/jian_browser_ink" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/bookmarksEmptyAdd"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        app:backgroundTint="@color/jian_browser_library_fill"
+                        android:minHeight="48dp"
+                        android:text="@string/jian_bookmarks_add"
+                        android:textAllCaps="false"
+                        android:textColor="@color/jian_browser_library_ink"
+                        app:icon="@drawable/jian_chrome_bookmark_add"
+                        app:iconGravity="textStart"
+                        app:iconTint="@color/jian_browser_library_ink" />
+                </LinearLayout>
+                </ScrollView>
+
+            </FrameLayout>
+
+        </androidx.coordinatorlayout.widget.CoordinatorLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>

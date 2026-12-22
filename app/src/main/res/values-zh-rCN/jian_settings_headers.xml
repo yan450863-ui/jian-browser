@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_header_browsing">浏览体验</string>
+    <string name="jian_header_privacy_data">隐私与数据</string>
+    <string name="jian_header_management">网页资料</string>
+    <string name="jian_header_extensions">扩展管理</string>
+    <string name="jian_header_application">应用</string>
+    <string name="jian_header_backup_title">个人中心</string>
+    <string name="jian_header_general_summary">搜索引擎、翻译、标签页</string>
+    <string name="jian_header_customization_summary">首页、导航栏、字体</string>
+    <string name="jian_header_privacy_summary">清除浏览数据和站点权限</string>
+    <string name="jian_header_backup_summary">HTML 书签导入导出、备份与恢复</string>
+    <string name="jian_header_advanced_summary">外部下载器、远程调试</string>
+    <string name="jian_settings_search">搜索设置</string>
+    <string name="jian_settings_quick_results">设置项</string>
+    <string name="jian_settings_no_results">没有匹配的设置</string>
+    <string name="jian_settings_ad_terms">广告 广告拦截 拦截规则 uBlock</string>
+    <string name="jian_settings_script_terms">油猴 用户脚本 Tampermonkey</string>
+    <string name="jian_settings_bookmark_terms">书签管理 收藏</string>
+    <string name="jian_settings_translation_terms">翻译语言 网页翻译 目标语言</string>
+    <string name="jian_settings_engine_terms">搜索引擎 必应 Bing</string>
+</resources>

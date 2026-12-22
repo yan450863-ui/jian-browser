@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/open"
+        android:title="@string/open" />
+
+    <item
+        android:id="@+id/openNew"
+        android:title="@string/open_new" />
+
+    <item
+        android:id="@+id/openBg"
+        android:title="@string/open_bg" />
+
+    <item
+        android:id="@+id/showBookmarkFolder"
+        android:title="@string/jian_bookmarks_show_folder"
+        android:visible="false" />
+
+    <item
+        android:id="@+id/addShortcut"
+        android:title="@string/jian_browser_quick_access" />
+
+    <item
+        android:id="@+id/editBookmark"
+        android:title="@string/edit_bookmark" />
+
+    <item
+        android:id="@+id/share"
+        android:title="@string/mozac_selection_context_menu_share" />
+
+    <item
+        android:id="@+id/moveBookmark"
+        android:title="@string/move_bookmark" />
+
+    <item
+        android:id="@+id/bookmarkMoveUp"
+        android:title="@string/jian_bookmark_move_up" />
+
+    <item
+        android:id="@+id/bookmarkMoveDown"
+        android:title="@string/jian_bookmark_move_down" />
+
+    <item
+        android:id="@+id/deleteBookmark"
+        android:title="@string/delete_bookmark" />
+</menu>

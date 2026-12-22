@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/history"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical"
+    android:background="@color/jian_browser_surface">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:background="@color/jian_browser_surface">
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/history_back"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="@string/jian_browser_back"
+            app:srcCompat="@drawable/jian_chrome_back"
+            app:tint="@color/jian_browser_library_ink" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="56dp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/jian_browser_history"
+            android:textColor="@color/jian_browser_library_ink"
+            android:textSize="16sp" />
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/history_clean"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="@string/jian_cleanup"
+            app:srcCompat="@drawable/jian_chrome_clean"
+            app:tint="@color/jian_browser_library_ink" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/jian_browser_surface"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:addStatesFromChildren="true"
+            android:background="@drawable/jian_tab_search_field"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/history_search"
+                style="@style/JianLibrarySearch"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:hint="@string/jian_search_history_hint"
+                android:imeOptions="actionDone|flagNoFullscreen|flagNoPersonalizedLearning"
+                android:importantForAutofill="no"
+                android:inputType="textFilter|textNoSuggestions"
+                android:maxLength="160"
+                android:saveEnabled="false"
+                android:singleLine="true" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/history_search_clear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="@string/jian_tabs_search_clear"
+                android:visibility="invisible"
+                app:srcCompat="@drawable/mozac_ic_cross_circle_24"
+                app:tint="@color/jian_browser_muted" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        app:layoutManager="LinearLayoutManager"
+        tools:context=".history.HistoryActivity"
+        tools:listitem="@layout/history_list_item" />
+
+    <LinearLayout
+        android:id="@+id/history_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/history_status_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:text="@string/jian_history_loading"
+            android:textColor="@color/jian_browser_muted"
+            android:textSize="16sp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/history_retry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="?attr/selectableItemBackground"
+            android:minHeight="48dp"
+            android:text="@string/jian_history_retry"
+            android:textAllCaps="false"
+            android:textColor="@color/jian_browser_library_ink"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    </FrameLayout>
+</LinearLayout>
