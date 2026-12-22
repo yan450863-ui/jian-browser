@@ -19,6 +19,7 @@ import mozilla.components.browser.state.action.BrowserAction
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.concept.engine.prompt.PromptRequest
+import mozilla.components.concept.engine.window.WindowRequest
 import mozilla.components.lib.state.Middleware
 
 
@@ -29,6 +30,22 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
         if (popup != null && prefs.getBoolean("jian_block_popups", true)) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { popup.onDeny() }
         } else next(action)
+    }
+
+    /** Keep page initiated windows in the current tab. Explicit long press actions create tabs directly. */
+    internal val windowGuard: Middleware<BrowserState, BrowserAction> = { store, next, action ->
+        val request = (action as? ContentAction.UpdateWindowRequestAction)
+            ?.takeIf { it.windowRequest.type == WindowRequest.Type.OPEN }
+        val session = request?.let { store.state.tabs.firstOrNull { tab -> tab.id == it.sessionId } }
+        val engine = session?.engineState?.engineSession
+        if (request != null && engine != null && request.windowRequest.url.isNotBlank()) {
+            engine.loadUrl(request.windowRequest.url)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                request.windowRequest.prepare()?.close()
+            }
+        } else {
+            next(action)
+        }
     }
 
     private val internalSchemes = setOf("about", "blob", "data", "javascript", "moz-extension", "resource", "file", "content", "view-source")

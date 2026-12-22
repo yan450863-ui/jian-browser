@@ -7,9 +7,9 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
-// The standalone repository includes the shared media dependencies.
+// The Windows build mounts this project at S:\, outside its physical parent.
 def mediaRoot = file(providers.environmentVariable('JIAN_MEDIA_ROOT').getOrElse(
-    rootProject.file('media').absolutePath))
+    rootProject.file('../../apps/简应用/制作文件').absolutePath))
 def mediaSources = tasks.register('syncJianMediaSources', Sync) {
     from(new File(mediaRoot, 'module-downloader/src/main/java')) { include 'cn/jianapp/downloader/core/HlsVod.java' }
     from(new File(mediaRoot, 'engine-video/src/main/java')) {
@@ -43,8 +43,8 @@ android {
         minSdkVersion 26
         targetSdkVersion 37
         // ABI splits share the same installation version.
-        versionCode 67
-        versionName "2.42"
+        versionCode 69
+        versionName "2.44"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [jianBrowserBridgeEnabled: 'false']
         buildConfigField 'boolean', 'JIAN_ECOSYSTEM', 'false'

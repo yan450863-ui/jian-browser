@@ -1,18 +1,20 @@
-# 简浏览器 | Jian Browser
+# 简浏览器 2.42 | Jian Browser 2.42
 
 简浏览器是一款基于 GeckoView 的 Android 浏览器。可以独立使用，也能与简应用协作。常用功能包括网页翻译、广告拦截、书签分类、离线阅读、视频试看和下载。
 
 A standalone Android browser built on GeckoView with page translation, ad blocking, bookmark folders, offline reading, video previews and downloads.
 
-**Android 8.0+ · ARM64 · 2.42 (67)**
+**Android 8.0+ · ARM64 · versionCode 67**
 
 自 2.24 起仅发行 ARM64 手机版本，历史 x86_64 包保留在旧版发行中。Public releases from 2.24 target ARM64 phones only; historical x86_64 packages remain in older releases.
 
-[ARM64 手机 APK / Phone APK](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.42/jian-browser-2.42-arm64.apk) · [SHA-256](https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.42/SHA256.txt) · [发行说明 / Release notes](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.42) · [在线更新清单 / Update index](https://raw.githubusercontent.com/yan450863-ui/jian-browser/main/updates/browser.json)
+[ARM64 手机 APK / Phone APK](https://github.com/yan450863-ui/jian-app/releases/download/browser-v2.42/jian-browser-2.42-arm64.apk) · [SHA-256](https://github.com/yan450863-ui/jian-app/releases/download/browser-v2.42/SHA256.txt) · [发行说明 / Release notes](https://github.com/yan450863-ui/jian-app/releases/tag/browser-v2.42) · [在线更新清单 / Update index](https://raw.githubusercontent.com/yan450863-ui/jian-app/main/updates/browser.json)
 
-## 2.42 使用指南
+[历史书签迁移说明](../../应用版本/简浏览器_2.32_书签迁移候选/安装说明.md) · [交付记录](../../docs/协作/D1-浏览器2.32-书签迁移候选-交付.md)
 
-网页底栏可以按需显示视频资源。长按网页空白处打开工具箱，长按文字或图片则显示与内容相关的操作。
+## 2.42 使用指南 / Quick start
+
+从 2.30 升级后，网页底栏可以按需显示视频资源。长按网页空白处打开工具箱，长按文字或图片则显示与内容相关的操作。
 
 - **视频**　点菜单里的「嗅探资源」开启识别。长按该按钮查看结果。应用进入后台后自动关闭嗅探。支持的 HLS 视频可选画质、试看和下载。试看缓存上限为 2 GiB，完全退出应用时清理，已下载的文件保留。
 - **网页操作**　选中文字后可主动用谷歌翻译，选中的内容会发送给 Google。选中完整网址可在新标签页或后台打开。长按图片可保存图像。
@@ -21,7 +23,7 @@ A standalone Android browser built on GeckoView with page translation, ad blocki
 
 同签名版本可覆盖安装。建议升级前备份重要书签。不同网站提供的画质和媒体格式各异，直播、加密流和独立音轨的下载受限。
 
-## Quick start in English
+## Jian Browser 2.42
 
 Enable media detection from the menu and hold the same button to inspect results. Detection switches off when the app enters the background. Preview supported HLS streams, choose a resolution and save videos. Exiting the app clears the 2 GiB preview cache and keeps downloaded files.
 
@@ -99,7 +101,7 @@ Version 2.42 uses the SugarDot 2.7.0 release certificate and can upgrade same-si
 
 ## 构建 / Build
 
-需要 JDK 17、Android SDK 37.2 和 SDK Build-Tools 37.0.0。本工程附带 Gradle 9.6.0 Wrapper，依赖从已配置的公开仓库下载。 请克隆完整仓库，保留 media 下的共享下载、播放和 FFmpeg 依赖。Clone the whole repository to include shared media sources and FFmpeg dependencies.
+需要 JDK 17、Android SDK 37.2 和 SDK Build-Tools 37.0.0。本工程附带 Gradle 9.6.0 Wrapper，依赖从已配置的公开仓库下载。 请克隆完整仓库，保留 apps 下的共享下载、播放和 FFmpeg 依赖。Clone the whole repository to include shared media sources and FFmpeg dependencies.
 
 Use JDK 17, Android SDK 37.2, and SDK Build-Tools 37.0.0. The included Gradle 9.6.0 wrapper resolves dependencies from the configured public repositories.
 
@@ -115,5 +117,5 @@ Windows: `gradlew.bat :app:assembleDebug`. Debug APKs for ARM64 and x86_64 are g
 
 This project is based on [SmartCookieWeb Preview](https://github.com/CookieJarApps/SmartCookieWeb-Preview/tree/0da126c0dff9b39dc82704f3a6ee1477fe9fdd8b). Upstream files and modifications to them remain under [MPL-2.0](LICENSE); independently authored Jian Browser code is under [Apache-2.0](LICENSE-APACHE-2.0.txt). Third-party components retain their own licenses and notices.
 
-[依赖版本 / Dependency versions](DEPENDENCIES.md) · [第三方许可与源码 / Third-party notices and source](THIRD_PARTY.md)
+[依赖版本 / Dependency versions](DEPENDENCIES.md) · [第三方许可与源码 / Third-party notices and source](../../THIRD_PARTY.md)
 

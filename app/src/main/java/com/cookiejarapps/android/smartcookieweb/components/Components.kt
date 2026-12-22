@@ -144,7 +144,7 @@ open class Components(private val applicationContext: Context) {
     internal val siteMode = JianSiteMode(applicationContext)
     internal val offlineLibrary by lazy { OfflineLibrary(applicationContext) }
     internal val offlineCapture by lazy { OfflineCapture(applicationScope, offlineLibrary) }
-    internal val mediaSniffer by lazy { MediaSniffer(applicationScope) }
+    internal val mediaSniffer by lazy { MediaSniffer(applicationScope, applicationContext) }
     companion object {
         const val BROWSER_PREFERENCES = "browser_preferences"
     }
@@ -295,6 +295,7 @@ open class Components(private val applicationContext: Context) {
                         tabKeepAlive,
                         tabSleepStatus,
                         appRequestInterceptor.popupGuard,
+                        appRequestInterceptor.windowGuard,
                         siteMode.middleware(applicationScope),
                         DownloadRecovery(applicationContext, applicationScope, downloadFileUtils),
                         DownloadMiddleware(
