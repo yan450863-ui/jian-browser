@@ -1,4 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.search
+import com.cookiejarapps.android.smartcookieweb.browser.engineChooser
+import com.cookiejarapps.android.smartcookieweb.browser.displayLabel
 
 import android.app.Dialog
 import android.content.res.ColorStateList
@@ -129,6 +131,11 @@ class SearchDialogFragment : AppCompatDialogFragment(), UserInteractionHandler {
             binding.toolbar
         )
 
+        binding.submitWebSearch.setOnClickListener {
+            val field = binding.toolbar.findViewById<InlineAutocompleteEditText>(R.id.mozac_browser_toolbar_edit_url_view)
+            val query = field.text.toString().trim()
+            if (query.isBlank()) toolbarView.view.edit.focus() else interactor.onUrlCommitted(query)
+        }
         val awesomeBar = binding.awesomeBar
 
         awesomeBarView = AwesomeBarView(
@@ -369,7 +376,7 @@ class SearchDialogFragment : AppCompatDialogFragment(), UserInteractionHandler {
     }
 
     private fun engineName(engine: SearchEngine): String =
-        if (engine.id == CUSTOM_SEARCH_ID) getString(R.string.custom) else engine.name
+        if (engine.id == CUSTOM_SEARCH_ID) getString(R.string.custom) else engine.displayLabel()
 
     private fun showEnginePicker() {
         val ui = _binding ?: return
@@ -386,15 +393,11 @@ class SearchDialogFragment : AppCompatDialogFragment(), UserInteractionHandler {
         val inputWasFocused = input.hasFocus()
         val keyboardWasVisible = ViewCompat.getRootWindowInsets(ui.root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         var picked = false
-        val picker = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.jian_search_choose_engine)
-            .setSingleChoiceItems(labels, selected) { choice, index ->
+        val picker = engineChooser(requireContext(), R.string.jian_search_choose_engine, engines.map { it.id }, labels.toList(), selected) { choice, index ->
                 store.dispatch(SearchFragmentAction.SearchShortcutEngineSelected(engines[index].id))
                 picked = true
                 choice.dismiss()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
         if (state.isPrivate) picker.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         picker.setOnDismissListener {
             if (enginePicker !== picker) return@setOnDismissListener

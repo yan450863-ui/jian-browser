@@ -12,8 +12,40 @@ import androidx.preference.Preference.OnPreferenceChangeListener
 import androidx.preference.Preference.OnPreferenceClickListener
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.cookiejarapps.android.smartcookieweb.R
 
 abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
+
+    override fun onViewCreated(view: View, savedInstanceState: android.os.Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        setDivider(null)
+    }
+
+    override fun onCreateAdapter(preferenceScreen: androidx.preference.PreferenceScreen): RecyclerView.Adapter<*> {
+        fun style(group: androidx.preference.PreferenceGroup) {
+            for (index in 0 until group.preferenceCount) {
+                val entry = group.getPreference(index)
+                when (entry) {
+                    is androidx.preference.PreferenceCategory -> {
+                        entry.layoutResource = R.layout.jian_preference_section
+                        style(entry)
+                    }
+                    is androidx.preference.SeekBarPreference -> entry.isIconSpaceReserved = false
+                    else -> if (entry.key != "pref_version") {
+                        entry.layoutResource = R.layout.jian_preference
+                        entry.isIconSpaceReserved = false
+                        entry.widgetLayoutResource = when {
+                            entry is androidx.preference.SwitchPreferenceCompat -> R.layout.jian_preference_switch
+                            entry.isSelectable -> R.layout.jian_preference_arrow
+                            else -> 0
+                        }
+                    }
+                }
+            }
+        }
+        style(preferenceScreen)
+        return super.onCreateAdapter(preferenceScreen)
+    }
 
     protected fun switchPreference(
         preference: String,

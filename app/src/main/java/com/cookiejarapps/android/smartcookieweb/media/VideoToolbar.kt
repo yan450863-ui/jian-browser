@@ -79,15 +79,15 @@ internal class VideoToolbar(private val toolbar: BrowserToolbar, private val pag
         val host = toolbar.rootView.findViewById<FrameLayout>(android.R.id.content) ?: return
         val height = JianChromeStyle.dp(context, 42)
         val strip = LinearLayout(context).apply {
-            setBackgroundColor(SKY)
+            setBackgroundColor(context.getColor(R.color.jian_browser_surface))
             addView(TextView(context).apply {
                 text = context.getString(R.string.jian_video_count, value)
                 textSize = 13f
                 gravity = Gravity.CENTER_VERTICAL
                 setPaddingRelative(JianChromeStyle.dp(context, 16), 0, 0, 0)
-                setTextColor(VIOLET)
+                setTextColor(context.getColor(R.color.jian_browser_ink))
                 setCompoundDrawablesRelativeWithIntrinsicBounds(Icons.drawable.mozac_ic_play_fill_24, 0, 0, 0)
-                compoundDrawableTintList = android.content.res.ColorStateList.valueOf(VIOLET)
+                compoundDrawableTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.jian_browser_ink))
                 compoundDrawablePadding = JianChromeStyle.dp(context, 8)
                 setOnClickListener { open() }
             }, LinearLayout.LayoutParams(0, height, 1f))
@@ -95,7 +95,7 @@ internal class VideoToolbar(private val toolbar: BrowserToolbar, private val pag
                 text = "查看资源  ›"
                 gravity = Gravity.CENTER
                 textSize = 13f
-                setTextColor(OCEAN)
+                setTextColor(context.getColor(R.color.jian_browser_focus))
                 setOnClickListener { open() }
             }, JianChromeStyle.dp(context, 86), height)
             addView(JianChromeStyle.icon(context, R.drawable.mozac_ic_cross_24,

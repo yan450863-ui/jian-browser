@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="58dp"
+    android:gravity="center_vertical" android:orientation="horizontal" android:background="?attr/selectableItemBackground"
+    android:paddingStart="20dp" android:paddingEnd="16dp" android:paddingVertical="9dp">
+    <ImageView android:id="@android:id/icon" android:layout_width="26dp" android:layout_height="26dp"
+        android:layout_marginEnd="14dp" android:importantForAccessibility="no" android:visibility="gone"/>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp" android:orientation="vertical">
+        <TextView android:id="@android:id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="16sp" android:textColor="@color/jian_settings_text" android:singleLine="false"/>
+        <TextView android:id="@android:id/summary" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:textSize="13sp" android:textColor="@color/jian_browser_muted"/>
+    </LinearLayout>
+    <FrameLayout android:id="@android:id/widget_frame" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+</LinearLayout>

@@ -114,7 +114,7 @@ internal object WebPlaybackDialog {
         }
         listOf(speed, selector, quality, goLive, backward, forward).forEach { it.mediaStyle() }
         preview.mediaStyle(primary = true)
-        toggle.tile(0xffe8eef5.toInt(), 28)
+        toggle.tile(context.getColor(R.color.jian_browser_selected), 28)
         val tools = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(speed, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))

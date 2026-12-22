@@ -25,9 +25,10 @@ import mozilla.components.lib.state.Middleware
 
 class AppRequestInterceptor(val context: Context) : RequestInterceptor {
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    private val preferences = com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences(context)
     internal val popupGuard: Middleware<BrowserState, BrowserAction> = { _, next, action ->
         val popup = (action as? ContentAction.UpdatePromptRequestAction)?.promptRequest as? PromptRequest.Popup
-        if (popup != null && prefs.getBoolean("jian_block_popups", true)) {
+        if (popup != null && (preferences.safetyMode || prefs.getBoolean("jian_block_popups", true))) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { popup.onDeny() }
         } else next(action)
     }
@@ -38,8 +39,8 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
             ?.takeIf { it.windowRequest.type == WindowRequest.Type.OPEN }
         val session = request?.let { store.state.tabs.firstOrNull { tab -> tab.id == it.sessionId } }
         val engine = session?.engineState?.engineSession
-        if (request != null && engine != null && request.windowRequest.url.isNotBlank()) {
-            engine.loadUrl(request.windowRequest.url)
+        if (request != null && engine != null && (preferences.safetyMode || request.windowRequest.url.isNotBlank())) {
+            if (!preferences.safetyMode) engine.loadUrl(request.windowRequest.url)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 request.windowRequest.prepare()?.close()
             }
@@ -73,14 +74,16 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
             return if (origin == null || (!isSubframeRequest && origin != taskOrigin)) InterceptionResponse.Deny else null
         }
         val scheme = android.net.Uri.parse(uri).scheme?.lowercase()
+        val safe = preferences.safetyMode
+        if (safe && scheme == "javascript") return InterceptionResponse.Deny
         val web = scheme == "https" || scheme == "http"
         if (!web && scheme != null && scheme !in internalSchemes &&
-            (isSubframeRequest || isRedirect || !hasUserGesture || prefs.getBoolean("jian_deny_apps", false))) {
+            (isSubframeRequest || isRedirect || !hasUserGesture || safe || prefs.getBoolean("jian_deny_apps", false))) {
             return InterceptionResponse.Deny
         }
         // Preserve server redirects, explicit navigation and embedded site content.
         if (web && !isSubframeRequest && !isDirectNavigation && !hasUserGesture && !isRedirect && !isSameDomain &&
-            prefs.getBoolean("jian_block_cross_site", true)) {
+            (safe || prefs.getBoolean("jian_block_cross_site", true))) {
             // The last request can be a denied app link, not the visible document.
             val source = context.components.store.state.tabs.firstOrNull {
                 it.engineState.engineSession === engineSession

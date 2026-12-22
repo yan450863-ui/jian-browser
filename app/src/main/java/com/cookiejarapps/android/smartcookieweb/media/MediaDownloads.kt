@@ -33,7 +33,13 @@ internal object MediaDownloads {
         val url = requireNotNull(JianDownloadHandoff.publicUrl(item.url, false))
         val hls = item.kind == MediaSniffer.Kind.HLS
         val type = if (hls) "video/mp4" else item.contentType
-        val name = DownloadNames.suggestion(url, item.fileName, page, type)
+        val original = DownloadNames.suggestion(url, item.fileName, page, type)
+        val name = item.title?.let { title ->
+            val ext = original.substringAfterLast('.', "").lowercase()
+                .takeIf { it in setOf("mp4", "webm", "mov", "mkv", "m4v", "mp3", "aac", "m4a", "ogg", "wav", "flac") }
+            val named = if (ext == null || title.endsWith(".$ext", true)) title else "$title.$ext"
+            DownloadNames.suggestion(url, named, null, type)
+        } ?: original
         return DownloadState(url = url, sessionId = sessionId, contentType = type, fileName = name,
             referrerUrl = hlsRequestHeaders(item.referrerUrl)["Referer"],
             directoryPath = context.components.downloadFileUtils.currentDownloadLocation)

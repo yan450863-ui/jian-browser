@@ -4,15 +4,15 @@ package com.cookiejarapps.android.smartcookieweb.media
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 
-internal const val SKY = 0xffffffff.toInt()
-internal const val OCEAN = 0xff1868bc.toInt()
-internal const val VIOLET = 0xff34475a.toInt()
+import com.cookiejarapps.android.smartcookieweb.R
+
 internal fun com.google.android.material.button.MaterialButton.mediaStyle(primary: Boolean = false) {
     strokeWidth = 0
-    cornerRadius = (12 * resources.displayMetrics.density).toInt()
-    backgroundTintList = android.content.res.ColorStateList.valueOf(if (primary) VIOLET else 0xfff3f5f8.toInt())
+    cornerRadius = (22 * resources.displayMetrics.density).toInt()
+    backgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(if (primary) R.color.jian_brand else R.color.jian_browser_address))
     setTextColor(android.content.res.ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-        intArrayOf(0xff8b98a6.toInt(), if (primary) SKY else VIOLET)))
+        intArrayOf(context.getColor(R.color.jian_browser_disabled), if (primary) android.graphics.Color.WHITE else context.getColor(R.color.jian_browser_ink))))
+    iconTint = textColors
     textSize = 14f
     letterSpacing = 0f
 }

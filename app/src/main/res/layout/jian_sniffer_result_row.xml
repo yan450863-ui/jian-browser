@@ -1,78 +1,35 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:minHeight="64dp"
-    android:orientation="horizontal"
-    android:paddingHorizontal="2dp">
-
-    <LinearLayout
-        android:id="@+id/sniffer_result_details"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:minHeight="64dp"
-        android:orientation="vertical"
-        android:paddingHorizontal="6dp"
-        android:paddingVertical="14dp">
-
-        <TextView
-            android:id="@+id/sniffer_result_title"
-            android:textSize="15sp"
-            android:fontFamily="sans-serif-medium"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="middle"
-            android:importantForAccessibility="no"
-            android:maxLines="1"
-            android:textAppearance="?attr/textAppearanceBodyLarge"
-            android:textColor="@color/jian_browser_ink" />
-
-        <TextView
-            android:id="@+id/sniffer_result_source"
-            android:layout_marginTop="4dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:importantForAccessibility="no"
-            android:maxLines="3"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="@color/jian_browser_muted" />
-
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingVertical="12dp">
+    <LinearLayout android:id="@+id/sniffer_result_details"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_vertical" android:minHeight="52dp">
+        <TextView android:id="@+id/sniffer_result_title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="17sp" android:fontFamily="sans-serif-medium" android:lineSpacingExtra="2dp"
+            android:ellipsize="end" android:maxLines="2" android:importantForAccessibility="no"
+            android:textColor="@color/jian_browser_ink"/>
+        <TextView android:id="@+id/sniffer_result_source"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:textSize="13sp" android:importantForAccessibility="no"
+            android:ellipsize="end" android:maxLines="2" android:textColor="@color/jian_browser_muted"/>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/sniffer_result_quality"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minHeight="48dp"
-        android:minWidth="48dp"
-        android:paddingHorizontal="6dp"
-        android:gravity="center"
-        android:textSize="13sp"
-        android:textColor="@color/jian_browser_ink"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:visibility="gone" />
-
-    <androidx.appcompat.widget.AppCompatImageButton
-        android:id="@+id/sniffer_result_play"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginEnd="4dp"
-        android:scaleType="center"
-        android:visibility="gone"
-        app:srcCompat="@drawable/mozac_ic_play_fill_24"
-        app:tint="@color/jian_browser_reading_ink" />
-
-    <androidx.appcompat.widget.AppCompatImageButton
-        android:id="@+id/sniffer_result_download"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:scaleType="center"
-        app:srcCompat="@drawable/jian_chrome_download"
-        app:tint="@color/jian_browser_download_ink" />
-
+    <LinearLayout android:id="@+id/sniffer_result_actions" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/sniffer_result_quality" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
+            android:textSize="14sp" android:textColor="@color/jian_browser_ink" android:drawablePadding="4dp"
+            app:drawableEndCompat="@drawable/jian_chrome_down" app:drawableTint="@color/jian_browser_muted"
+            android:background="?attr/selectableItemBackgroundBorderless" android:visibility="gone"/>
+        <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/sniffer_result_download"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:text="下载" android:paddingHorizontal="14dp" app:icon="@drawable/jian_chrome_download"
+            app:iconSize="19dp" app:iconPadding="5dp"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/sniffer_result_play"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:layout_marginStart="10dp" android:text="播放" android:paddingHorizontal="16dp"
+            app:icon="@drawable/mozac_ic_play_fill_24" app:iconSize="18dp" app:iconPadding="5dp"/>
+    </LinearLayout>
 </LinearLayout>

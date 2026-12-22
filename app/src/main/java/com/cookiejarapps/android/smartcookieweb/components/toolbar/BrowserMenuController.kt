@@ -200,6 +200,20 @@ class DefaultBrowserToolbarMenuController(
 
         val tab = currentSite() ?: return
         val modes = activity.components.siteMode
+        fun applyMode(active: TabSessionState, choice: JianSiteMode.Choice) {
+            modes.select(active, item.host, choice)
+            val desktop = modes.desired(active, item.host)
+            if (desktop != active.content.desktopMode) {
+                // Upstream toggle with reload=true may remove m. from the host.
+                active.engineState.engineSession?.toggleDesktopMode(desktop, reload = false)
+                store.dispatch(ContentAction.UpdateTabDesktopMode(active.id, desktop))
+                activity.components.sessionUseCases.reload(active.id)
+            }
+        }
+        if (item.toggle) {
+            applyMode(tab, if (tab.content.desktopMode) JianSiteMode.Choice.MOBILE else JianSiteMode.Choice.DESKTOP)
+            return
+        }
         val labels = arrayOf(
             activity.getString(R.string.jian_site_mode_default),
             activity.getString(R.string.jian_site_mode_mobile),
@@ -216,14 +230,7 @@ class DefaultBrowserToolbarMenuController(
             .setPositiveButton(R.string.mozac_feature_prompts_ok) { _, _ ->
                 val active = currentSite() ?: return@setPositiveButton
                 if (choice == initial) return@setPositiveButton
-                modes.select(active, item.host, choice)
-                val desktop = modes.desired(active, item.host)
-                if (desktop != active.content.desktopMode) {
-                    // Upstream toggle with reload=true may remove m. from the host.
-                    active.engineState.engineSession?.toggleDesktopMode(desktop, reload = false)
-                    store.dispatch(ContentAction.UpdateTabDesktopMode(active.id, desktop))
-                    activity.components.sessionUseCases.reload(active.id)
-                }
+                applyMode(active, choice)
             }
             .show()
     }

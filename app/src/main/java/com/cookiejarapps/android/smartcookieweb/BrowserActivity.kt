@@ -346,6 +346,10 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
 
     override fun onResume() {
         super.onResume()
+        if (UserPreferences(this).webThemeChoice == com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice.SYSTEM.ordinal &&
+            components.engine.settings.preferredColorScheme != components.darkEnabled()) {
+            com.cookiejarapps.android.smartcookieweb.settings.JianNightMode.syncPages(this)
+        }
         val currentPosition = UserPreferences(this).toolbarPosition
         if (currentPosition != lastToolbarPosition) {
             lastToolbarPosition = currentPosition

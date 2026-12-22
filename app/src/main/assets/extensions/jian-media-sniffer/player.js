@@ -24,6 +24,9 @@
       ready, mime: ready ? declaredSourceMime(media) : "",
       duration: Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0,
       height: media.videoHeight || 0,
+      title: (media.title || media.closest('figure')?.querySelector('figcaption')?.textContent ||
+        (media.localName === 'video' && document.querySelectorAll('video').length === 1 ?
+          document.querySelector('meta[property="og:title"],meta[name="twitter:title"]')?.content : '') || '').trim().slice(0,180),
       encrypted: encryptedMedia.has(media) || Boolean(media.mediaKeys)};
   }
 
@@ -438,6 +441,10 @@
       retryConnection();
     });
     target.onMessage.addListener(async message => {
+      if (message?.action === "markAd" && message.url === location.href) {
+        target.postMessage({id:message.id, url:location.href, result:{ok:openJianMarker()}});
+        return;
+      }
       if (!["snapshot", "queryPlayback", "controlPlayback"].includes(message?.action) ||
           typeof message.id !== "string" || message.url !== location.href) return;
       retries = 0;
@@ -447,6 +454,10 @@
         const result = await browser.runtime.sendMessage({kind: message.action, page: url, samples, focusUrl: message.focusUrl,
           frameId: message.frameId, playerId: message.playerId, command: message.command, value: message.value});
         if (port === target && url === location.href) {
+          if (result && message.action === 'snapshot') {
+            result.pageTitle = (document.querySelector('meta[property="og:title"],meta[name="twitter:title"]')?.content ||
+              document.querySelector('main h1, article h1')?.textContent || document.title || '').trim().slice(0,180);
+          }
           target.postMessage({id: message.id, url, result: result || null});
           if (typeof message.shortcuts === 'boolean') shortcuts(message.shortcuts && !!result && !result.protected);
         }

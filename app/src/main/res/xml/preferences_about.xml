@@ -1,78 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen
-    xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <PreferenceCategory android:title="@string/settings_about">
-        <Preference
-            android:key="pref_browser_github"
-            android:title="@string/jian_update_github">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://github.com/yan450863-ui/jian-app/releases?q=browser-v&amp;expanded=true">
-                <extra
-                    android:name="SOURCE"
-                    android:value="SELF" />
-            </intent>
-        </Preference>
-        <Preference
-            android:key="pref_version"
-            android:title="@string/version" />
-        <Preference
-            android:key="pref_browser_update"
-            android:title="@string/jian_update_check" />
-        <Preference
-            android:key="pref_version_geckoview"
-            android:title="@string/geckoview" />
-        <Preference
-            android:key="pref_version_mozac"
-            android:title="@string/mozac" />
-    </PreferenceCategory>
-    <PreferenceCategory android:title="@string/licenses">
-        <Preference
-            android:summary="@string/mpl_license"
-            android:title="@string/app_name">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://www.mozilla.org/en-US/MPL/2.0/">
-                <extra
-                    android:name="SOURCE"
-                    android:value="SELF" />
-            </intent>
-        </Preference>
-        <Preference
-            android:summary="@string/apache"
-            android:title="@string/android_open_source_project">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="http://www.apache.org/licenses/LICENSE-2.0">
-                <extra
-                    android:name="SOURCE"
-                    android:value="SELF" />
-            </intent>
-        </Preference>
-        <Preference
-            android:summary="@string/mpl_license"
-            android:title="@string/mozac">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://www.mozilla.org/en-US/MPL/2.0/">
-                <extra
-                    android:name="SOURCE"
-                    android:value="SELF" />
-            </intent>
-        </Preference>
-        <Preference
-            android:summary="@string/mpl_license"
-            android:title="@string/geckoview">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="https://www.mozilla.org/en-US/MPL/2.0/">
-                <extra
-                    android:name="SOURCE"
-                    android:value="SELF" />
-            </intent>
-        </Preference>
-
-    </PreferenceCategory>
-
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <Preference android:key="pref_version" android:title="@string/app_name" android:selectable="false" android:layout="@layout/jian_about_identity"/>
+    <Preference android:key="pref_browser_update" android:title="检查更新"/>
+    <Preference android:key="pref_browser_github" android:title="GitHub 项目主页">
+        <intent android:action="android.intent.action.VIEW" android:data="https://github.com/yan450863-ui/jian-browser"/>
+    </Preference>
+    <Preference android:key="pref_licenses" android:title="开源许可"/>
 </PreferenceScreen>

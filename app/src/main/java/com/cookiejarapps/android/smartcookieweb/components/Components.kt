@@ -2,12 +2,11 @@ package com.cookiejarapps.android.smartcookieweb.components
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.res.Configuration
 import androidx.core.app.NotificationManagerCompat
 import com.cookiejarapps.android.smartcookieweb.BrowserActivity
 import com.cookiejarapps.android.smartcookieweb.BuildConfig
 import com.cookiejarapps.android.smartcookieweb.R
-import com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice
+import com.cookiejarapps.android.smartcookieweb.settings.JianNightMode
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadService
 import com.cookiejarapps.android.smartcookieweb.browser.JianSiteMode
 import com.cookiejarapps.android.smartcookieweb.browser.SearchEngineList
@@ -163,17 +162,9 @@ open class Components(private val applicationContext: Context) {
             applicationContext.getSharedPreferences(BROWSER_PREFERENCES, Context.MODE_PRIVATE)
 
 
-    fun darkEnabled(): PreferredColorScheme {
-        val darkOn =
-                (applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                        Configuration.UI_MODE_NIGHT_YES
-        return when {
-            UserPreferences(applicationContext).webThemeChoice == ThemeChoice.DARK.ordinal -> PreferredColorScheme.Dark
-            UserPreferences(applicationContext).webThemeChoice == ThemeChoice.LIGHT.ordinal -> PreferredColorScheme.Light
-            darkOn -> PreferredColorScheme.Dark
-            else -> PreferredColorScheme.Light
-        }
-    }
+    fun darkEnabled(): PreferredColorScheme =
+        if (JianNightMode.dark(applicationContext))
+            PreferredColorScheme.Dark else PreferredColorScheme.Light
 
     val appRequestInterceptor by lazy {
         AppRequestInterceptor(applicationContext)
@@ -196,7 +187,7 @@ open class Components(private val applicationContext: Context) {
                 automaticFontSizeAdjustment = false
             }
             preferredColorScheme = darkEnabled()
-            javascriptEnabled = UserPreferences(applicationContext).javaScriptEnabled
+            javascriptEnabled = UserPreferences(applicationContext).let { it.javaScriptEnabled && !it.safetyMode }
         }
     }
 
@@ -408,6 +399,19 @@ open class Components(private val applicationContext: Context) {
 
     val fileUploadsDirCleaner: FileUploadsDirCleaner by lazy {
         FileUploadsDirCleaner(scope = applicationScope) { applicationContext.cacheDir }
+    }
+
+    internal fun newPreviewSession(): org.mozilla.geckoview.GeckoSession {
+        val settings = org.mozilla.geckoview.GeckoSessionSettings.Builder()
+            .usePrivateMode(true).contextId("preview-" + java.util.UUID.randomUUID())
+            .suspendMediaWhenInactive(true).build()
+        return org.mozilla.geckoview.GeckoSession(settings).apply { open(runtime) }
+    }
+
+    fun setSafetyMode(active: Boolean) {
+        val prefs = UserPreferences(applicationContext)
+        prefs.safetyMode = active
+        runtime.settings.setJavaScriptEnabled(prefs.javaScriptEnabled && !active)
     }
 
     private val runtime by lazy {

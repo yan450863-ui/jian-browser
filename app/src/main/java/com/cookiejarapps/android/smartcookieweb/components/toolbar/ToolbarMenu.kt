@@ -7,7 +7,7 @@ interface ToolbarMenu {
     sealed class Item {
         data object Settings : Item()
         data class RequestDesktop(val isChecked: Boolean) : Item()
-        data class SiteDisplay(val tabId: String, val host: String) : Item()
+        data class SiteDisplay(val tabId: String, val host: String, val toggle: Boolean = false) : Item()
         data object SiteInformation : Item()
         data object FindInPage : Item()
         data class ReaderMode(val tabId: String) : Item()

@@ -35,6 +35,7 @@
             android:textColor="@color/jian_browser_library_ink"
             android:textSize="16sp" />
 
+        <TextView android:id="@+id/historyDensity" android:layout_width="64dp" android:layout_height="match_parent" android:layout_gravity="end" android:layout_marginEnd="48dp" android:gravity="center" android:focusable="true" android:textSize="14sp" android:textColor="@color/jian_browser_library_ink" android:background="?attr/selectableItemBackground"/>
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/history_clean"
             android:layout_width="48dp"
@@ -83,9 +84,10 @@
                 android:layout_height="48dp"
                 android:background="?attr/selectableItemBackground"
                 android:contentDescription="@string/jian_tabs_search_clear"
-                android:visibility="invisible"
+                android:visibility="gone"
                 app:srcCompat="@drawable/mozac_ic_cross_circle_24"
                 app:tint="@color/jian_browser_muted" />
+                <ImageView android:layout_width="44dp" android:layout_height="48dp" android:padding="11dp" android:importantForAccessibility="no" app:srcCompat="@drawable/jian_chrome_search" app:tint="@color/jian_browser_muted"/>
         </LinearLayout>
     </FrameLayout>
 

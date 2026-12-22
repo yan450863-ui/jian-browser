@@ -12,12 +12,25 @@
     <string name="jian_history_today">今天</string>
     <string name="jian_history_yesterday">昨天</string>
 
-    <style name="JianHistoryTheme" parent="Theme.Material3.Light.NoActionBar">
+    <style name="JianHistoryTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/jian_browser_surface</item>
+        <item name="colorSecondary">@color/jian_brand</item>
+        <item name="colorSecondaryContainer">@color/jian_browser_selected</item>
+        <item name="colorOnSecondaryContainer">@color/jian_browser_ink</item>
+        <item name="colorSurfaceVariant">@color/jian_browser_address</item>
+        <item name="colorOnSurfaceVariant">@color/jian_browser_muted</item>
+        <item name="colorControlActivated">@color/jian_brand</item>
+        <item name="colorSurfaceContainer">@color/jian_browser_address</item>
+        <item name="colorSurfaceContainerHigh">@color/jian_browser_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/jian_browser_address</item>
+        <item name="colorPrimary">@color/jian_browser_focus</item>
+        <item name="colorSurface">@color/jian_browser_surface</item>
+        <item name="colorOnSurface">@color/jian_browser_ink</item>
         <item name="actionBarTheme">@style/JianHistoryBarTheme</item>
         <item name="android:statusBarColor">@color/jian_browser_surface</item>
     </style>
 
-    <style name="JianHistoryBarTheme" parent="ThemeOverlay.AppCompat.Light">
+    <style name="JianHistoryBarTheme" parent="ThemeOverlay.AppCompat">
         <item name="android:textColorPrimary">@color/jian_browser_library_ink</item>
         <item name="colorControlNormal">@color/jian_browser_library_ink</item>
         <item name="colorOnSurface">@color/jian_browser_library_ink</item>

@@ -10,6 +10,8 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import android.view.View
 import android.view.ViewGroup
@@ -92,6 +94,7 @@ internal class JianToolPanel(
             WindowInsetsCompat.CONSUMED
         }
         setOnDismissListener {
+            finishMove(false)
             root.removeCallbacks(rebuild)
             rebuildPending = false
             pageSnap?.attachToRecyclerView(null)
@@ -121,8 +124,8 @@ internal class JianToolPanel(
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             WindowCompat.setDecorFitsSystemWindows(this, false)
             WindowCompat.getInsetsController(this, root).apply {
-                isAppearanceLightStatusBars = true
-                isAppearanceLightNavigationBars = true
+                isAppearanceLightStatusBars = context.resources.getBoolean(R.bool.jian_light_bars)
+                isAppearanceLightNavigationBars = context.resources.getBoolean(R.bool.jian_light_bars)
             }
         }
         ViewCompat.requestApplyInsets(root)
@@ -459,6 +462,135 @@ internal class JianToolPanel(
         return null
     }
 
+    private var touching = false
+    private var downX = 0f
+    private var downY = 0f
+    private var held: Tool? = null
+    private var ghost: View? = null
+    private var originButton: Button? = null
+    private var target: Button? = null
+    private var moving = false
+    private var edge = 0
+    private val flip = Runnable {
+        val next = currentPage + edge
+        if (moving && next in pageItems.indices) {
+            clearTarget()
+            pager?.scrollToPosition(next)
+            currentPage = next
+            updatePageLabel()
+        }
+    }
+
+    private fun beginMove(button: Button, tool: Tool) {
+        held = tool
+        pager?.requestDisallowInterceptTouchEvent(true)
+        originButton = button
+        button.isPressed = false
+        button.alpha = 0f
+        ghost = toolButton(tool, button.compoundDrawablesRelative[0] != null).apply {
+            background = null
+            scaleX = 1.09f
+            scaleY = 1.09f
+            val accent = context.getColor(R.color.jian_browser_focus)
+            setTextColor(accent)
+            compoundDrawables.filterNotNull().forEach { it.setTint(accent) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            val pos = IntArray(2)
+            button.getLocationInWindow(pos)
+            root.overlay.add(this)
+            measure(View.MeasureSpec.makeMeasureSpec(button.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(button.height, View.MeasureSpec.EXACTLY))
+            layout(pos[0], pos[1], pos[0] + button.width, pos[1] + button.height)
+        }
+    }
+
+    private fun clearTarget() {
+        if (target !== originButton) target?.alpha = 1f
+        target = null
+    }
+
+    private fun trackMove(x: Float, y: Float) {
+        val list = pager ?: return
+        if (!moving && kotlin.math.hypot(x - downX, y - downY) < ViewConfiguration.get(context).scaledTouchSlop) return
+        moving = true
+        ghost?.apply { translationX = x - downX; translationY = y - downY }
+        clearTarget()
+        val pos = IntArray(2)
+        list.getLocationInWindow(pos)
+        val localX = x - pos[0]
+        val localY = y - pos[1]
+        val page = list.findChildViewUnder(localX, localY)?.let { list.getChildViewHolder(it) as? Page }
+        val direction = when {
+            page == null || pageSnap == null -> 0
+            localX < dp(24) -> -1
+            localX > list.width - dp(24) -> 1
+            else -> 0
+        } * if (list.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1
+        if (edge != direction) {
+            root.removeCallbacks(flip)
+            edge = direction
+            if (edge != 0) root.postDelayed(flip, 450)
+        }
+        target = page?.buttons?.values?.firstOrNull {
+            it.getLocationInWindow(pos)
+            x >= pos[0] && x < pos[0] + it.width && y >= pos[1] && y < pos[1] + it.height
+        }
+        if (target !== originButton) target?.alpha = 0.25f
+    }
+
+    private fun finishMove(commit: Boolean) {
+        val tool = held ?: return
+        held = null
+        root.removeCallbacks(flip)
+        edge = 0
+        ghost?.let { root.overlay.remove(it) }
+        ghost = null
+        originButton?.alpha = 1f
+        originButton = null
+        pager?.requestDisallowInterceptTouchEvent(false)
+        val destination = target?.let { button -> tools.firstOrNull { it.key == button.tag } }
+        clearTarget()
+        val dragged = moving
+        moving = false
+        if (!commit) return
+        if (!dragged) {
+            if (tool.longAction != null) currentTool(tool)?.longAction?.let { dismiss(); it() }
+            return
+        }
+        if (destination == null || destination.key == tool.key) return
+        val keys = tools.map { it.key }.toMutableList()
+        val index = keys.indexOf(destination.key)
+        if (!keys.remove(tool.key)) return
+        keys.add(index, tool.key)
+        val prefs = context.getSharedPreferences("jian_menu", Context.MODE_PRIVATE)
+        val old = prefs.getString("order", null)?.split(',').orEmpty()
+        for ((slot, key) in old.withIndex()) if (key !in keys) keys.add(minOf(slot, keys.size), key)
+        prefs.edit().putString("order", keys.joinToString(",")).apply()
+        pageItems = emptyList()
+        updateTools(currentTools())
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            finishMove(false)
+            touching = true
+            downX = event.x
+            downY = event.y
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) touching = false
+        if (held == null) return super.dispatchTouchEvent(event)
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) trackMove(event.x, event.y)
+        if (action != MotionEvent.ACTION_MOVE) {
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            finishMove(action == MotionEvent.ACTION_UP)
+        }
+        return true
+    }
+
     private fun menuButton() = Button(context).apply {
         textSize = 13f
         isAllCaps = false
@@ -472,18 +604,19 @@ internal class JianToolPanel(
         text = tool.label
         minWidth = dp(48)
         minHeight = dp(48)
-        val verticalPadding = dp(if (compact) 2 else 1)
+        val verticalPadding = dp(if (compact) 2 else if (resources.configuration.fontScale <= 1.05f) 7 else 1)
         setPadding(dp(4), verticalPadding, dp(4), verticalPadding)
         gravity = if (compact) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
+        tag = tool.key
         contentDescription = tool.label
         setTextColor(JianChromeStyle.ink(context))
         background = JianChromeStyle.background(context)
         stateListAnimator = null
         elevation = 0f
         compoundDrawablePadding = dp(if (compact) 6 else 4)
-        tooltipText = tool.label
+
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
@@ -501,7 +634,11 @@ internal class JianToolPanel(
             dismiss()
             current.action()
         }
-        if (tool.longAction != null) setOnLongClickListener {
+        setOnLongClickListener {
+            if (touching && isPressed) {
+                beginMove(this, tool)
+                return@setOnLongClickListener true
+            }
             val action = currentTool(tool)?.longAction ?: return@setOnLongClickListener true
             dismiss()
             action()
@@ -512,14 +649,15 @@ internal class JianToolPanel(
 
     private fun updateToolButton(button: Button, tool: Tool, compact: Boolean) {
         button.isEnabled = tool.enabled
-        button.isLongClickable = tool.enabled && tool.longAction != null
+        button.isLongClickable = tool.enabled
         button.isActivated = tool.selected
-        if (tool.enabled && tool.selected) button.setTextColor(context.getColor(R.color.jian_browser_reading_ink))
+        if (tool.enabled && tool.selected) button.setTextColor(context.getColor(R.color.jian_browser_focus))
         else button.setTextColor(JianChromeStyle.ink(context))
         ViewCompat.setStateDescription(button, tool.stateDescription?.let(context::getString))
         val tone = if (tool.selected) JianChromeStyle.Tone.Reading else JianChromeStyle.Tone.System
         val icon = JianChromeStyle.badge(context, tool.icon, tone, tool.enabled, compact,
             iconSize = 23)
+        if (tool.selected && tool.enabled) icon?.setTint(context.getColor(R.color.jian_browser_focus))
         if (compact) button.setCompoundDrawablesRelative(icon, null, null, null)
         else button.setCompoundDrawables(null, icon, null, null)
     }

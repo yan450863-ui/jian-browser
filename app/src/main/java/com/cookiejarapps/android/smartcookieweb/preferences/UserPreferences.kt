@@ -28,6 +28,7 @@ class UserPreferences(appContext: Context): PreferencesHolder {
     var firstLaunch by booleanPreference("first_launch", true)
 
     // Preferences
+    var safetyMode by booleanPreference("jian_safety_mode", false)
     var javaScriptEnabled by booleanPreference(JAVA_SCRIPT_ENABLED, true)
     var showAddonsInBar by booleanPreference(SHOW_ADDONS_IN_BAR, false)
     var searchEngineChoice by intPreference(SEARCH_ENGINE, 0)
@@ -46,6 +47,7 @@ class UserPreferences(appContext: Context): PreferencesHolder {
             if (choice == HomepageChoice.CUSTOM_PAGE) putString(HOMEPAGE_URL, requireNotNull(address))
         }.apply()
     }
+    var darkenLightPages by booleanPreference("jian_darken_light_pages", true)
     var webThemeChoice by intPreference(WEB_THEME_CHOICE, ThemeChoice.LIGHT.ordinal)
     var homepageBackgroundChoice by intPreference(HOMEPAGE_BACKGROUND_CHOICE, HomepageBackgroundChoice.NONE.ordinal)
     var homepageBackgroundUrl by stringPreference(HOMEPAGE_BACKGROUND_URL, "")

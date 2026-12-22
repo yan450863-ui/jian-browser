@@ -52,8 +52,8 @@ internal object MediaSnifferDialog {
     ): BottomSheetDialog {
         fun dp(value: Int) = JianChromeStyle.dp(context, value)
         val status = TextView(context).apply {
-            textSize = 14f
-            setPadding(dp(24), dp(12), dp(24), dp(12))
+            textSize = 13f
+            setPadding(dp(20), 0, dp(20), dp(4))
             setTextColor(context.getColor(R.color.jian_browser_muted))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setText(R.string.jian_sniffer_scanning)
@@ -66,7 +66,7 @@ internal object MediaSnifferDialog {
         val selected = mutableMapOf<String, Int>()
         val preference = defaultQuality(context)
         fun height(url: String) = selected[url] ?: streams[url]?.keys?.toList()?.resolveQuality(preference) ?: preference
-        fun summary(item: MediaSniffer.Candidate, uri: Uri): String {
+        fun summary(item: MediaSniffer.Candidate): String {
             val video = info[item.url]
             val hls = item.kind == MediaSniffer.Kind.HLS
             val chosen = height(item.url).takeIf { it > 0 && streams[item.url]?.containsKey(it) == true }
@@ -81,7 +81,13 @@ internal object MediaSnifferDialog {
                     if (!hls && item.kind != MediaSniffer.Kind.DASH && item.bytes > 0) add(android.text.format.Formatter.formatShortFileSize(context, item.bytes))
                 }
             }
-            return if (details.isEmpty()) metadata(context, item, uri) else details.joinToString(" · ") + "\n" + metadata(context, item, uri)
+            val format = if (item.kind == MediaSniffer.Kind.Video) {
+                item.contentType?.substringAfter('/')?.uppercase()?.takeIf { it in setOf("MP4", "WEBM", "MOV") }
+                    ?: Uri.parse(item.url).lastPathSegment?.substringAfterLast('.')?.uppercase()
+                        ?.takeIf { it in setOf("MP4", "WEBM", "MOV", "MKV") }
+            } else null
+            return (listOfNotNull(context.getString(R.string.jian_sniffer_playing).takeIf { item.playing },
+                format ?: context.getString(kindLabel(item.kind))) + details).joinToString("  ·  ")
         }
         lateinit var choose: (MediaSniffer.Candidate) -> Unit
         lateinit var openResult: (MediaSniffer.Candidate) -> Unit
@@ -93,25 +99,21 @@ internal object MediaSnifferDialog {
                     ?: JianSnifferResultRowBinding.inflate(LayoutInflater.from(context), parent, false).apply {
                         snifferResultDetails.setBackgroundColor(0)
                         snifferResultDetails.isFocusable = true
-                        snifferResultPlay.tile(0xffeef3f8.toInt(), 24)
-                        snifferResultPlay.imageTintList = android.content.res.ColorStateList.valueOf(VIOLET)
-                        snifferResultPlay.isFocusable = true
-                        snifferResultDownload.background = JianChromeStyle.background(context, 24)
-                        snifferResultDownload.isFocusable = true
+                        snifferResultPlay.mediaStyle(primary = true)
+                        snifferResultDownload.mediaStyle()
                     }
                 val item = requireNotNull(getItem(position))
-                val uri = Uri.parse(item.url)
-                val title = title(context, item, uri)
-                val source = summary(item, uri)
+                val title = item.displayName()
+                val source = summary(item)
                 val canPlay = canPreview(item)
                 row.snifferResultQuality.apply {
                     isVisible = streams[item.url].orEmpty().size > 1
                     val value = height(item.url)
-                    text = if (value > 0) "${value}p ▾" else "自动 ▾"
+                    text = if (value > 0) "${value}p" else "自动画质"
                     contentDescription = "清晰度，$text"
                     setOnClickListener { choose(item) }
                 }
-                row.snifferResultTitle.setTextColor(if (item.playing) OCEAN else context.getColor(R.color.jian_browser_ink))
+                row.snifferResultTitle.setTextColor(context.getColor(R.color.jian_browser_ink))
                 row.snifferResultTitle.text = title
                 row.snifferResultSource.text = source
                 row.snifferResultDetails.apply {
@@ -130,6 +132,7 @@ internal object MediaSnifferDialog {
                     tooltipText = context.getString(R.string.jian_media_download)
                     setOnClickListener { downloadResult(item) }
                 }
+                row.snifferResultActions.isVisible = canPlay || row.snifferResultDownload.isVisible || row.snifferResultQuality.isVisible
                 return row.root
             }
         }
@@ -143,7 +146,7 @@ internal object MediaSnifferDialog {
         }.apply {
             divider = android.graphics.drawable.ColorDrawable(context.getColor(R.color.jian_browser_menu_divider))
             dividerHeight = dp(1)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(20), 0, dp(20), 0)
             adapter = rows
             setItemsCanFocus(true)
             visibility = View.GONE
@@ -193,26 +196,34 @@ internal object MediaSnifferDialog {
         }
         val segments = MaterialButton(context, null, MaterialResources.attr.materialButtonOutlinedStyle).apply { mediaStyle() }
         val actions = LinearLayout(context).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(12))
+            setPadding(dp(16), dp(4), dp(16), dp(10))
             webControls?.let { open ->
                 addView(MaterialButton(context, null, MaterialResources.attr.materialButtonTonalStyle).apply {
                     mediaStyle()
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(0)
+                    setIconResource(R.drawable.jian_chrome_sniffer)
+                    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
                     setText(R.string.jian_video_controls)
                     setOnClickListener { dialog.dismiss(); open() }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
+            segments.backgroundTintList = android.content.res.ColorStateList.valueOf(0)
             addView(segments)
         }
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            tile(SKY, 26)
-            addView(View(context).apply { tile(0xffc7d3e3.toInt()) }, LinearLayout.LayoutParams(dp(44), dp(4)).apply {
+            background = JianChromeStyle.shape(context, context.getColor(R.color.jian_browser_surface), 24).apply {
+                val r = dp(24).toFloat()
+                cornerRadii = floatArrayOf(r,r,r,r,0f,0f,0f,0f)
+            }
+            addView(View(context).apply { tile(context.getColor(R.color.jian_browser_disabled)) }, LinearLayout.LayoutParams(dp(44), dp(4)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 topMargin = dp(12)
             })
             addView(header)
             addView(status)
             addView(list, LinearLayout.LayoutParams(-1, -2, 1f))
+            addView(View(context).apply { setBackgroundColor(context.getColor(R.color.jian_browser_menu_divider)) }, -1, dp(1))
             addView(actions)
         }
         dialog.setContentView(layout)
@@ -221,6 +232,7 @@ internal object MediaSnifferDialog {
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         dialog.show()
+        dialog.findViewById<View>(MaterialResources.id.design_bottom_sheet)?.setBackgroundColor(0)
         var snapshot: MediaSniffer.Snapshot? = null
         var shown: List<MediaSniffer.Candidate> = emptyList()
         var expanded = false
@@ -285,6 +297,7 @@ internal object MediaSnifferDialog {
             }
             if (status.text != message) status.text = message
             segments.isVisible = pieces.isNotEmpty()
+            actions.isVisible = segments.isVisible || webControls != null
             if (segments.isVisible) {
                 val label = if (expanded) R.string.jian_sniffer_hide_segments else R.string.jian_sniffer_segments
                 val buttonText = context.getString(label, pieces.size)
@@ -467,10 +480,9 @@ internal object MediaSnifferDialog {
         openResult = showDetails@{ item ->
             if (quickPending || !isCurrentResult(item)) return@showDetails
             quickFeedback = null
-            val uri = Uri.parse(item.url)
             val canSave = localDownloadUrl(context, item, tab.content.private) != null
             val body = LayoutInflater.from(context).inflate(R.layout.dialog_jian_sniffer_detail, null, false)
-            body.findViewById<TextView>(R.id.sniffer_detail_source).text = summary(item, uri)
+            body.findViewById<TextView>(R.id.sniffer_detail_source).text = summary(item)
             body.findViewById<TextView>(R.id.sniffer_detail_address).text = item.url
             body.findViewById<TextView>(R.id.sniffer_detail_hint).apply {
                 val hint = when {
@@ -483,7 +495,7 @@ internal object MediaSnifferDialog {
             val actionGroup = body.findViewById<LinearLayout>(R.id.sniffer_detail_actions)
             val actionStatus = body.findViewById<TextView>(R.id.sniffer_detail_status)
             val resultDialog = MaterialAlertDialogBuilder(context)
-                .setTitle(title(context, item, uri))
+                .setTitle(item.displayName())
                 .setView(body)
                 .setPositiveButton(R.string.jian_sniffer_back_to_results, null)
                 .create()
@@ -584,17 +596,6 @@ internal object MediaSnifferDialog {
 
     private fun MediaSniffer.Snapshot.contains(item: MediaSniffer.Candidate, allowPieces: Boolean = true) =
         !protected && (media.any { it.sameResource(item) } || allowPieces && pieces.any { it.sameResource(item) })
-
-    private fun title(context: Context, item: MediaSniffer.Candidate, uri: Uri): String =
-        (item.fileName ?: uri.lastPathSegment).orEmpty().filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
-            .trim().take(160).ifEmpty { context.getString(kindLabel(item.kind)) }
-
-    private fun metadata(context: Context, item: MediaSniffer.Candidate, uri: Uri): String =
-        listOfNotNull(
-            context.getString(kindLabel(item.kind)),
-            context.getString(R.string.jian_sniffer_playing).takeIf { item.playing },
-            uri.host?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
 
     private fun kindLabel(kind: MediaSniffer.Kind): Int = when (kind) {
         MediaSniffer.Kind.HLS -> R.string.jian_sniffer_hls

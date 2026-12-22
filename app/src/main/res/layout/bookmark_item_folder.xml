@@ -22,7 +22,7 @@
         android:tint="@color/jian_browser_library_ink"
         android:background="@drawable/jian_bookmark_history_tile"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_baseline_folder"
+        android:src="@drawable/jian_chrome_folder"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"/>
@@ -56,6 +56,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_more_vert" />
+        app:srcCompat="@drawable/jian_chrome_more" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

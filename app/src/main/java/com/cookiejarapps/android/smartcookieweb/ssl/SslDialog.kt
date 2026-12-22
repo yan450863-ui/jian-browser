@@ -32,6 +32,15 @@ internal fun SessionState?.matchesSiteInfoPage(page: SessionState): Boolean =
         content.url == page.content.url && content.loading == page.content.loading &&
         content.securityInfo == page.content.securityInfo
 
+internal fun SessionState.siteConnection() = SiteConnection.forPage(
+    content.url, content.securityInfo.host,
+    when (content.securityInfo) {
+        is SecurityInfo.Secure -> true
+        is SecurityInfo.Insecure -> false
+        SecurityInfo.Unknown -> null
+    }, content.loading,
+)
+
 internal fun Context.showSslDialog(
     session: SessionState,
     controls: JianSiteControls,
@@ -41,16 +50,7 @@ internal fun Context.showSslDialog(
 ): AlertDialog {
     val content = session.content
     val securityInfo = content.securityInfo
-    val connection = SiteConnection.forPage(
-        content.url,
-        securityInfo.host,
-        secure = when (securityInfo) {
-            is SecurityInfo.Secure -> true
-            is SecurityInfo.Insecure -> false
-            SecurityInfo.Unknown -> null
-        },
-        loading = content.loading,
-    )
+    val connection = session.siteConnection()
     val status = when (connection.status) {
         SiteConnection.Status.VERIFIED -> R.string.jian_connection_verified
         SiteConnection.Status.UNENCRYPTED -> R.string.jian_connection_unencrypted

@@ -24,12 +24,12 @@ import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
 
-internal class MediaSniffer(private val scope: CoroutineScope) {
+internal class MediaSniffer(private val scope: CoroutineScope, private val context: android.content.Context) {
     enum class Kind { HLS, DASH, Video, Audio, Segment }
 
     data class Candidate(val url: String, val kind: Kind, val playing: Boolean,
         val fileName: String? = null, val contentType: String? = null, val referrerUrl: String? = null,
-        val height: Int = 0, val seconds: Long = 0, val bytes: Long = 0)
+        val height: Int = 0, val seconds: Long = 0, val bytes: Long = 0, val title: String? = null)
 
     data class Snapshot(
         val media: List<Candidate>,
@@ -69,8 +69,12 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
 
     val enabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     private var control: Port? = null
-    private fun syncControl() {
-        try { control?.postMessage(JSONObject().put("enabled", enabled.value)) }
+    fun syncControl() {
+        try { control?.postMessage(JSONObject().put("enabled", enabled.value)
+            .put("night", com.cookiejarapps.android.smartcookieweb.settings.JianNightMode.dark(context) &&
+                com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences(context).darkenLightPages)
+            .put("guardVideo", androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean("jian_guard_video", true))) }
         catch (_: IllegalStateException) { control = null }
     }
     fun setActive(value: Boolean) {
@@ -135,8 +139,14 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
         request(tab, current, JSONObject().put("action", "snapshot").put("focusUrl", focusUrl)
             .put("shortcuts", shortcuts))?.let { result ->
             val protected = result.optBoolean("protected")
+            val items = if (protected) emptyList() else parse(result.optJSONArray("media"), 20)
+            val videos = items.filter { it.kind == Kind.HLS || it.kind == Kind.Video || it.kind == Kind.DASH }
+            val pageTitle = cleanVideoTitle(result.optString("pageTitle")) ?: cleanVideoTitle(current()?.content?.title)
             Snapshot(
-                if (protected) emptyList() else parse(result.optJSONArray("media"), 20),
+                items.map { item ->
+                    if (item.title == null && item in videos && (videos.size == 1 || item.playing))
+                        item.copy(title = pageTitle) else item
+                },
                 if (protected) emptyList() else parse(result.optJSONArray("pieces"), 8),
                 result.optBoolean("blob"), protected, result.optBoolean("hasPlayback"),
             )
@@ -202,11 +212,15 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
             value.optDouble("liveLag").takeIf { it.isFinite() && it >= 0 })
     }
 
+    suspend fun markAd(tab: TabSessionState, current: () -> TabSessionState?) =
+        request(tab, current, JSONObject().put("action", "markAd"))?.optBoolean("ok") == true
+
     private suspend fun request(tab: TabSessionState, current: () -> TabSessionState?, message: JSONObject): JSONObject? {
-        if (!enabled.value || !matches(tab, current())) return null
+        fun allowed() = (enabled.value || message.optString("action") == "markAd") && matches(tab, current())
+        if (!allowed()) return null
         val session = tab.engineState.engineSession ?: return null
         val extension = withTimeoutOrNull(2500) { installed.await() } ?: return null
-        if (!enabled.value || !matches(tab, current())) return null
+        if (!allowed()) return null
         attach(extension, session)
         val port = withTimeoutOrNull(1400) {
             var connection = extension.getConnectedPort(PORT, session)
@@ -216,7 +230,7 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
             }
             connection
         } ?: return null
-        if (!enabled.value || !matches(tab, current())) return null
+        if (!allowed()) return null
         val requestId = UUID.randomUUID().toString()
         val task = Request(session, tab.content.url, CompletableDeferred())
         pending[requestId] = task
@@ -227,7 +241,7 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
                 return null
             }
             val result = withTimeoutOrNull(1600) { task.reply.await() }
-            result.takeIf { enabled.value && matches(tab, current()) }
+            result.takeIf { allowed() }
         } finally {
             pending.remove(requestId)
         }
@@ -243,7 +257,7 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
                 item.optString("fileName").takeIf { it.isNotBlank() && it.length <= 4096 },
                 item.optString("contentType").takeIf { it.matches(Regex("[a-z0-9!#\\$&^_.+-]+/[a-z0-9!#\\$&^_.+-]+")) },
                 item.optString("referrerUrl").takeIf(::isHttp), item.optInt("height"),
-                item.optLong("duration"), item.optLong("bytes")))
+                item.optLong("duration"), item.optLong("bytes"), cleanVideoTitle(item.optString("title"))))
         }
     }
 
@@ -273,3 +287,17 @@ internal class MediaSniffer(private val scope: CoroutineScope) {
             tab.engineState.engineSession === current.engineState.engineSession
     }
 }
+
+internal fun cleanVideoTitle(raw: String?): String? = raw?.take(512)?.replace(Regex("\\s+"), " ")
+    ?.filterNot { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+    ?.trim()?.take(160)?.trimEnd { it.isHighSurrogate() }?.takeUnless {
+        it.isBlank() || it.contains("://") || it.startsWith("blob:") || it.startsWith("about:") ||
+            it.lowercase() in setOf("null", "video", "video player", "play", "视频", "播放器", "master.m3u8", "index.m3u8")
+    }
+
+internal fun MediaSniffer.Candidate.displayName(): String = title ?: cleanVideoTitle(fileName)
+    ?: cleanVideoTitle(Uri.parse(url).lastPathSegment) ?: when (kind) {
+        MediaSniffer.Kind.Audio -> "音频"
+        MediaSniffer.Kind.Segment -> "媒体片段"
+        else -> "视频"
+    }

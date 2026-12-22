@@ -170,8 +170,8 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
         root.requestFocus()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, root).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = resources.getBoolean(R.bool.jian_light_bars)
+            isAppearanceLightNavigationBars = resources.getBoolean(R.bool.jian_light_bars)
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or

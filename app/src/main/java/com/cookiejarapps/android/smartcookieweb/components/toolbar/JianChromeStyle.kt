@@ -74,7 +74,7 @@ internal object JianChromeStyle {
         }
         val fill = when {
             !enabled -> android.R.color.transparent
-            selected -> tone.ink
+            selected -> R.color.jian_browser_focus
             else -> android.R.color.transparent
         }
         val size = dp(context, badgeSize(compact))

@@ -124,6 +124,8 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
             val cutoff = timeArray[spinner.selectedItemPosition]
             components.recentlyClosed.clearSince(cutoff)
             com.cookiejarapps.android.smartcookieweb.search.RecentInputs.clearSince(requireContext(), cutoff)
+            com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(requireContext(), cutoff)
+            com.cookiejarapps.android.smartcookieweb.history.HistoryImages.clear()
             historyDialog.dismiss()
             val progress = MaterialAlertDialogBuilder(requireContext())
                 .setMessage(R.string.jian_site_data_clearing)

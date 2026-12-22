@@ -168,7 +168,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
             }
         }
         binding.tabSearchInput.doAfterTextChanged {
-            binding.tabSearchClear.visibility = if (it.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            binding.tabSearchClear.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE
             resetSearchScroll = binding.tabSearchRow.isVisible
             tabsAdapter.search(it?.toString().orEmpty(), getString(R.string.homepage_title))
         }

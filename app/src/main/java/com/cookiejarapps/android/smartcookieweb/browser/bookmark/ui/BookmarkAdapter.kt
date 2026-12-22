@@ -18,7 +18,7 @@ import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkI
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkSiteItem
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.ext.components
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.*
 import mozilla.components.browser.icons.IconRequest
 import java.util.Locale
 
@@ -28,9 +28,13 @@ open class BookmarkAdapter(
     list: MutableList<BookmarkItem>,
     private val bookmarkItemListener: OnBookmarkRecyclerListener,
     private val folderPath: ((BookmarkSiteItem) -> String?)? = null,
+    private val preview: Boolean,
+    private val loadImages: Boolean,
+    private val scope: CoroutineScope,
     private val locatedBookmark: BookmarkSiteItem? = null,
 ) : ArrayRecyclerAdapter<BookmarkItem, BookmarkAdapter.BookmarkItemHolder>(context, list, null) {
 
+    private val expanded = mutableSetOf<Long>()
     init {
         setRecyclerListener(object : BookmarkRecyclerViewClickInterface {
             override fun onRecyclerItemClicked(v: View, position: Int) {
@@ -49,7 +53,32 @@ open class BookmarkAdapter(
         if (item is BookmarkSiteItem && holder is BookmarkSiteHolder) {
             holder.showLocated(item === locatedBookmark)
             val url = item.url
-            val secondary = folderPath?.invoke(item) ?: Uri.parse(url).host?.takeIf { it.isNotBlank() } ?: url
+            val secondary = listOfNotNull(Uri.parse(url).host?.takeIf { it.isNotBlank() } ?: url,folderPath?.invoke(item)).joinToString(" · ")
+            holder.previewJob?.cancel()
+            holder.image?.let { image ->
+                val card = holder.itemView
+                val expand = card.findViewById<View>(R.id.expandPreview)
+                val colors = intArrayOf(0xff979797.toInt(),0xff898989.toInt(),0xff888888.toInt(),0xffa3a3a3.toInt())
+                image.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(colors[(secondary.hashCode() and Int.MAX_VALUE) % colors.size],0xff333333.toInt()))
+                image.setImageDrawable(null)
+                expand.isVisible = false
+                fun resize() {
+                    val big = item.id in expanded
+                    card.layoutParams = card.layoutParams.apply { height = JianChromeStyle.dp(context, if (big) 230 else 146) }
+                    expand.contentDescription = if (big) "收起预览" else "放大预览"
+                }
+                resize()
+                expand.setOnClickListener {
+                    if (!expanded.add(item.id)) expanded.remove(item.id)
+                    resize()
+                }
+                holder.previewJob = scope.launch {
+                    val bitmap = if (loadImages) withContext(Dispatchers.IO) { BookmarkLibrary.load(context,url) } else null
+                    image.setImageBitmap(bitmap)
+                    expand.isVisible = bitmap != null
+                }
+            }
             holder.url.text = secondary
             holder.url.isVisible = secondary.isNotBlank() && secondary != holder.title.text.toString()
             holder.iconRequest?.cancel()
@@ -57,7 +86,7 @@ open class BookmarkAdapter(
             val domain = address.host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
             val placeholder = siteBadge(domain.ifBlank { holder.title.text.toString() })
             holder.icon.setImageDrawable(placeholder)
-            holder.iconRequest = url.takeIf { domain.isNotBlank() && address.scheme in listOf("http", "https") && address.userInfo == null }?.let {
+            holder.iconRequest = url.takeIf { loadImages && domain.isNotBlank() && address.scheme in listOf("http", "https") && address.userInfo == null }?.let {
                 val favicon = address.buildUpon().path("/favicon.ico").clearQuery().fragment(null).build().toString()
                 val resource = IconRequest.Resource(favicon, IconRequest.Resource.Type.FAVICON)
                 context.components.icons.loadIntoView(holder.icon, IconRequest(it, resources = listOf(resource)), placeholder, placeholder)
@@ -66,7 +95,7 @@ open class BookmarkAdapter(
     }
 
     private fun siteBadge(domain: String): android.graphics.drawable.Drawable {
-        val colors = intArrayOf(0xff33669a.toInt(), 0xff267166.toInt(), 0xff92552e.toInt(), 0xff685784.toInt())
+        val colors = intArrayOf(0xff444444.toInt(), 0xff444444.toInt(), 0xff444444.toInt(), 0xff444444.toInt())
         val glyph = domain.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
         val bitmap = android.graphics.Bitmap.createBitmap(80, 80, android.graphics.Bitmap.Config.ARGB_8888)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -82,6 +111,7 @@ open class BookmarkAdapter(
     override fun onViewRecycled(holder: BookmarkItemHolder) {
         if (holder is BookmarkSiteHolder) {
             holder.iconRequest?.cancel()
+            holder.previewJob?.cancel()
             holder.iconRequest = null
         }
         super.onViewRecycled(holder)
@@ -89,7 +119,7 @@ open class BookmarkAdapter(
 
     override fun onCreateViewHolder(inflater: LayoutInflater, parent: ViewGroup?, viewType: Int): BookmarkItemHolder {
         return when (viewType) {
-            TYPE_SITE -> BookmarkSiteHolder(inflater.inflate(R.layout.bookmark_item_site, parent, false), this)
+            TYPE_SITE -> BookmarkSiteHolder(inflater.inflate(if (preview) R.layout.bookmark_preview else R.layout.bookmark_item_site, parent, false), this)
             TYPE_FOLDER -> BookmarkItemHolder(inflater.inflate(R.layout.bookmark_item_folder, parent, false), this)
             else -> throw IllegalStateException()
         }
@@ -113,6 +143,15 @@ open class BookmarkAdapter(
 
     class BookmarkSiteHolder(itemView: View, adapter: BookmarkAdapter) : BookmarkItemHolder(itemView, adapter) {
         val url: TextView = itemView.findViewById(R.id.urlTextView)
+        val image: ImageView? = itemView.findViewById(R.id.sitePreview)
+        var previewJob: Job? = null
+        init {
+            if (image != null) {
+                itemView.background = JianChromeStyle.shape(itemView.context,0xff444444.toInt(),16)
+                itemView.clipToOutline = true
+                itemView.findViewById<View>(R.id.expandMark).background = JianChromeStyle.shape(itemView.context,0x44101820,6)
+            }
+        }
         var iconRequest: Job? = null
         private val defaultBackground = itemView.background
         private val defaultTypeface = title.typeface

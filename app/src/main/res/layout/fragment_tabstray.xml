@@ -37,7 +37,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/jian_tabs_search"
                 android:tooltipText="@string/jian_tabs_search"
-                app:srcCompat="@drawable/mozac_ic_search_24"
+                app:srcCompat="@drawable/jian_chrome_search"
                 app:tint="@color/jian_browser_ink" />
 
             <include android:id="@+id/privateModeSwitch" layout="@layout/jian_tab_private_switch" />
@@ -72,7 +72,7 @@
                 android:background="?attr/selectableItemBackground"
                 android:contentDescription="@string/jian_tabs_search_close"
                 android:tooltipText="@string/jian_tabs_search_close"
-                app:srcCompat="@drawable/mozac_ic_cross_24"
+                app:srcCompat="@drawable/jian_chrome_close"
                 app:tint="@color/jian_browser_system_ink" />
 
             <LinearLayout
@@ -106,9 +106,10 @@
                     android:background="?attr/selectableItemBackground"
                     android:contentDescription="@string/jian_tabs_search_clear"
                     android:tooltipText="@string/jian_tabs_search_clear"
-                    android:visibility="invisible"
+                    android:visibility="gone"
                     app:srcCompat="@drawable/mozac_ic_cross_circle_24"
                     app:tint="@color/jian_browser_muted" />
+                <ImageView android:layout_width="44dp" android:layout_height="48dp" android:padding="11dp" android:importantForAccessibility="no" app:srcCompat="@drawable/jian_chrome_search" app:tint="@color/jian_browser_muted"/>
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>

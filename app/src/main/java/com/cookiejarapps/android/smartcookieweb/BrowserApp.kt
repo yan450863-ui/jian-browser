@@ -8,7 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.cookiejarapps.android.smartcookieweb.browser.tabs.BackgroundTabSleep
 import com.cookiejarapps.android.smartcookieweb.components.Components
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
-import androidx.appcompat.app.AppCompatDelegate
+import com.cookiejarapps.android.smartcookieweb.settings.JianNightMode
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.action.SystemAction
 import mozilla.components.feature.addons.update.GlobalAddonDependencyProvider
@@ -43,7 +43,7 @@ class BrowserApp : Application() {
             return
         }
 
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        JianNightMode.applyTheme(this)
         com.cookiejarapps.android.smartcookieweb.media.PreviewCache.install(this)
         Facts.registerProcessor(LogFactProcessor())
 

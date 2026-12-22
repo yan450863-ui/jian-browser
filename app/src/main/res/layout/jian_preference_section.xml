@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="8dp">
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/jian_browser_menu_divider"/>
+    <TextView android:id="@android:id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp" android:paddingTop="14dp" android:paddingBottom="3dp"
+        android:textSize="13sp" android:textColor="@color/jian_browser_muted" android:fontFamily="sans-serif-medium"/>
+</LinearLayout>

@@ -193,6 +193,13 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             if (landscape) stage.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             else root.addView(controls, 0, LinearLayout.LayoutParams(-1, -2))
         }
+        controls.setBackgroundColor(if (landscape) 0x99000000.toInt() else getColor(R.color.jian_browser_surface))
+        for (i in 0 until controls.childCount) {
+            val child = controls.getChildAt(i)
+            val tint = if (landscape) Color.WHITE else getColor(R.color.jian_browser_ink)
+            if (child is ImageView) child.imageTintList = ColorStateList.valueOf(tint)
+            if (child is TextView && child !== quality) child.setTextColor(tint)
+        }
         lockButton.isVisible = landscape && showingControls && !isInPictureInPictureMode
         lockButton.text = if (locked) "解锁" else "锁定"
         infoPanel.isVisible = !full
@@ -273,7 +280,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         timelineRow = createTimeline(size)
         liveRow = createLiveRow(size)
         fun icon(drawable: Int, label: Int, click: () -> Unit) =
-            JianChromeStyle.icon(this, drawable, getString(label), JianChromeStyle.Tone.Reading, click = click)
+            JianChromeStyle.icon(this, drawable, getString(label), click = click)
         toggle = icon(PlaybackControl.Play.icon, PlaybackControl.Play.label) {
             val current = player ?: return@icon
             performPlaybackControl(current, playbackControl(current))
@@ -293,8 +300,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             setOnClickListener { chooseQuality() }
         }
         download = JianChromeStyle.icon(this, R.drawable.jian_chrome_download, getString(R.string.jian_playback_download),
-            JianChromeStyle.Tone.Download, click = ::offerDownload).apply { isVisible = false }
-        more = icon(Icons.drawable.mozac_ic_ellipsis_vertical_24, R.string.jian_hls_more_controls, ::showMoreControls)
+            click = ::offerDownload).apply { isVisible = false }
+        more = icon(R.drawable.jian_chrome_more, R.string.jian_hls_more_controls, ::showMoreControls)
             .apply { isVisible = false }
         val qualitySpacing = JianChromeStyle.dp(this, 8)
         controls = object : LinearLayout(this) {
@@ -321,7 +328,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             }
         }.apply {
             gravity = Gravity.CENTER
-            addView(icon(Icons.drawable.mozac_ic_cross_24, R.string.jian_playback_close) { finish() }, size, size)
+            addView(icon(R.drawable.jian_chrome_back, R.string.jian_playback_close) { finish() }, size, size)
 
             addView(mute, size, size)
             addView(pip, size, size)
@@ -347,20 +354,21 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             }
         }
         val ink = getColor(R.color.jian_browser_ink)
-        val titleText = sequenceOf(intent.getStringExtra(FILE_NAME), intent.getStringExtra(PAGE_TITLE),
-            intent.data?.lastPathSegment).firstOrNull { !it.isNullOrBlank() } ?: "视频"
+        val titleText = cleanVideoTitle(intent.getStringExtra("mediaTitle"))
+            ?: cleanVideoTitle(intent.getStringExtra(FILE_NAME)) ?: cleanVideoTitle(intent.getStringExtra(PAGE_TITLE))
+            ?: cleanVideoTitle(intent.data?.lastPathSegment) ?: "视频"
         centerButtons = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             for (button in listOf(seekBack, toggle, seekForward)) {
                 button.imageTintList = ColorStateList.valueOf(Color.WHITE)
-                button.tile(if (button === toggle) 0x990d1730.toInt() else 0x55101c30, 32)
+                button.tile(if (button === toggle) 0x99000000.toInt() else 0x40000000, 32)
                 val side = if (button === toggle) dp(56) else size
                 addView(button, LinearLayout.LayoutParams(side, side).apply { setMargins(dp(9), 0, dp(9), 0) })
             }
         }
-        timeline.progressTintList = ColorStateList.valueOf(Color.WHITE)
+        timeline.progressTintList = ColorStateList.valueOf(getColor(R.color.jian_brand))
         timeline.progressBackgroundTintList = ColorStateList.valueOf(0x55ffffff)
-        timeline.thumbTintList = timeline.progressTintList
+        timeline.thumbTintList = ColorStateList.valueOf(Color.WHITE)
         elapsed.setTextColor(-1)
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -376,37 +384,47 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         stage.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(20))
-            addView(label(titleText, ink, 17).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
+            setPadding(dp(4), dp(12), dp(4), dp(20))
+            addView(label(titleText, ink, 19).apply { maxLines = 3; typeface = android.graphics.Typeface.create("sans-serif-medium", 0) })
             cacheStatus.gravity = Gravity.START
             cacheStatus.setPadding(dp(16), 0, dp(16), dp(12))
             addView(cacheStatus)
             addView(LinearLayout(context).apply {
-                setPadding(dp(16), 0, dp(8), 0)
-                saveButton = label("下载视频", -1, 15, ::offerDownload).apply { tile(VIOLET, 12) }
+                setPadding(dp(16), dp(6), dp(12), 0)
+                fun TextView.symbol(id: Int) {
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(id, 0, 0, 0)
+                    compoundDrawableTintList = ColorStateList.valueOf(currentTextColor)
+                    compoundDrawablePadding = dp(5)
+                    setPadding(dp(9), 0, dp(9), 0)
+                }
+                saveButton = label("下载视频", -1, 15, ::offerDownload).apply { tile(getColor(R.color.jian_brand), 24); symbol(R.drawable.jian_chrome_download) }
                 addView(saveButton, LinearLayout.LayoutParams(0, size, 1f))
-                addView(label("全屏", VIOLET, 15) {
+                addView(label("全屏", ink, 14) {
                     requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                })
-                if (!local && sourceReferrer != null) addView(label("分享", VIOLET, 15) {
+                }.apply { symbol(R.drawable.jian_chrome_fullscreen) })
+                if (!local && sourceReferrer != null) addView(label("分享", ink, 14) {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, sourceReferrer), "分享网页"))
-                })
+                }.apply { symbol(R.drawable.jian_chrome_share) })
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
             val others = relatedItems().filter { it.url != source }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                tile(-1, 0)
+                addView(View(context).apply { setBackgroundColor(getColor(R.color.jian_browser_menu_divider)) }, -1, dp(1))
                 if (others.isNotEmpty()) addView(label("同页视频   " + others.size, ink, 16))
                 others.forEach { item ->
-                    val url = item.url
-                    addView(label("▶    " + (item.fileName ?: Uri.parse(url).lastPathSegment ?: "视频"), VIOLET, 14) {
+                    addView(label(item.displayName(), ink, 15) {
                         if (open(this@HlsPlaybackActivity, item, intent.getStringExtra(PAGE_TITLE), related = relatedItems())) finish()
-                    }.apply { gravity = Gravity.CENTER_VERTICAL })
+                    }.apply { gravity = Gravity.CENTER_VERTICAL; setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mozac_ic_play_fill_24, 0, 0, 0); compoundDrawableTintList = ColorStateList.valueOf(ink); compoundDrawablePadding = dp(12) })
                 }
-                addView(label("下载管理    ›", OCEAN, 16) {
+                addView(label("下载管理", ink, 15) {
                     com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity.open(this@HlsPlaybackActivity, false)
-                }.apply { gravity = Gravity.CENTER_VERTICAL })
+                }.apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.jian_chrome_download, 0, R.drawable.jian_chrome_chevron_forward, 0)
+                    compoundDrawableTintList = ColorStateList.valueOf(getColor(R.color.jian_browser_muted))
+                    compoundDrawablePadding = dp(12)
+                })
             }, -1, -2)
         }
         infoPanel = android.widget.ScrollView(this).apply { addView(panel) }
@@ -414,16 +432,16 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         stage.addView(lockButton, FrameLayout.LayoutParams(-2, size, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(12) })
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(SKY)
+            setBackgroundColor(getColor(R.color.jian_browser_surface))
             addView(controls, -1, -2)
             addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(infoPanel, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        controls.addView(label("内置播放", ink, 16).apply { maxLines = 1 }, 1, LinearLayout.LayoutParams(0, size, 1f))
-        controls.addView(label("竖屏", VIOLET, 14) {
+        controls.addView(label(if (local) "本地视频" else "视频播放", ink, 16).apply { maxLines = 1; setPadding(0,0,0,0) }, 1, LinearLayout.LayoutParams(0, size, 1f))
+        controls.addView(label("竖屏", ink, 14) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }.apply { tag = "rotate" }, size * 2, size)
-        speedButton = label("倍速", VIOLET, 14, ::chooseSpeed).apply { isVisible = false }
+        speedButton = label("倍速", ink, 14, ::chooseSpeed).apply { isVisible = false }
         controls.addView(speedButton, 2, LinearLayout.LayoutParams(dp(88), size))
         reveal()
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -717,7 +735,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private fun relatedItems() = intent.getParcelableArrayListExtra<Bundle>("related").orEmpty().mapNotNull { data ->
         val url = data.getString("url") ?: return@mapNotNull null
         MediaSniffer.Candidate(url, if (data.getBoolean("hls")) MediaSniffer.Kind.HLS else MediaSniffer.Kind.Video,
-            false, data.getString("file"), data.getString("mime"), data.getString("ref"))
+            false, data.getString("file"), data.getString("mime"), data.getString("ref"), title = data.getString("title"))
     }
 
     private fun offerDownload() {
@@ -727,7 +745,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             return
         }
         val item = MediaSniffer.Candidate(source, if (hls) MediaSniffer.Kind.HLS else MediaSniffer.Kind.Video,
-            false, intent.getStringExtra(FILE_NAME), intent.getStringExtra(MEDIA_TYPE), sourceReferrer)
+            false, intent.getStringExtra(FILE_NAME), intent.getStringExtra(MEDIA_TYPE), sourceReferrer, title = intent.getStringExtra("mediaTitle"))
         val manifest = player?.currentManifest as? HlsManifest
         val variants = manifest?.multivariantPlaylist?.let(StreamQuality::variants).orEmpty().filterValues { it != source }
         val qualityChoice = com.cookiejarapps.android.smartcookieweb.downloads.DownloadQuality(variants,
@@ -1407,6 +1425,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                             putString("url", it.url)
                             putBoolean("hls", it.kind == MediaSniffer.Kind.HLS)
                             putString("file", it.fileName?.take(256))
+                            putString("title", it.title)
                             putString("mime", it.contentType?.take(128))
                             putString("ref", it.referrerUrl)
                         }
@@ -1414,6 +1433,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                     putExtra(IS_HLS, item.kind == MediaSniffer.Kind.HLS)
                     putExtra(MEDIA_TYPE, item.contentType)
                     putExtra(FILE_NAME, item.fileName)
+                    putExtra("mediaTitle", item.title)
                     putExtra(PAGE_TITLE, title)
                     putExtra(POSITION, positionMs)
                     putExtra("qualityHeight", height)

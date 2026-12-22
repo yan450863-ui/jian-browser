@@ -70,7 +70,13 @@ class SearchEngineList {
                 icon = BitmapFactory.decodeByteArray(startPageLogo, 0, startPageLogo.size),
                 type = SearchEngine.Type.APPLICATION,
                 resultUrls = listOf("https://startpage.com/sp/search?query={searchTerms}")
-            )
+            ),
+            SearchEngine(id = "jian-sogou",name = "搜狗", icon = Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888),
+                type = SearchEngine.Type.APPLICATION, resultUrls = listOf("https://www.sogou.com/web?query={searchTerms}")),
+            SearchEngine(id = "jian-so",name = "360 搜索", icon = Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888),
+                type = SearchEngine.Type.APPLICATION, resultUrls = listOf("https://www.so.com/s?q={searchTerms}")),
+            SearchEngine(id = "jian-global-bing",name = "必应国际", icon = Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888),
+                type = SearchEngine.Type.APPLICATION, resultUrls = listOf("https://www.bing.com/search?ensearch=1&q={searchTerms}"))
         )
     }
 }

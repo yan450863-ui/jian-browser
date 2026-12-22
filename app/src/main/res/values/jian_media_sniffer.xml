@@ -26,10 +26,10 @@
     <string name="jian_sniffer_playing_no_link">检测到正在播放，暂未找到可用链接。</string>
     <string name="jian_sniffer_playing_only_segments">检测到播放，但只找到分片。</string>
     <plurals name="jian_sniffer_playing_other_results">
-        <item quantity="other">找到 %1$d 个资源，未确认当前播放的地址。</item>
+        <item quantity="other">%1$d 个资源 · 当前播放地址待确认</item>
     </plurals>
     <plurals name="jian_sniffer_results">
-        <item quantity="other">找到 %1$d 个媒体资源</item>
+        <item quantity="other">已识别 %1$d 个资源</item>
     </plurals>
     <string name="jian_sniffer_segments">其他资源（%1$d）</string>
     <string name="jian_sniffer_hide_segments">收起（%1$d）</string>

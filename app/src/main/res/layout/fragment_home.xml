@@ -28,8 +28,10 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:paddingHorizontal="16dp"
+                android:paddingHorizontal="22dp"
                 android:paddingVertical="12dp">
+
+                <ImageView android:layout_width="68dp" android:layout_height="68dp" android:layout_marginBottom="13dp" android:importantForAccessibility="no" app:srcCompat="@drawable/jian_browser_launcher"/>
 
                 <TextView
                     android:id="@+id/app_name"
@@ -41,7 +43,7 @@
                     android:text="@string/app_name"
                     android:textColor="@color/jian_browser_ink"
                     android:textSize="20sp"
-                    app:drawableStartCompat="@drawable/jian_browser_launcher" />
+                    android:letterSpacing="0.06" />
 
                 <LinearLayout
                     android:id="@+id/home_search_row"
@@ -52,6 +54,33 @@
                     android:gravity="center_vertical"
                     android:minHeight="52dp"
                     android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/home_search_engine"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:drawablePadding="4dp"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:maxWidth="128dp"
+                        android:minWidth="48dp"
+                        android:minHeight="52dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/search_engine"
+                        android:textAllCaps="false"
+                        android:textColor="@color/jian_browser_reading_ink"
+                        android:textSize="14sp"
+                        app:drawableEndCompat="@drawable/jian_chrome_down"
+                        app:drawableTint="@color/jian_browser_reading_ink" />
+
+                    <View
+                        android:id="@+id/home_search_divider"
+                        android:layout_width="1dp"
+                        android:layout_height="19dp"
+                        android:background="@color/jian_browser_menu_divider"
+                        android:importantForAccessibility="no" />
 
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/home_search"
@@ -65,39 +94,12 @@
                         android:minWidth="0dp"
                         android:minHeight="52dp"
                         android:paddingStart="12dp"
-                        android:paddingEnd="8dp"
+                        android:paddingEnd="16dp"
                         android:text="@string/jian_browser_search"
                         android:textAllCaps="false"
                         android:textColor="@color/jian_browser_muted"
                         android:textSize="15sp"
-                        app:drawableStartCompat="@drawable/jian_chrome_search"
-                        app:drawableTint="@color/jian_browser_reading_ink" />
-
-                    <View
-                        android:id="@+id/home_search_divider"
-                        android:layout_width="1dp"
-                        android:layout_height="24dp"
-                        android:background="@color/jian_browser_system_fill"
-                        android:importantForAccessibility="no" />
-
-                    <androidx.appcompat.widget.AppCompatButton
-                        android:id="@+id/home_search_engine"
-                        android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:drawablePadding="4dp"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:maxWidth="128dp"
-                        android:minWidth="48dp"
-                        android:minHeight="52dp"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="@string/search_engine"
-                        android:textAllCaps="false"
-                        android:textColor="@color/jian_browser_reading_ink"
-                        android:textSize="14sp"
-                        app:drawableEndCompat="@drawable/jian_chrome_down"
+                        app:drawableEndCompat="@drawable/jian_chrome_search"
                         app:drawableTint="@color/jian_browser_reading_ink" />
                 </LinearLayout>
 
@@ -105,13 +107,13 @@
                     android:id="@+id/homeLibrary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="22dp"
                     android:gravity="center"
                     android:orientation="horizontal"
                     android:visibility="gone" />
 
                 <LinearLayout
-                    android:id="@+id/shortcut_header"
+                    android:id="@+id/shortcut_header" android:layout_gravity="start"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"

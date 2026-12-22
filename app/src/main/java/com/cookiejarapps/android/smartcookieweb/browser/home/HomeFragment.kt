@@ -1,4 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.browser.home
+import com.cookiejarapps.android.smartcookieweb.browser.engineChooser
+import com.cookiejarapps.android.smartcookieweb.browser.displayLabel
 
 import android.content.Context
 import android.content.DialogInterface
@@ -96,9 +98,9 @@ class HomeFragment : Fragment() {
     private fun updateHomeLayout() {
         val wide = resources.getBoolean(R.bool.jian_wide_window)
         binding.homeLibrary.isVisible = true
-        binding.appName.textSize = if (wide) 28f else 25f
+        binding.appName.textSize = if (wide) 26f else 22f
         (binding.homeSearchRow.layoutParams as LinearLayout.LayoutParams).topMargin =
-            JianChromeStyle.dp(requireContext(), if (wide) 24 else 12)
+            JianChromeStyle.dp(requireContext(), if (wide) 36 else 30)
         val toolbarId = binding.jianHomeToolbar.id
         val contentId = binding.homeContent.id
         ConstraintSet().apply {
@@ -480,7 +482,7 @@ class HomeFragment : Fragment() {
                 gravity = Gravity.CENTER
                 minimumHeight = JianChromeStyle.dp(context, 48)
                 setPadding(0, JianChromeStyle.dp(context, 8), 0, JianChromeStyle.dp(context, 8))
-                compoundDrawablePadding = JianChromeStyle.dp(context, 6)
+                compoundDrawablePadding = JianChromeStyle.dp(context, 4)
                 setCompoundDrawablesRelativeWithIntrinsicBounds(null, JianChromeStyle.badge(context, icon, tone, true, false), null, null)
                 background = JianChromeStyle.background(context, 16)
                 isFocusable = true
@@ -498,9 +500,10 @@ class HomeFragment : Fragment() {
         libraryAction(R.string.jian_browser_history, R.drawable.jian_chrome_history, JianChromeStyle.Tone.Reading, browser::openJianHistory)
         libraryAction(if (browser.isJianPrivateMode) R.string.jian_downloads_private else R.string.jian_browser_downloads,
             R.drawable.jian_chrome_download, JianChromeStyle.Tone.Download) { JianDownloadsActivity.open(context, browser.isJianPrivateMode) }
+        libraryAction(R.string.jian_browser_settings, R.drawable.jian_chrome_settings, JianChromeStyle.Tone.System) { browser.openJianSettings() }
         val engineButton = home.homeSearchEngine
         home.homeSearchRow.background = JianChromeStyle.shape(
-            context, context.getColor(R.color.jian_browser_address), 24,
+            context, context.getColor(R.color.jian_browser_address), 28,
         )
         listOf(home.homeSearch, engineButton).forEach { button ->
             button.background = JianChromeStyle.background(context, radius = 24)
@@ -533,7 +536,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun searchEngineLabel(engine: SearchEngine): String =
-        if (engine.id == CUSTOM_SEARCH_ID) getString(R.string.custom) else engine.name
+        if (engine.id == CUSTOM_SEARCH_ID) getString(R.string.custom) else engine.displayLabel()
 
     private fun updateHomeEnginePickerState(expanded: Boolean) {
         val button = _binding?.homeSearchEngine ?: return
@@ -550,9 +553,8 @@ class HomeFragment : Fragment() {
         if (engines.isEmpty()) return
         val builtIn = components.builtInSearchEngines
         val selectedIndex = engines.indexOfFirst { it.id == search.selectedOrDefaultSearchEngine?.id }
-        val picker = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.jian_search_choose_default_engine)
-            .setSingleChoiceItems(engines.map(::searchEngineLabel).toTypedArray(), selectedIndex) { dialog, index ->
+        val picker = engineChooser(context,R.string.jian_search_choose_default_engine,engines.map { it.id },
+            engines.map(::searchEngineLabel),selectedIndex) { dialog, index ->
                 val preferences = UserPreferences(context)
                 val engineId = engines[index].id
                 val builtInIndex = builtIn.indexOfFirst { it.id == engineId }
@@ -561,12 +563,10 @@ class HomeFragment : Fragment() {
                     preferences.customSearchEngine = false
                 } else if (engineId == CUSTOM_SEARCH_ID) {
                     preferences.customSearchEngine = true
-                } else return@setSingleChoiceItems
+                } else return@engineChooser
                 context.applySelectedSearchEngine()
                 dialog.dismiss()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
         if ((activity as? BrowserActivity)?.isJianPrivateMode == true) picker.window?.addFlags(FLAG_SECURE)
         picker.setOnDismissListener {
             if (searchEnginePicker !== picker) return@setOnDismissListener

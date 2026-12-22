@@ -316,9 +316,13 @@ class JianScriptToolsActivity : AppCompatActivity() {
                     textSize = 15f
                     minimumHeight = dp(48)
                     isChecked = prefs.getBoolean(key, default)
-                    setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.edit().putBoolean(key, checked).apply()
+                        if (key == "jian_guard_video") context.components.mediaSniffer.syncControl()
+                    }
                 }, rowLayout(0))
             }
+            guard("jian_guard_video", R.string.jian_guard_video, true)
             guard("jian_block_popups", R.string.jian_guard_popup, true)
             guard("jian_block_cross_site", R.string.jian_guard_jump, true)
             guard("jian_deny_apps", R.string.jian_guard_apps, false)

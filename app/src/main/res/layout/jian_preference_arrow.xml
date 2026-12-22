@@ -1,0 +1,2 @@
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="19dp" android:layout_height="19dp"
+    android:src="@drawable/jian_chrome_chevron_forward" android:tint="@color/jian_browser_disabled" android:importantForAccessibility="no"/>

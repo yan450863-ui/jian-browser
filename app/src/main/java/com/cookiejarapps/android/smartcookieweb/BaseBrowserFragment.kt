@@ -755,6 +755,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         val preferredColorScheme = components.darkEnabled()
         if (components.engine.settings.preferredColorScheme != preferredColorScheme) {
             components.engine.settings.preferredColorScheme = preferredColorScheme
+            components.mediaSniffer.syncControl()
             components.sessionUseCases.reload()
         }
         (requireActivity() as AppCompatActivity).supportActionBar?.hide()

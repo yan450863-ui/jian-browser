@@ -14,7 +14,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceFragmentCompat
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.addons.JianAddon
 import com.cookiejarapps.android.smartcookieweb.addons.JianScriptTools
@@ -23,7 +22,7 @@ import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeSty
 import com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity
 import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivity
 
-class SettingsFragment : PreferenceFragmentCompat() {
+class SettingsFragment : BaseSettingsFragment() {
     private val browserRequest = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { if (isAdded) updateDefaultBrowser() }
@@ -39,7 +38,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.preferences_headers, rootKey)
         val settings = requireActivity() as SettingsActivity
         val privateMode = settings.privateMode
-        findPreference<PreferenceCategory>("header_extensions")?.isVisible = !privateMode
         headerAction("header_default_browser", R.drawable.jian_chrome_home_add, Tone.System) { context ->
             val fallback = android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
             val intent = if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -53,11 +51,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 android.widget.Toast.makeText(context, "请在系统设置的默认应用中选择浏览器", android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        headerIcon("header_general", R.drawable.ic_settings_general, Tone.System)
-        headerIcon("header_customization", R.drawable.ic_settings_customize, Tone.Reading)
-        headerIcon("header_video", R.drawable.jian_chrome_download, Tone.Download)
+        headerIcon("header_general", R.drawable.jian_chrome_settings, Tone.System)
+        headerIcon("header_customization", R.drawable.jian_chrome_spaces, Tone.Reading)
+        headerIcon("header_video", R.drawable.jian_chrome_sniffer, Tone.Download)
         findPreference<Preference>("header_video")?.isVisible = !privateMode
-        headerIcon("header_privacy", R.drawable.ic_settings_shield, Tone.Private)
+        headerIcon("header_privacy", R.drawable.jian_chrome_private, Tone.Private)
         headerAction("header_ad_blocking", R.drawable.jian_chrome_shield, Tone.Extension, !privateMode) {
             JianScriptTools.open(it, JianAddon.BlockAds)
         }
@@ -77,12 +75,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         headerAction("header_offline", R.drawable.jian_chrome_archive, Tone.Library, !privateMode) {
             settings.showOfflineLibrary()
         }
-        headerIcon("header_backup", R.drawable.ic_settings_import_export, Tone.Library)
+        headerIcon("header_backup", R.drawable.jian_chrome_archive, Tone.Library)
         findPreference<Preference>("header_backup")?.isVisible = !privateMode
-        headerIcon("header_advanced", R.drawable.ic_settings_advanced, Tone.System)
+        headerIcon("header_advanced", R.drawable.jian_chrome_more, Tone.System)
         findPreference<Preference>("header_multi_app")?.isVisible = !privateMode
-        headerIcon("header_multi_app", R.drawable.ic_settings_general, Tone.System)
-        headerIcon("header_about", R.drawable.ic_settings_about, Tone.Reading)
+        headerIcon("header_multi_app", R.drawable.jian_chrome_toolbox, Tone.System)
+        headerIcon("header_about", R.drawable.jian_chrome_info, Tone.Reading)
 
         sections = (0 until preferenceScreen.preferenceCount).mapNotNull {
             (preferenceScreen.getPreference(it) as? PreferenceCategory)?.takeIf { category -> category.isVisible }
@@ -201,7 +199,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val matches = settingsSearchMatcher(query)
         for ((category, entries) in sections) {
             for (entry in entries) {
-                entry.isVisible = matches(listOf(entry.title, entry.summary, category.title, aliases[entry.key]))
+                val shortcut = entry.key in setOf("header_bookmarks", "header_downloads", "header_history", "header_offline")
+                entry.isVisible = (!shortcut || query.isNotBlank()) &&
+                    matches(listOf(entry.title, entry.summary, category.title, aliases[entry.key]))
             }
             category.isVisible = entries.any { it.isVisible }
         }

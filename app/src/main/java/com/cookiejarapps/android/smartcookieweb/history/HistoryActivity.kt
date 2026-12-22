@@ -40,6 +40,8 @@ class HistoryActivity : AppCompatActivity() {
     private var unfilteredScroll: Parcelable? = null
     private var searchJob: Job? = null
     private val removing = mutableSetOf<Pair<String, Long>>()
+    private var expandedSite: String? = null
+    private var preview = false
     private var reloadAfterCleanup = false
 
     private fun openSelected(url: String, newTab: Boolean = false, privateMode: Boolean = false) {
@@ -60,9 +62,9 @@ class HistoryActivity : AppCompatActivity() {
             SettingsActivity.open(this, SettingsActivity.Section.Cleanup)
         }
         binding.historySearch.setText(query.text)
-        binding.historySearchClear.visibility = if (query.text.isEmpty()) View.INVISIBLE else View.VISIBLE
+        binding.historySearchClear.visibility = if (query.text.isEmpty()) View.GONE else View.VISIBLE
         binding.historySearch.doAfterTextChanged {
-            binding.historySearchClear.visibility = if (it.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            binding.historySearchClear.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE
             onSearchTextChanged(it?.toString())
         }
         binding.historySearchClear.setOnClickListener { binding.historySearch.text?.clear() }
@@ -79,11 +81,26 @@ class HistoryActivity : AppCompatActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
                 WindowInsetsCompat.Type.ime())
             view.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = bars.bottom)
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = resources.getBoolean(R.bool.jian_light_bars)
             WindowInsetsCompat.CONSUMED
         }
 
-        rows = HistoryItemRecyclerViewAdapter(this, onOpen = { visit ->
+        preview = getPreferences(MODE_PRIVATE).getBoolean("preview",false)
+        fun updateDensity() {
+            binding.historyDensity.text = if (preview) "预览  ⇅" else "紧凑  ⇅"
+            binding.historyDensity.contentDescription = if (preview) "切换到紧凑" else "切换到预览"
+        }
+        updateDensity()
+        binding.historyDensity.setOnClickListener {
+            preview = !preview
+            getPreferences(MODE_PRIVATE).edit().putBoolean("preview",preview).apply()
+            updateDensity()
+            renderHistory()
+        }
+        rows = HistoryItemRecyclerViewAdapter(this, lifecycleScope, onToggle = { host ->
+            expandedSite = host.takeUnless { it == expandedSite }
+            renderHistory()
+        }, onOpen = { visit ->
             if (canActOnVisit(visit)) openSelected(visit.url)
         }, onMenu = ::showVisitMenu)
         binding.list.adapter = rows
@@ -118,13 +135,15 @@ class HistoryActivity : AppCompatActivity() {
     private fun renderHistory() {
         val visits = history ?: return
         val filter = query
+        val open = expandedSite
+        val showImages = preview
         searchJob?.cancel()
         searchJob = lifecycleScope.launch {
             val matching = withContext(Dispatchers.Default) {
-                buildHistoryRows(visits, filter, ZonedDateTime.now())
+                buildSiteRows(visits, filter, ZonedDateTime.now(), open, showImages)
             }
             rows.submitList(matching) {
-                if (query !== filter || history !== visits) return@submitList
+                if (query !== filter || history !== visits || open != expandedSite || preview != showImages) return@submitList
                 if (matching.isEmpty()) {
                     showStatus(if (visits.isEmpty()) R.string.jian_history_empty else R.string.jian_history_no_results)
                 } else {
@@ -188,6 +207,7 @@ class HistoryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { components.historyStorage.deleteVisit(visit.url, visit.visitTime) }
+                HistoryImages.clear(visit.url)
                 history = history?.filterNot { it.url == visit.url && it.visitTime == visit.visitTime }
                 renderHistory()
             } catch (cancelled: CancellationException) {
@@ -207,6 +227,7 @@ class HistoryActivity : AppCompatActivity() {
             if (!filter.isEmpty && shownQuery?.isEmpty == true && unfilteredScroll == null && binding.list.isVisible) {
                 unfilteredScroll = binding.list.layoutManager?.onSaveInstanceState()
             }
+            expandedSite = null
             this.query = filter
             renderHistory()
         }

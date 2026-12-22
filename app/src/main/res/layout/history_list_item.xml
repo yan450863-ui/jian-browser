@@ -12,7 +12,7 @@
     android:paddingEnd="12dp"
     android:paddingVertical="8dp">
 
-    <ImageView
+    <ImageView android:id="@+id/historyIcon"
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:layout_marginEnd="4dp"
@@ -64,6 +64,7 @@
             android:textColor="@color/jian_browser_muted"
             android:textSize="13sp" />
 
+        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/historyExpand" android:layout_width="44dp" android:layout_height="48dp" android:visibility="gone" android:background="?attr/selectableItemBackgroundBorderless" app:srcCompat="@drawable/jian_chrome_down" app:tint="@color/jian_browser_library_ink"/>
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/history_more"
             android:layout_width="48dp"
@@ -71,7 +72,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/abc_action_menu_overflow_description"
             android:focusable="true"
-            app:srcCompat="@drawable/ic_more_vert"
+            app:srcCompat="@drawable/jian_chrome_more"
             app:tint="@color/jian_browser_library_ink" />
     </LinearLayout>
 </LinearLayout>

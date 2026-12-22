@@ -1,19 +1,19 @@
 (() => {
   "use strict";
   const pages = new Map();
-  let enabled = false;
+  let night = false, enabled = false, guardVideo = true;
   function activate(value) {
     enabled = value;
     if (!enabled) pages.clear();
     browser.tabs.query({}).then(tabs => {
       for (const tab of tabs) if (!tab.incognito)
-        browser.tabs.sendMessage(tab.id, {kind:"sniffState", enabled}).catch(() => {});
+        browser.tabs.sendMessage(tab.id, {kind:"sniffState", night, enabled, guardVideo}).catch(() => {});
     }).catch(() => {});
   }
   function connectControl() {
     try {
       const port = browser.runtime.connectNative("jianSnifferControl");
-      port.onMessage.addListener(message => activate(message.enabled === true));
+      port.onMessage.addListener(message => { night = message.night === true; guardVideo = message.guardVideo !== false; activate(message.enabled === true); });
       port.onDisconnect.addListener(() => { activate(false); setTimeout(connectControl, 1500); });
     } catch (_) { setTimeout(connectControl, 1500); }
   }
@@ -171,6 +171,7 @@
       (duration >= 60 ? 12 : 0) - (advert ? 55 : 0);
     const directory = isManifest(kind) ? new URL(".", url).href : "";
     const candidate = {url: key, kind, directory, originalKind, authority: maxAuthority, fragmentHint, playerConfirmed, duration, advert, score,
+      title: player?.title || previous?.title || "",
       height: player?.height || previous?.height || 0,
       bytes: response?.bytes || previous?.bytes || 0,
       fileName: response?.name || previous?.fileName || hint?.fileName || "",
@@ -319,7 +320,7 @@
         if (sample.playing) playing.add(item.url);
       }
     }
-    const serialize = ({url, kind, fileName, contentType, referrerUrl, height, duration, bytes}) => ({url, kind, playing: playing.has(url),
+    const serialize = ({url, kind, title, fileName, contentType, referrerUrl, height, duration, bytes}) => ({url, kind, title, playing: playing.has(url),
       ...(height ? {height} : {}), ...(duration ? {duration} : {}), ...(bytes ? {bytes} : {}),
       ...(fileName ? {fileName} : {}), ...(contentType ? {contentType} : {}), ...(referrerUrl ? {referrerUrl} : {})});
     if (focusUrl) {
@@ -361,6 +362,8 @@
 
   browser.runtime.onMessage.addListener((message, sender) => {
     if (!message || !sender.tab || sender.tab.incognito || !httpUrl(sender.url)) return undefined;
+    if (message.kind === "night") return Promise.resolve(night);
+    if (message.kind === "guardVideo") return Promise.resolve(guardVideo);
     if (message.kind === "sniffState") return Promise.resolve(enabled);
     if (!enabled) return undefined;
     const top = sender.frameId === 0;

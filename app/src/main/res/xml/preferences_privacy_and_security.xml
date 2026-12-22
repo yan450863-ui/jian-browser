@@ -1,29 +1,28 @@
-<?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen
-    xmlns:app="http://schemas.android.com/apk/res-auto">
-
-    <SwitchPreferenceCompat
-        app:key="jian_save_site_passwords"
-        app:defaultValue="false"
-        app:title="@string/jian_password_offer_save" />
-    <Preference
-        app:key="jian_manage_site_passwords"
-        app:title="@string/jian_password_manage" />
-
-    <Preference
-        app:key="@string/key_clear_tabs"
-        app:title="@string/clear_tabs"/>
-    <Preference
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <PreferenceCategory android:title="账号与密码">
+        <SwitchPreferenceCompat
+            app:key="jian_save_site_passwords"
+            app:defaultValue="false"
+            app:title="@string/jian_password_offer_save" />
+        <Preference
+            app:key="jian_manage_site_passwords"
+            app:title="@string/jian_password_manage" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="清除浏览数据">
+        <Preference
+            app:key="@string/key_clear_tabs"
+            app:title="@string/clear_tabs"/>
+        <Preference
             app:key="@string/key_clear_history"
             app:title="@string/clear_history"/>
-    <Preference
+        <Preference
             app:key="@string/key_clear_cookies"
             app:title="@string/jian_login_data_title"/>
-    <Preference
+        <Preference
             app:key="@string/key_clear_cache"
             app:title="@string/clear_cache"/>
-    <Preference
+        <Preference
             app:key="@string/key_clear_permissions"
             app:title="@string/clear_permissions"/>
-
+    </PreferenceCategory>
 </PreferenceScreen>

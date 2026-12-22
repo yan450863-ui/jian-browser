@@ -56,4 +56,6 @@
     <string name="jian_addon_remove_confirm">卸载 %1$s 会移除它在此浏览器的设置与数据。</string>
     <string name="jian_addon_error">暂时无法完成操作，请重试。</string>
     <string name="jian_addon_retry">重试</string>
+    <string name="jian_desktop_mode">桌面模式</string>
+    <string name="jian_guard_video">播放时拦截弹窗，同站链接在当前页打开</string>
 </resources>

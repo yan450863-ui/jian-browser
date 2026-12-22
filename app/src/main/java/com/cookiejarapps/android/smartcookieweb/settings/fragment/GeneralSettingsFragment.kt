@@ -1,4 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
+import com.cookiejarapps.android.smartcookieweb.browser.engineChooser
+import com.cookiejarapps.android.smartcookieweb.browser.displayLabel
 
 import android.content.DialogInterface
 import android.os.Bundle
@@ -87,7 +89,7 @@ class GeneralSettingsFragment : BaseSettingsFragment() {
         clickableDynamicPreference(
             preference = getString(R.string.key_search_engine),
             summary = if (defaultId == CUSTOM_SEARCH_ID) getString(R.string.custom)
-                else engines.firstOrNull { it.id == defaultId }?.name,
+                else engines.firstOrNull { it.id == defaultId }?.displayLabel(),
             onClick = { updater -> pickSearchEngine(updater::updateSummary) },
         )
 
@@ -214,14 +216,12 @@ class GeneralSettingsFragment : BaseSettingsFragment() {
         val context = requireContext()
         val preferences = UserPreferences(context)
         val engines = context.components.builtInSearchEngines
-        val choices = engines.map { it.name } + getString(R.string.custom)
+        val choices = engines.map { it.displayLabel() } + getString(R.string.custom)
         val defaultId = preferences.selectedSearchEngineId(engines)
         val checkedIndex = if (defaultId == CUSTOM_SEARCH_ID) engines.size else engines.indexOfFirst { it.id == defaultId }
 
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.jian_search_choose_default_engine)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setSingleChoiceItems(choices.toTypedArray(), checkedIndex) { dialog, index ->
+        val dialog = engineChooser(context,R.string.jian_search_choose_default_engine, engines.map { it.id } + CUSTOM_SEARCH_ID,
+            choices,checkedIndex) { dialog, index ->
                 dialog.dismiss()
                 if (index == engines.size) {
                     showCustomSearchEditor(onChanged)
@@ -229,10 +229,9 @@ class GeneralSettingsFragment : BaseSettingsFragment() {
                     preferences.searchEngineChoice = index
                     preferences.customSearchEngine = false
                     context.applySelectedSearchEngine()
-                    onChanged(engines[index].name)
+                    onChanged(engines[index].displayLabel())
                 }
             }
-            .create()
         showSearchEngineDialog(dialog)
     }
 

@@ -68,6 +68,57 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
     private var searchActive = false
     private val searching get() = searchActive
 
+    private var mode = 0
+    private var category: String? = null
+    private var compact = false
+    private fun controls(labels: List<String>, row: android.widget.LinearLayout, selected: Int, click: (Int) -> Unit) {
+        val c = row.context
+        row.removeAllViews()
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            val pad = JianChromeStyle.dp(c, 12)
+            val button = android.widget.TextView(c).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = if (row === binding.libraryModes) 15f else 13f
+                setSingleLine()
+                isSelected = active
+                setTextColor(context.getColor(if (active) R.color.jian_browser_focus else R.color.jian_browser_muted))
+                if (active) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(pad,0,pad,0)
+                background = if (active) JianChromeStyle.shape(c,context.getColor(R.color.jian_browser_selected),18) else JianChromeStyle.background(c,18)
+                isFocusable = true
+                setOnClickListener { if (reorderTouch?.canReorder() == true) click(index) }
+            }
+            row.addView(button, android.widget.LinearLayout.LayoutParams(-2,JianChromeStyle.dp(c,36)))
+        }
+    }
+    private fun updateModes() {
+        val row = binding.libraryModes
+        controls(listOf("全部", "常用", "分类"),row,mode) {
+            mode = it
+            category = null
+            binding.categoryScroll.scrollTo(0,0)
+            updateNavigation()
+            refreshRows(false)
+        }
+        row.addView(View(row.context),android.widget.LinearLayout.LayoutParams(0,1,1f))
+        row.addView(android.widget.TextView(row.context).apply {
+            text = if (compact) "紧凑  ⇅" else "预览  ⇅"
+            contentDescription = if (compact) "切换到预览" else "切换到紧凑"
+            gravity = Gravity.CENTER
+            setTextColor(context.getColor(R.color.jian_browser_muted))
+            isFocusable = true
+            setOnClickListener {
+                if (reorderTouch?.canReorder() == true) {
+                    compact = !compact
+                    BookmarkLibrary.prefs(context).edit().putBoolean("compact",compact).apply()
+                    refreshRows()
+                }
+            }
+        }, JianChromeStyle.dp(row.context,68), -1)
+    }
+
     private val sortType get() = BookmarkSortType.entries.getOrElse(UserPreferences(requireContext()).bookmarkSortType) {
         BookmarkSortType.MANUAL
     }
@@ -83,15 +134,17 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         super.onViewCreated(view, savedInstanceState)
         val activity = requireActivity()
 
+        compact = BookmarkLibrary.prefs(activity).getBoolean("compact",false)
         val recyclerView = binding.recyclerView
         val breadCrumbsView = binding.pathView
 
         binding.toolBar.apply {
             inflateMenu(R.menu.bookmark_menu)
+            menu.findItem(R.id.refreshBookmarkPreviews).isVisible = !isSheetPrivate
             menu.findItem(R.id.bookmarkTransfer).isVisible = !isSheetPrivate
             val ink = context.getColor(R.color.jian_browser_library_ink)
             setNavigationOnClickListener {
-                if (currentFolder.parent == null && !searching) {
+                if (mode == 0 && currentFolder.parent == null && !searching) {
                     menu.performIdentifierAction(R.id.addFolder, 0)
                 } else if (!handleSheetBack()) dismiss()
             }
@@ -103,6 +156,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
 
         binding.toolBar.setOnMenuItemClickListener {
             when (it.itemId) {
+                R.id.refreshBookmarkPreviews -> confirmPreviewRefresh()
                 R.id.sortBookmarks -> pickSort()
                 R.id.bookmarkTransfer -> SettingsActivity.open(activity, SettingsActivity.Section.PersonalCenter)
                 R.id.addBookmark -> addBookmark()
@@ -120,7 +174,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             if (hasFocus) openSearch()
         }
         binding.bookmarkSearchInput.doAfterTextChanged { input ->
-            binding.bookmarkSearchClear.visibility = if (input.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            binding.bookmarkSearchClear.visibility = if (input.isNullOrEmpty()) View.GONE else View.VISIBLE
             if (searching) refreshRows(keepScroll = false)
         }
         binding.bookmarkSearchInput.setOnEditorActionListener { _, action, _ ->
@@ -201,6 +255,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         val ui = binding
         val destination = reveal?.let { ownerOf(it) ?: return }
         if (destination != null) {
+            mode = 0
             if (currentFolder !== destination) {
                 scrollBeforeSearch?.let { scrollByFolder[currentFolder.id] = it }
                 currentFolder = destination
@@ -254,6 +309,12 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             closeSearch()
             return true
         }
+        if (mode != 0) {
+            mode = 0
+            updateNavigation()
+            refreshRows(false)
+            return true
+        }
         val parent = currentFolder.parent ?: return false
         setList(parent)
         pathAdapter.select((pathAdapter.selectedItem - 1).coerceAtLeast(0))
@@ -297,12 +358,12 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         val inSearch = searching
         val context = requireContext()
         val ink = context.getColor(R.color.jian_browser_library_ink)
-        val showFolder = atRoot && !inSearch
-        val icon = if (showFolder) R.drawable.ic_baseline_create_new_folder else R.drawable.jian_chrome_back
-        ui.bookmarkFolderTitle.text = getPath(currentFolder).title
+        val showFolder = atRoot && !inSearch && mode == 0
+        val icon = if (showFolder) R.drawable.jian_chrome_folder_add else R.drawable.jian_chrome_back
+        ui.bookmarkFolderTitle.text = if (mode == 0) getPath(currentFolder).title else "书签"
         ui.toolBar.navigationIcon = ContextCompat.getDrawable(context, icon)?.mutate()?.apply { setTint(ink) }
         ui.toolBar.setNavigationContentDescription(if (showFolder) R.string.add_folder else R.string.jian_browser_back)
-        ui.subBar.isVisible = !atRoot && !inSearch
+        ui.subBar.isVisible = !atRoot && !inSearch && mode == 0
     }
 
     private fun displayedItem(view: View, position: Int): BookmarkItem? {
@@ -336,7 +397,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
     override fun onRecyclerItemLongClicked(v: View, position: Int): Boolean {
         val list = _binding?.recyclerView ?: return false
         val touch = reorderTouch ?: return false
-        if (searching || sortType != BookmarkSortType.MANUAL || !v.isInTouchMode || !v.isPressed) return false
+        if (mode != 0 || searching || sortType != BookmarkSortType.MANUAL || !v.isInTouchMode || !v.isPressed) return false
         val holder = list.findContainingViewHolder(v) ?: return false
         if (holder.bindingAdapter !== adapter || holder.bindingAdapterPosition != position) return false
         return touch.startDrag(holder)
@@ -357,6 +418,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         if (url.isNullOrBlank()) return
         val host = requireActivity()
         if (host !is BrowserActivity && (host !is SettingsActivity || host.privateMode)) return
+        if (!isSheetPrivate) BookmarkLibrary.opened(host,url)
         if (target == OpenTarget.Background) {
             components.tabsUseCases.addTab(url, selectTab = false, private = isSheetPrivate)
             return
@@ -375,24 +437,49 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         val layout = rows.layoutManager ?: return
         val scroll = if (keepScroll && rows.adapter != null) layout.onSaveInstanceState() else null
         val sort = sortType
-        val matches = if (searching && !ui.bookmarkSearchInput.text.isNullOrBlank()) {
-            BookmarkSearch.find(root, ui.bookmarkSearchInput.text.toString())
-        } else null
+        updateModes()
+        ui.categoryScroll.isVisible = mode == 2
+        ui.toolBar.menu.findItem(R.id.sortBookmarks).isVisible = mode != 1
+        val query = if (searching) ui.bookmarkSearchInput.text.toString() else ""
+        val matches = if (mode != 0 || query.isNotBlank()) BookmarkSearch.find(root,query) else null
         searchFolders = matches
-        val items = (matches?.keys ?: currentFolder.itemList).toMutableList<BookmarkItem>()
+        val sites = matches?.keys.orEmpty()
+        val notes = mutableMapOf<BookmarkSiteItem,String>()
+        val items = when (mode) {
+            1 -> {
+                val counts = if (isSheetPrivate) emptyMap() else BookmarkLibrary.counts(requireContext())
+                val ranked = sites.map { Triple(it, BookmarkLibrary.pinned(requireContext(),it.url), BookmarkLibrary.count(counts,it.url)) }
+                    .filter { it.second || it.third > 0 }.sortedWith(compareByDescending<Triple<BookmarkSiteItem,Boolean,Int>> { it.second }.thenByDescending { it.third })
+                (ranked.takeWhile { it.second } + ranked.dropWhile { it.second }.take(5)).mapTo(mutableListOf<BookmarkItem>()) { (site,pin,n) ->
+                    notes[site] = if (pin) "已固定" else "近30天 "+n+" 次"
+                    site
+                }
+            }
+            2 -> {
+                val groups = sites.groupBy { BookmarkLibrary.category(requireContext(),it,matches?.get(it)?.title) }
+                val names = groups.keys.sortedByDescending { if (it == "其他") -1 else groups[it]?.size ?: 0 }
+                val active = category?.takeIf { it in groups } ?: names.firstOrNull()
+                controls(names.map { it + "  " + groups[it]?.size }, ui.categoryRow, names.indexOf(active)) {
+                    category = names[it]
+                    refreshRows(false)
+                }
+                ui.categoryScroll.isVisible = names.isNotEmpty()
+                groups[active].orEmpty().toMutableList<BookmarkItem>()
+            }
+            else -> (matches?.keys ?: currentFolder.itemList).toMutableList<BookmarkItem>()
+        }
         val paths = mutableMapOf<BookmarkFolderItem, String>()
         adapter = BookmarkAdapter(requireContext(), items, this,
-            folderPath = matches?.let { found ->
-                { item -> found[item]?.let { folder -> paths.getOrPut(folder) { searchPath(folder) } } }
-            },
-            locatedBookmark = locatedBookmark,
+            folderPath = { item -> notes[item] ?: if (query.isNotBlank()) matches?.get(item)?.let { folder -> paths.getOrPut(folder) { searchPath(folder) } } else null },
+            locatedBookmark = locatedBookmark, preview = !compact, scope = viewLifecycleOwner.lifecycleScope, loadImages = !isSheetPrivate,
         )
-        if (sort != BookmarkSortType.MANUAL) adapter.sortBookmarks(sort)
+        if (mode != 1 && sort != BookmarkSortType.MANUAL) adapter.sortBookmarks(sort)
         rows.adapter = adapter
         if (scroll != null && items.isNotEmpty()) layout.onRestoreInstanceState(scroll)
         else if (matches != null && items.isNotEmpty()) layout.scrollToPosition(0)
         val empty = items.isEmpty()
         ui.bookmarksEmptyMessage.setText(if (matches == null) R.string.jian_bookmarks_empty else R.string.jian_bookmarks_search_empty)
+        if (mode == 1 && query.isBlank()) ui.bookmarksEmptyMessage.text = if (isSheetPrivate) "无痕模式仅显示固定书签" else "近 30 天常打开的书签会显示在这里\n也可从书签菜单固定到常用"
         ui.bookmarksEmptyAdd.isVisible = matches == null
         ui.emptySymbol.setImageResource(if (matches == null) R.drawable.jian_chrome_bookmark else R.drawable.jian_chrome_search)
         ui.bookmarksEmpty.isVisible = empty
@@ -401,6 +488,74 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
 
     private fun searchPath(folder: BookmarkFolderItem): String =
         folderPath(folder).joinToString(" › ") { it.title }
+
+    private var previewRefresh: kotlinx.coroutines.Job? = null
+    private var previewDialog: AlertDialog? = null
+
+    private fun confirmPreviewRefresh() {
+        if (isSheetPrivate || previewRefresh != null || previewDialog != null) return
+        val ui = binding
+        val folder = mode == 0 && ui.bookmarkSearchInput.text.isNullOrBlank()
+        val sites = if (folder) BookmarkSearch.find(currentFolder, "").keys else adapter.items.filterIsInstance<BookmarkSiteItem>()
+        val urls = sites.map { it.url }.distinct().filter(BookmarkPreviewRefresh::eligible)
+        if (urls.isEmpty()) {
+            Snackbar.make(ui.coordinator,"没有可以刷新的网址",Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val range = if (folder) "当前文件夹及子文件夹" else "当前列表"
+        val cap = if (urls.size > 180) "\n预览缓存最多保留 180 张，建议分文件夹刷新。" else ""
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle("刷新网址预览")
+            .setMessage(range + "共 " + urls.size + " 个网址。将逐个联网加载，不使用当前登录状态。失败时保留原图。" + cap)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton("开始刷新",null).create()
+        previewDialog = dialog
+        dialog.setOnDismissListener {
+            if (previewDialog === dialog) {
+                previewDialog = null
+                previewRefresh?.cancel()
+            }
+        }
+        dialog.show()
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { button ->
+            if (previewRefresh != null || _binding !== ui || isSheetPrivate) return@setOnClickListener
+            button.isVisible = false
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).text = "停止"
+            dialog.setCanceledOnTouchOutside(false)
+            val token = BookmarkLibrary.generation
+            val app = requireContext().applicationContext
+            previewRefresh = viewLifecycleOwner.lifecycleScope.launch {
+                var success = 0
+                var done = 0
+                try {
+                    for (url in urls) {
+                        if (token != BookmarkLibrary.generation || isSheetPrivate) break
+                        dialog.setMessage("正在刷新  " + (done + 1) + " / " + urls.size + "\n" + android.net.Uri.parse(url).host)
+                        if (manager.isBookmarked(url) && BookmarkPreviewRefresh.refresh(app,url,token)) success++
+                        done++
+                    }
+                } finally {
+                    previewRefresh = null
+                    if (previewDialog === dialog) {
+                        previewDialog = null
+                        dialog.dismiss()
+                    }
+                    if (_binding === ui && isResumed) {
+                        if (success > 0) refreshRows()
+                        val summary = (if (done < urls.size) "已停止，" else "") + "已刷新 " + success + " 个，失败 " + (done-success) + " 个"
+                        Snackbar.make(ui.coordinator,summary,Snackbar.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        previewDialog?.dismiss()
+        previewDialog = null
+        previewRefresh?.cancel()
+    }
 
     private fun pickSort() {
         val labels = arrayOf(R.string.jian_bookmarks_sort_manual, R.string.sort_a_z, R.string.sort_z_a)
@@ -427,7 +582,28 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         val folder = ownerOf(bookmarkItem) ?: return
         inflater.inflate(if (bookmarkItem is BookmarkSiteItem) R.menu.bookmark_site_menu else R.menu.bookmark_folder_menu, menu.menu)
         menu.menu.findItem(R.id.showBookmarkFolder)?.isVisible = searching
-        val manualOrder = if (!searching && sortType == BookmarkSortType.MANUAL && reorderTouch?.canReorder() == true) {
+        if (bookmarkItem is BookmarkSiteItem && !isSheetPrivate) {
+            menu.menu.add("更改分类").setOnMenuItemClickListener {
+                val options = listOf("自动分类") + BookmarkLibrary.categories
+                val checked = options.indexOf(BookmarkLibrary.overrideName(activity,bookmarkItem)).coerceAtLeast(0)
+                MaterialAlertDialogBuilder(activity).setTitle("更改分类")
+                    .setSingleChoiceItems(options.toTypedArray(),checked) { dialog, index ->
+                        if (_binding === ui && ownerOf(bookmarkItem) != null) {
+                            BookmarkLibrary.assign(activity,bookmarkItem,options[index].takeIf { index != 0 })
+                            refreshRows()
+                        }
+                        dialog.dismiss()
+                    }.setNegativeButton(android.R.string.cancel,null).show()
+                true
+            }
+            menu.menu.add(0, View.NO_ID, 0, if (BookmarkLibrary.pinned(activity,bookmarkItem.url)) "取消固定" else "固定到常用")
+                .setOnMenuItemClickListener {
+                    BookmarkLibrary.toggle(activity,bookmarkItem.url)
+                    refreshRows()
+                    true
+                }
+        }
+        val manualOrder = if (mode == 0 && !searching && sortType == BookmarkSortType.MANUAL && reorderTouch?.canReorder() == true) {
             rows.items.toList()
         } else null
         menu.menu.findItem(R.id.bookmarkMoveUp).isVisible = manualOrder != null && index > 0

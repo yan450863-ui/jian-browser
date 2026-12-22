@@ -2,6 +2,9 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <item android:id="@+id/refreshBookmarkPreviews" android:title="刷新网址预览"
+        android:icon="@drawable/jian_chrome_reload" app:showAsAction="never"/>
+
     <item
         android:id="@+id/sortBookmarks"
         android:title="@string/sort"

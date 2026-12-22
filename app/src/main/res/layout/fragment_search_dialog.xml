@@ -53,6 +53,7 @@
             android:tooltipText="@string/search_engine"
             android:visibility="gone"
             app:drawableEndCompat="@drawable/ic_baseline_chevron_down" />
+        <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/submitWebSearch" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="搜索或前往" app:srcCompat="@drawable/jian_chrome_search" app:tint="@color/jian_browser_reading_ink"/>
     </LinearLayout>
 
     <LinearLayout

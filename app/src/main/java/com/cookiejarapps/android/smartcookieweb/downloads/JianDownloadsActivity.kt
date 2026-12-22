@@ -1,8 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.downloads
 
 import com.cookiejarapps.android.smartcookieweb.media.tile
-import com.cookiejarapps.android.smartcookieweb.media.SKY
-import com.cookiejarapps.android.smartcookieweb.media.OCEAN
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -84,7 +82,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(SKY)
+            setBackgroundColor(getColor(R.color.jian_browser_surface))
         }
         val tone = if (privateMode) JianChromeStyle.Tone.Private else JianChromeStyle.Tone.Download
         val savedQuery = if (privateMode) null else savedInstanceState?.getString(SEARCH_QUERY)
@@ -105,7 +103,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         empty = label(16, R.color.jian_browser_muted).apply {
             text = getString(R.string.jian_downloads_empty)
             gravity = Gravity.CENTER
-            val badge = JianChromeStyle.badge(context, Icons.drawable.mozac_ic_download_24, JianChromeStyle.Tone.Download, true, false)
+            val badge = JianChromeStyle.badge(context, R.drawable.jian_chrome_download, JianChromeStyle.Tone.Download, true, false)
             setCompoundDrawables(null, badge, null, null)
             compoundDrawablePadding = dp(12)
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -117,8 +115,8 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, root).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
+            isAppearanceLightStatusBars = resources.getBoolean(R.bool.jian_light_bars)
+            isAppearanceLightNavigationBars = resources.getBoolean(R.bool.jian_light_bars)
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
@@ -145,11 +143,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 val index = if (types) i + 1 else i
                 val button = bar.getChildAt(i) as TextView
                 button.isSelected = index == value
-                button.setTextColor(if (button.isSelected) OCEAN else getColor(R.color.jian_browser_muted))
+                button.setTextColor(if (button.isSelected) getColor(R.color.jian_browser_focus) else getColor(R.color.jian_browser_muted))
                 button.setTypeface(null, if (button.isSelected) Typeface.BOLD else Typeface.NORMAL)
                 if (types) button.tile(if (button.isSelected) getColor(R.color.jian_browser_selected) else 0, 20)
                 else button.background = android.graphics.drawable.LayerDrawable(arrayOf(
-                    android.graphics.drawable.ColorDrawable(if (button.isSelected) OCEAN else getColor(R.color.jian_browser_menu_divider))
+                    android.graphics.drawable.ColorDrawable(if (button.isSelected) getColor(R.color.jian_browser_focus) else getColor(R.color.jian_browser_menu_divider))
                 )).apply {
                     setLayerHeight(0, dp(if (button.isSelected) 2 else 1))
                     setLayerGravity(0, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
@@ -182,7 +180,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         val title = label(18, R.color.jian_browser_ink).apply {
             setText(if (privateMode) R.string.jian_downloads_private else R.string.jian_browser_downloads)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            val icon = if (privateMode) Icons.drawable.mozac_ic_private_mode_24 else Icons.drawable.mozac_ic_download_24
+            val icon = if (privateMode) Icons.drawable.mozac_ic_private_mode_24 else R.drawable.jian_chrome_download
             setCompoundDrawablesRelative(JianChromeStyle.badge(context, icon, tone, true, true), null, null, null)
             gravity = Gravity.CENTER_VERTICAL
             compoundDrawablePadding = dp(10)
@@ -210,10 +208,10 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             }
             setText(savedQuery.orEmpty())
         }
-        val back = JianChromeStyle.icon(this, Icons.drawable.mozac_ic_back_24, getString(R.string.jian_browser_back)) {}
-        val search = JianChromeStyle.icon(this, Icons.drawable.mozac_ic_search_24,
+        val back = JianChromeStyle.icon(this, R.drawable.jian_chrome_back, getString(R.string.jian_browser_back)) {}
+        val search = JianChromeStyle.icon(this, R.drawable.jian_chrome_search,
             getString(R.string.jian_downloads_search), tone) {}
-        val clear = JianChromeStyle.icon(this, Icons.drawable.mozac_ic_cross_24,
+        val clear = JianChromeStyle.icon(this, R.drawable.jian_chrome_close,
             getString(R.string.jian_downloads_clear_search)) {
             input.requestFocus()
             input.text.clear()
@@ -542,7 +540,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         }
         val transfer = JianChromeStyle.icon(this@JianDownloadsActivity, Icons.drawable.mozac_ic_pause_24,
             getString(R.string.jian_downloads_pause), JianChromeStyle.Tone.Download) {}
-        val menu = JianChromeStyle.icon(this@JianDownloadsActivity, Icons.drawable.mozac_ic_ellipsis_vertical_24,
+        val menu = JianChromeStyle.icon(this@JianDownloadsActivity, R.drawable.jian_chrome_more,
             getString(R.string.jian_downloads_task_actions)) {}
         val progress = ProgressBar(this@JianDownloadsActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000

@@ -4,7 +4,7 @@
     android:shape="rectangle"
     android:padding="10dp">
 
-    <solid android:color="#FFFFFF" />
+    <solid android:color="@color/jian_browser_surface" />
     <corners
         android:bottomRightRadius="48dp"
         android:bottomLeftRadius="48dp"

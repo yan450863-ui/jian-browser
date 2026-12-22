@@ -3,6 +3,7 @@ package com.cookiejarapps.android.smartcookieweb.components.toolbar
 
 import android.animation.ValueAnimator
 import android.content.Context
+import com.cookiejarapps.android.smartcookieweb.browser.JianSiteMode
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Rect
@@ -24,7 +25,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import com.cookiejarapps.android.smartcookieweb.history.HistoryImages
+import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
+import com.cookiejarapps.android.smartcookieweb.ssl.siteConnection
+import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
 import android.widget.Toast
+import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
+import com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice
+import com.cookiejarapps.android.smartcookieweb.settings.JianNightMode
 import androidx.appcompat.app.AlertDialog
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
@@ -42,6 +50,7 @@ import com.cookiejarapps.android.smartcookieweb.addons.JianAddon
 import com.cookiejarapps.android.smartcookieweb.addons.JianScriptTools
 import com.cookiejarapps.android.smartcookieweb.browser.JianWebAppUrl
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.repository.BookmarkManager
+import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.AddBookmarkSiteDialog
 import com.cookiejarapps.android.smartcookieweb.browser.shortcuts.ShortcutDatabase
 import com.cookiejarapps.android.smartcookieweb.browser.shortcuts.ShortcutEntity
@@ -224,6 +233,29 @@ class JianBrowserChrome(
     private val stopLoading = NavigationAction(R.drawable.jian_chrome_stop, { R.string.jian_browser_stop }, { true }) {
         interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Stop)
     }
+    private val shield get() = toolbar.findViewById<android.widget.ImageView>(
+        BrowserToolbarResources.id.mozac_browser_toolbar_site_info_indicator)
+
+    private fun updateShield() {
+        val status = if (isHomePage) null else currentSession?.siteConnection()?.status
+        val (icon, description) = when (status) {
+            SiteConnection.Status.VERIFIED -> R.drawable.jian_chrome_shield to "三级，HTTPS 连接已验证"
+            SiteConnection.Status.UNENCRYPTED, SiteConnection.Status.UNVERIFIED ->
+                R.drawable.jian_shield_warning to "一级，连接未加密或验证失败"
+            else -> R.drawable.jian_shield_unknown to if (isHomePage) "连接安全说明" else "二级，连接待确认"
+        }
+        shield?.apply {
+            setImageResource(icon)
+            contentDescription = description
+        }
+    }
+
+    private fun explainSafety() {
+        MaterialAlertDialogBuilder(context).setTitle("连接与安全模式")
+            .setMessage("盾牌只表示连接状态，不能判断网页内容是否可信。\n\n✓  三级 · HTTPS 已验证\n—  二级 · 连接待确认\n!  一级 · 未加密或验证失败\n\n安全模式对所有标签生效，限制网页脚本、弹窗、脚本自动跨站跳转和外部应用唤起。视频、登录可能无法使用。切换会刷新当前网页，其他已打开的网页请刷新后再使用。")
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
     private var pageAction: NavigationAction? = null
     private val windowListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePageActions() }
 
@@ -263,10 +295,21 @@ class JianBrowserChrome(
         toolbar.display.indicators = listOf(DisplayToolbar.Indicators.SECURITY,
             DisplayToolbar.Indicators.EMPTY, DisplayToolbar.Indicators.HIGHLIGHT)
         if (isHomePage) {
+            toolbar.display.indicators = listOf(DisplayToolbar.Indicators.EMPTY)
+            toolbar.findViewById<View>(BrowserToolbarResources.id.mozac_browser_toolbar_empty_indicator)?.apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = "连接安全说明"
+                isFocusable = true
+                setOnClickListener { explainSafety() }
+            }
+            toolbar.findViewById<TextView>(R.id.mozac_browser_toolbar_url_view)?.apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.jian_chrome_search,0)
+                compoundDrawableTintList = ColorStateList.valueOf(muted)
+            }
             toolbar.url = ""
-            toolbar.display.hint = context.getString(R.string.jian_browser_search)
+            toolbar.display.hint = "搜索"
             toolbar.display.icons = toolbar.display.icons.copy(
-                emptyIcon = ContextCompat.getDrawable(context, R.drawable.jian_chrome_search))
+                emptyIcon = ContextCompat.getDrawable(context, R.drawable.jian_shield_unknown))
             toolbar.display.onUrlClicked = {
                 interactor.onBrowserToolbarClicked()
                 false
@@ -309,7 +352,7 @@ class JianBrowserChrome(
         scope = store.flowScoped(dispatcher = Dispatchers.Main) { flow ->
             flow.map { state ->
                 val tab = state.findCustomTabOrSelectedTab(sessionId)
-                listOf(tab?.id, state.tabs.size, tab?.content?.canGoBack, tab?.content?.canGoForward,
+                listOf(state.search.selectedOrDefaultSearchEngine?.id,tab?.id, state.tabs.size, tab?.content?.canGoBack, tab?.content?.canGoForward,
                     tab?.content?.loading, tab?.content?.url, tab?.content?.private,
                     (tab as? TabSessionState)?.readerState,
                     tab?.translationsState, tab?.translationsState?.translationEngineState?.let(System::identityHashCode),
@@ -319,11 +362,13 @@ class JianBrowserChrome(
                     canReturnToHomeSource(state))
             }.distinctUntilChanged().collect {
                 if (!isHomePage && translationMemory.enabled && !translation.isAutoEnabled) scope?.let(translation::open)
+                schedulePreview()
                 translation.onSessionChanged(currentSession)
                 navigationHistory.invalidate()
                 updatePageActions()
                 updateTabCounterAccessibility(store.state)
                 toolbar.invalidateActions()
+                toolbar.post { updateShield() }
                 if (panel.isShowing) panel.updateTools(tools(store.state))
                 toolbox?.refresh?.invoke()
             }
@@ -370,6 +415,7 @@ class JianBrowserChrome(
             toolbar.removeNavigationAction(it)
             toolbar.removeNavigationAction(home)
         }
+
         toolbar.removeNavigationAction(back)
         toolbar.removeNavigationAction(forward)
         toolbar.removeBrowserAction(tabs)
@@ -388,30 +434,53 @@ class JianBrowserChrome(
     private fun tools(state: BrowserState): List<JianToolPanel.Tool> {
         val tab = state.findCustomTabOrSelectedTab(sessionId) as? TabSessionState
         val webpage = !isHomePage && tab != null && JianPageTranslation.isWebPage(tab.content.url)
+        val host = tab?.let { JianSiteMode.host(it.content.url) }
         val canTranslate = webpage && tab?.readerState?.active == false
         val translated = canTranslate && tab?.translationsState?.isTranslated == true
         val autoTranslating = canTranslate && translation.isAutoEnabled
         val loading = tab?.content?.loading == true
+        val preferences = UserPreferences(context)
+        val night = JianNightMode.dark(context)
         val quick = if (sessionId != null || activity == null) emptyList() else listOfNotNull(
+            JianToolPanel.Tool("safety", "安全模式", R.drawable.ic_settings_shield,
+                selected = preferences.safetyMode, toggle = true, longAction = ::explainSafety,
+                longActionLabel = R.string.jian_site_information) {
+                val active = !preferences.safetyMode
+                context.components.setSafetyMode(active)
+                if (webpage) interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Reload(false))
+                Toast.makeText(context, if (active) "安全模式已开，限制脚本和外部唤起。其他页面请刷新，视频和登录可能受影响" else "安全模式已关闭，已恢复原设置", Toast.LENGTH_LONG).show()
+            },
+            JianToolPanel.Tool("night", "夜间模式", R.drawable.jian_chrome_night, selected = night, toggle = true,
+                longActionLabel = R.string.jian_night_settings, longAction = { JianNightMode.show(context) }) {
+                JianNightMode.choose(context, if (night) ThemeChoice.LIGHT else ThemeChoice.DARK)
+            },
+            JianToolPanel.Tool("mark-ad", "标记广告", R.drawable.jian_chrome_mark,
+                enabled = webpage && tab != null && MediaSniffer.canOpen(tab)) {
+                if (tab != null) scope?.launch {
+                    if (!context.components.mediaSniffer.markAd(tab) { currentSession as? TabSessionState }) {
+                        Toast.makeText(context, "此页面暂时无法标记，请刷新后重试", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
             item("reload", if (!isHomePage && loading) R.string.jian_browser_stop else R.string.jian_browser_reload,
                 if (loading) R.drawable.jian_chrome_stop else R.drawable.jian_chrome_reload,
                 if (loading) ToolbarMenu.Item.Stop else ToolbarMenu.Item.Reload(false)).copy(enabled = !isHomePage && tab?.engineState?.crashed == false),
             JianToolPanel.Tool("web-video", context.getString(R.string.jian_browser_sniffer),
-                Icons.drawable.mozac_ic_play_fill_24, enabled = video != null && tab != null && MediaSniffer.canOpen(tab),
+                R.drawable.jian_chrome_sniffer, enabled = video != null && tab != null && MediaSniffer.canOpen(tab),
                 selected = context.components.mediaSniffer.enabled.value, toggle = true,
                 longAction = if (context.components.mediaSniffer.enabled.value) ({ video?.open() }) else null,
                 longActionLabel = R.string.jian_view_resources) { video?.toggle() },
-            if (privateMode) null else JianToolPanel.Tool("block-ads", context.getString(R.string.jian_block_ads),
-                R.drawable.jian_chrome_shield, enabled = webpage && tab?.readerState?.active == false,
+            JianToolPanel.Tool("block-ads", context.getString(R.string.jian_block_ads),
+                R.drawable.jian_chrome_shield, enabled = !privateMode && webpage && tab?.readerState?.active == false,
                 longAction = { JianScriptTools.open(context, JianAddon.BlockAds) },
-                selected = webpage && state.extensions[JianAddon.BlockAds.id]?.enabled == true,
+                selected = !privateMode && webpage && state.extensions[JianAddon.BlockAds.id]?.enabled == true,
                 toggle = true, longActionLabel = R.string.jian_addon_options) { toggleAdBlocking() },
             item("find", R.string.jian_browser_find, R.drawable.jian_chrome_search,
                 ToolbarMenu.Item.FindInPage).copy(enabled = webpage),
             item("share", R.string.jian_browser_share, R.drawable.jian_chrome_share,
                 ToolbarMenu.Item.Share).copy(enabled = webpage),
         )
-        return quick + listOfNotNull(
+        val entries = quick + listOfNotNull(
             item("bookmarks", R.string.jian_browser_bookmarks, R.drawable.jian_chrome_bookmark, ToolbarMenu.Item.Bookmarks),
             JianToolPanel.Tool("new-bookmark", context.getString(R.string.jian_new_bookmark),
                 R.drawable.jian_chrome_bookmark_add, enabled = webpage && !privateMode && tab != null &&
@@ -438,6 +507,17 @@ class JianBrowserChrome(
                 longAction = { scope?.let(translation::chooseSettings) },
                 longActionLabel = R.string.jian_translation_target) {
                 scope?.let(translation::toggle)
+            },
+            JianToolPanel.Tool("desktop", context.getString(R.string.jian_desktop_mode), R.drawable.ic_desktop,
+                enabled = canTranslate && sessionId == null && host != null,
+                selected = webpage && tab?.content?.desktopMode == true, toggle = true,
+                longActionLabel = R.string.jian_site_mode_title,
+                longAction = {
+                    if (tab != null && host != null) interactor.onBrowserToolbarMenuItemTapped(
+                        ToolbarMenu.Item.SiteDisplay(tab.id, host))
+                }) {
+                if (tab != null && host != null) interactor.onBrowserToolbarMenuItemTapped(
+                    ToolbarMenu.Item.SiteDisplay(tab.id, host, toggle = true))
             },
             JianToolPanel.Tool("toolbox", context.getString(R.string.jian_browser_toolbox), R.drawable.jian_chrome_toolbox,
                 enabled = webpage) { showToolbox() },
@@ -474,6 +554,16 @@ class JianBrowserChrome(
                 SettingsActivity.open(context, SettingsActivity.Section.Cleanup)
             },
         )
+        val order = listOf("bookmarks", "history", "night", "web-video",
+            "new-bookmark", "downloads", "mark-ad", "block-ads",
+            "desktop", "private", "toolbox", "reload",
+            "safety", "offline-library", "full-screen", "share",
+            "spaces", "scripts", "rotate", "font", "clean", "translate", "find", "home")
+        val saved = context.getSharedPreferences("jian_menu", Context.MODE_PRIVATE)
+            .getString("order", null)?.split(',').orEmpty()
+        val ranks = (saved + order).distinct()
+        return entries.sortedBy { ranks.indexOf(it.key).takeIf { rank -> rank >= 0 } ?: Int.MAX_VALUE }
+            .mapIndexed { index, tool -> tool.copy(page = index / 12) }
     }
 
     private fun webpageTools(
@@ -876,14 +966,48 @@ class JianBrowserChrome(
         (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
     }
 
+    private var previewKey: Pair<String,String>? = null
+    private fun schedulePreview(force: Boolean = false) {
+        val engine = pageEngineView ?: return
+        if (isHomePage || sessionId != null) return
+        val tab = currentSession as? TabSessionState ?: return
+        val url = tab.content.url
+        if (tab.content.private || tab.content.loading || tab.engineState.crashed || !canBookmark(url)) {
+            previewKey = null
+            return
+        }
+        val key = tab.id to url
+        if (!force && previewKey == key) return
+        previewKey = key
+        val token = BookmarkLibrary.generation
+        val historyToken = HistoryImages.epoch
+        fun visible(): Boolean {
+            val live = currentSession ?: return false
+            return live.id == tab.id && live.content.url == url && !live.content.private && !live.content.loading &&
+                live.engineState.engineSession === tab.engineState.engineSession && engine.asView().isShown && token == BookmarkLibrary.generation
+        }
+        scope?.launch {
+            kotlinx.coroutines.delay(if (force) 120L else 850L)
+            if (!visible()) return@launch
+            val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
+            engine.captureThumbnail { bitmap ->
+                if (bitmap != null && visible()) scope?.launch(Dispatchers.IO) {
+                    if (bookmarked) BookmarkLibrary.save(context,url,bitmap,token)
+                    HistoryImages.save(url,bitmap,historyToken)
+                }
+            }
+        }
+    }
+
     private fun saveBookmark(tabId: String, url: String) {
         val tab = currentSession as? TabSessionState ?: return
         if (tab.id != tabId || tab.content.url != url || tab.content.private || tab.content.loading ||
             tab.readerState.active || !canBookmark(url)) return
         val manager = BookmarkManager.getInstance(context)
         val existing = manager.siteFor(url)
-        if (existing != null) AddBookmarkSiteDialog(context, manager, existing).show()
-        else AddBookmarkSiteDialog(context, tab.content.title.ifBlank { url }, url).show()
+        val editor = if (existing != null) AddBookmarkSiteDialog(context, manager, existing)
+            else AddBookmarkSiteDialog(context, tab.content.title.ifBlank { url }, url)
+        editor.setOnClickListener { _, _ -> schedulePreview(true) }.show()
     }
 
     private fun showNavigationHistory(forward: Boolean) {

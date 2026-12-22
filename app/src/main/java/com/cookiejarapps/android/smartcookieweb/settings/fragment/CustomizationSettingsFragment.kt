@@ -278,21 +278,6 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
             .show()
     }
 
-    private fun pickWebTheme() {
-        val startingChoice = UserPreferences(requireContext()).webThemeChoice
-        val singleItems = resources.getStringArray(R.array.theme_types).toMutableList()
-        val checkedItem = UserPreferences(requireContext()).webThemeChoice
-
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(resources.getString(R.string.web_theme))
-            .setNeutralButton(resources.getString(R.string.cancel)) { _, _ ->
-                UserPreferences(requireContext()).webThemeChoice = startingChoice
-            }
-            .setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { _, _ -> }
-            .setSingleChoiceItems(singleItems.toTypedArray(), checkedItem) { dialog, which ->
-                UserPreferences(requireContext()).webThemeChoice = which
-            }
-            .show()
-    }
+    private fun pickWebTheme() = com.cookiejarapps.android.smartcookieweb.settings.JianNightMode.show(requireContext())
 
 }

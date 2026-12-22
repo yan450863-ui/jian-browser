@@ -1,0 +1,24 @@
+<resources>
+    <bool name="jian_light_bars">false</bool>
+    <color name="jian_browser_surface">#171819</color>
+    <color name="jian_browser_menu_divider">#323436</color>
+    <color name="jian_browser_address">#26282B</color>
+    <color name="jian_browser_ink">#E6E7E9</color>
+    <color name="jian_browser_muted">#AEB1B6</color>
+    <color name="jian_browser_disabled">#74777C</color>
+    <color name="jian_browser_pressed">#383B3F</color>
+    <color name="jian_browser_selected">#526483A5</color>
+    <color name="jian_browser_focus">#A2BDDB</color>
+    <color name="jian_browser_reading_fill">@color/jian_browser_address</color>
+    <color name="jian_browser_reading_ink">@color/jian_browser_ink</color>
+    <color name="jian_browser_download_fill">@color/jian_browser_address</color>
+    <color name="jian_browser_download_ink">@color/jian_browser_ink</color>
+    <color name="jian_browser_library_fill">@color/jian_browser_address</color>
+    <color name="jian_browser_library_ink">@color/jian_browser_ink</color>
+    <color name="jian_browser_extension_fill">@color/jian_browser_address</color>
+    <color name="jian_browser_extension_ink">@color/jian_browser_ink</color>
+    <color name="jian_browser_system_fill">@color/jian_browser_address</color>
+    <color name="jian_browser_system_ink">@color/jian_browser_ink</color>
+    <color name="jian_browser_private_fill">#313336</color>
+    <color name="jian_browser_private_ink">@color/jian_browser_ink</color>
+</resources>

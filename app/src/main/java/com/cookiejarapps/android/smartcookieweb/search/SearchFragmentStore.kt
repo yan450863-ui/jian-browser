@@ -163,7 +163,7 @@ private fun searchStateReducer(state: SearchFragmentState, action: SearchFragmen
 }
 
 private fun SearchState.pickerEngines(): List<SearchEngine> =
-    (applicationSearchEngines + searchEngines).distinctBy { it.id }
+    applicationSearchEngines.ifEmpty { searchEngines }.distinctBy { it.id }
 
 private fun SearchEngine?.asDefaultSource(): SearchEngineSource =
     this?.let { SearchEngineSource.Default(it) } ?: SearchEngineSource.None
