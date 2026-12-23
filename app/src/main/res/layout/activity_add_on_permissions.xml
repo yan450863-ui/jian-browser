@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/addon_permissions"
+    android:orientation="vertical" android:background="@color/jian_browser_surface" android:id="@+id/addon_permissions"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     tools:context=".addons.PermissionsDetailsActivity">
@@ -11,20 +11,20 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/add_ons_permissions"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="0dp" android:layout_weight="1" android:paddingHorizontal="12dp" />
 
     <TextView
         android:id="@+id/learn_more_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/add_ons_permissions"
+        android:minHeight="48dp" android:gravity="center_vertical"
         android:background="?attr/selectableItemBackground"
         android:padding="16dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:text="@string/mozac_feature_addons_learn_more"
-        android:textColor="@android:color/black"
-        app:drawableEndCompat="@drawable/ic_baseline_link"
-        app:drawableTint="@android:color/black" />
+        android:textColor="@color/jian_browser_ink"
+        app:drawableEndCompat="@drawable/jian_chrome_external"
+        app:drawableTint="@color/jian_browser_ink" />
 
-</RelativeLayout>
+</LinearLayout>

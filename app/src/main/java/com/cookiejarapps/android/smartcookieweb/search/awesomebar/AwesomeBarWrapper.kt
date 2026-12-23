@@ -9,7 +9,8 @@ import androidx.compose.ui.platform.AbstractComposeView
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.ToolbarPosition
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
-import com.cookiejarapps.android.smartcookieweb.theme.FirefoxTheme
+import androidx.compose.material.MaterialTheme
+import com.cookiejarapps.android.smartcookieweb.ext.isAppInDarkTheme
 import mozilla.components.compose.browser.awesomebar.AwesomeBar
 import mozilla.components.compose.browser.awesomebar.AwesomeBarDefaults
 import mozilla.components.compose.browser.awesomebar.AwesomeBarOrientation
@@ -39,7 +40,13 @@ class AwesomeBarWrapper @JvmOverloads constructor(
             AwesomeBarOrientation.BOTTOM
         }
 
-        FirefoxTheme {
+        val palette = if (context.isAppInDarkTheme()) androidx.compose.material.darkColors()
+            else androidx.compose.material.lightColors()
+        val ink = Color(context.getColor(R.color.jian_browser_ink))
+        val surface = Color(context.getColor(R.color.jian_browser_surface))
+        val accent = Color(context.getColor(R.color.jian_browser_focus))
+        MaterialTheme(colors = palette.copy(primary = accent, secondary = accent,
+            background = surface, surface = surface, onSurface = ink, onBackground = ink)) {
             AwesomeBar(
                 text = current.text,
                 orientation = orientation,

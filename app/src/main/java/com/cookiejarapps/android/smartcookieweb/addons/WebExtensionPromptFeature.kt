@@ -272,6 +272,12 @@ class WebExtensionPromptFeature(
             promptsStyling = AddonDialogFragment.PromptsStyling(
                 gravity = Gravity.BOTTOM,
                 shouldWidthMatchParent = true,
+                confirmButtonBackgroundColor = R.color.jian_browser_focus,
+                confirmButtonTextColor = R.color.jian_browser_surface,
+                confirmButtonDisabledBackgroundColor = R.color.jian_browser_address,
+                confirmButtonDisabledTextColor = R.color.jian_browser_disabled,
+                learnMoreLinkTextColor = R.color.jian_browser_focus,
+                confirmButtonRadius = 20f * context.resources.displayMetrics.density,
             ),
             onPositiveButtonClicked = { _, privateBrowsingAllowed, technicalAndInteractionDataGranted ->
                 handlePermissions(
@@ -375,6 +381,12 @@ class WebExtensionPromptFeature(
                 promptsStyling = AddonDialogFragment.PromptsStyling(
                     gravity = Gravity.BOTTOM,
                     shouldWidthMatchParent = true,
+                    confirmButtonBackgroundColor = R.color.jian_browser_focus,
+                    confirmButtonTextColor = R.color.jian_browser_surface,
+                    confirmButtonDisabledBackgroundColor = R.color.jian_browser_address,
+                    confirmButtonDisabledTextColor = R.color.jian_browser_disabled,
+                    learnMoreLinkTextColor = R.color.jian_browser_focus,
+                    confirmButtonRadius = 20f * context.resources.displayMetrics.density,
                 ),
                 onDismissed = {
                     consumePromptRequest()
