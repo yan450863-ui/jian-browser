@@ -66,7 +66,7 @@ internal object MediaDownloads {
     fun openIntent(context: Context, task: DownloadState, original: Intent): Intent {
         val uri = original.data ?: return original
         return if (useInternalVideoPlayer(task.contentType, task.fileName, task.private, uri.scheme))
-            HlsPlaybackActivity.localIntent(context, uri) else original
+            HlsPlaybackActivity.localIntent(context, uri, task.fileName) else original
     }
 }
 

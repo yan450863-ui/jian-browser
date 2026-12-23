@@ -166,12 +166,12 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private lateinit var bottomBar: View
     private lateinit var saveButton: View
     private lateinit var speedButton: TextView
-    private lateinit var lockButton: TextView
+    private lateinit var lockButton: android.widget.ImageButton
     private var locked = false
     private var showingControls = true
     private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val hideControls = Runnable {
-        if (player?.isPlaying == true && !dragging && !isInPictureInPictureMode &&
+        if (player?.isPlaying == true && moreMenu == null && !dragging && !isInPictureInPictureMode &&
             !getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled) {
             showingControls = false
             syncChrome()
@@ -185,37 +185,69 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         syncChrome()
     }
 
+    private val immersive get() = local || landscape
+    private lateinit var rotateButton: ImageView
+    private lateinit var scrubLabel: TextView
+    private var crop = false
+    private var loop = false
+    private var lastImmersive: Boolean? = null
+    private val overlayContext by lazy {
+        androidx.appcompat.view.ContextThemeWrapper(this, R.style.JianPlaybackOverlay)
+    }
+    private val topShade by lazy {
+        android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xe6000000.toInt(), 0xb0000000.toInt(), 0))
+    }
+
     private fun syncChrome() {
         if (!::infoPanel.isInitialized) return
-        val full = isInPictureInPictureMode || landscape
+        val pipMode = isInPictureInPictureMode
+        val full = pipMode || immersive
         val root = stage.parent as LinearLayout
-        if (!landscape) locked = false
-        if ((controls.parent === root) == landscape) {
-            (controls.parent as android.view.ViewGroup).removeView(controls)
-            if (landscape) stage.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        if (!immersive) locked = false
+        if (lastImmersive != full) {
+            lastImmersive = full
+            root.setBackgroundColor(if (full) Color.BLACK else getColor(R.color.jian_browser_surface))
+            val bars = androidx.core.view.WindowCompat.getInsetsController(window, root)
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.isAppearanceLightStatusBars = !full && resources.getBoolean(R.bool.jian_light_bars)
+            bars.isAppearanceLightNavigationBars = !full && resources.getBoolean(R.bool.jian_light_bars)
+            if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+            (controls.parent as? android.view.ViewGroup)?.removeView(controls)
+            if (full) stage.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             else root.addView(controls, 0, LinearLayout.LayoutParams(-1, -2))
+            controls.background = if (full) topShade else null
+            val tint = if (full) Color.WHITE else getColor(R.color.jian_browser_ink)
+            for (i in 0 until controls.childCount) {
+                when (val child = controls.getChildAt(i)) {
+                    is ImageView -> child.imageTintList = ColorStateList.valueOf(tint)
+                    is TextView -> {
+                        child.setTextColor(tint)
+                        child.setShadowLayer(if (full) 5f else 0f, 0f, 1f, Color.BLACK)
+                    }
+                }
+            }
+            ViewCompat.requestApplyInsets(root)
         }
-        controls.setBackgroundColor(if (landscape) 0x99000000.toInt() else getColor(R.color.jian_browser_surface))
-        for (i in 0 until controls.childCount) {
-            val child = controls.getChildAt(i)
-            val tint = if (landscape) Color.WHITE else getColor(R.color.jian_browser_ink)
-            if (child is ImageView) child.imageTintList = ColorStateList.valueOf(tint)
-            if (child is TextView && child !== quality) child.setTextColor(tint)
+        rotateButton.setImageResource(if (landscape) R.drawable.jian_chrome_fullscreen_exit else R.drawable.jian_chrome_fullscreen)
+        rotateButton.contentDescription = if (landscape) "切换竖屏" else "切换横屏"
+        lockButton.isVisible = immersive && showingControls && !pipMode
+        val lockLabel = if (locked) "解锁" else "锁定"
+        if (lockButton.contentDescription != lockLabel) {
+            lockButton.contentDescription = lockLabel
+            lockButton.tooltipText = lockLabel
+            lockButton.setImageResource(if (locked) R.drawable.jian_player_unlock else R.drawable.jian_player_lock)
         }
-        lockButton.isVisible = landscape && showingControls && !isInPictureInPictureMode
-        lockButton.text = if (locked) "解锁" else "锁定"
         infoPanel.isVisible = !full
-        centerButtons.isVisible = !isInPictureInPictureMode && showingControls && !locked
-        bottomBar.isVisible = centerButtons.isVisible
-        controls.isVisible = !isInPictureInPictureMode && (!landscape || showingControls && !locked)
+        centerButtons.isVisible = !pipMode && showingControls && !locked && !scrubLabel.isVisible
+        bottomBar.isVisible = !pipMode && showingControls && !locked
+        controls.isVisible = !pipMode && (!full || showingControls && !locked)
         saveButton.isVisible = downloadAvailable
+        download.isVisible = full && downloadAvailable && resources.configuration.screenWidthDp >= 360
         val params = stage.layoutParams as LinearLayout.LayoutParams
         val weight = if (full) 1f else 0f
         val metrics = resources.displayMetrics
-        val height = if (full) 0 else if (local) {
-            localPortraitStageHeight(root.width.takeIf { it > 0 } ?: metrics.widthPixels,
-                root.height.takeIf { it > 0 } ?: metrics.heightPixels, videoAspect())
-        } else minOf(metrics.widthPixels * 9 / 16, metrics.heightPixels / 2)
+        val height = if (full) 0 else minOf(metrics.widthPixels * 9 / 16, metrics.heightPixels / 2)
         if (params.weight != weight || params.height != height) {
             params.weight = weight
             params.height = height
@@ -227,6 +259,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         super.onConfigurationChanged(newConfig)
         if (::infoPanel.isInitialized) {
             controls.requestLayout()
+            bottomBar.requestLayout()
             reveal()
             updateLocalVideoOrientation()
         }
@@ -259,6 +292,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        crop = savedInstanceState?.getBoolean("crop") ?: false
+        loop = savedInstanceState?.getBoolean("loop") ?: false
         local = intent.data?.scheme == "content"
         hls = !local && intent.getBooleanExtra(IS_HLS, false)
         val address = if (local) intent.dataString else intent.dataString?.let { JianDownloadHandoff.publicUrl(it, privateMode = false) }
@@ -347,39 +383,12 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             click = ::offerDownload).apply { isVisible = false }
         more = icon(R.drawable.jian_chrome_more, R.string.jian_hls_more_controls, ::showMoreControls)
             .apply { isVisible = false }
-        val qualitySpacing = JianChromeStyle.dp(this, 8)
-        controls = object : LinearLayout(this) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                findViewWithTag<View>("rotate")?.isVisible = landscape
-                speedButton.isVisible = landscape && speedAvailable && MeasureSpec.getSize(widthMeasureSpec) > size * 12
-                val naturalSize = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                if (qualityAvailable) quality.measure(naturalSize, naturalSize)
-                val primaryWidth = size * ((if (pip.isVisible) 2 else 1) + (if (landscape) 2 else 0) + (if (speedButton.isVisible) 2 else 0))
-                val menuRequired = speedAvailable || audioAvailable || subtitleAvailable
-                val secondaryWidth = (if (landscape && downloadAvailable) size else 0) +
-                    (if (qualityAvailable) quality.measuredWidth + qualitySpacing else 0)
-                val availableWidth = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
-                    else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-                val showMute = muteAvailable && primaryWidth + secondaryWidth + size +
-                    (if (menuRequired) size else 0) <= availableWidth
-                val needsMenu = menuRequired || muteAvailable && !showMute
-                val compact = primaryWidth + secondaryWidth + (if (needsMenu) size else 0) > availableWidth
-                mute.isVisible = showMute
-                download.isVisible = landscape && downloadAvailable && !compact
-                quality.isVisible = qualityAvailable && !compact
-                more.isVisible = needsMenu || compact && (downloadAvailable || qualityAvailable)
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            gravity = Gravity.CENTER
+        controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
             addView(icon(R.drawable.jian_chrome_back, R.string.jian_playback_close) { finish() }, size, size)
-
-            addView(mute, size, size)
-            addView(pip, size, size)
             addView(download, size, size)
-            addView(quality, LinearLayout.LayoutParams(-2, -2).apply {
-                marginStart = qualitySpacing
-            })
+            addView(pip, size, size)
+            more.isVisible = true
             addView(more, size, size)
         }
         fun dp(n: Int) = JianChromeStyle.dp(this, n)
@@ -405,8 +414,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             for (button in listOf(seekBack, toggle, seekForward)) {
                 button.imageTintList = ColorStateList.valueOf(Color.WHITE)
-                button.tile(if (button === toggle) 0x99000000.toInt() else 0x40000000, 32)
-                val side = if (button === toggle) dp(56) else size
+                button.tile(if (button === toggle) 0x99000000.toInt() else 0x50000000, 32)
+                val side = if (button === toggle) dp(60) else size
                 addView(button, LinearLayout.LayoutParams(side, side).apply { setMargins(dp(9), 0, dp(9), 0) })
             }
         }
@@ -414,22 +423,72 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         timeline.progressBackgroundTintList = ColorStateList.valueOf(0x55ffffff)
         timeline.thumbTintList = ColorStateList.valueOf(Color.WHITE)
         elapsed.setTextColor(-1)
+        elapsed.setShadowLayer(4f, 0f, 1f, Color.BLACK)
+        val rotate = JianChromeStyle.icon(this, R.drawable.jian_chrome_fullscreen, "切换横屏") {
+            chooseManualOrientation(if (landscape) LocalVideoOrientation.Portrait else LocalVideoOrientation.Landscape)
+        }
+        rotateButton = rotate
+        listOf(mute, rotate).forEach { it.imageTintList = ColorStateList.valueOf(Color.WHITE) }
+        speedButton = label("倍速", Color.WHITE, 14, ::chooseSpeed).apply {
+            setPadding(dp(8), 0, dp(8), 0)
+            minimumWidth = size
+            setSingleLine()
+            isVisible = false
+        }
+        quality.apply {
+            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), 0, dp(8), 0)
+            setSingleLine()
+        }
+        val actions = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+                val natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                var space = available - size
+                if (timelineRow.isVisible) {
+                    elapsed.measure(natural, natural)
+                    space -= elapsed.measuredWidth
+                }
+                speedButton.measure(natural, natural)
+                quality.measure(natural, natural)
+                speedButton.isVisible = speedAvailable && space >= speedButton.measuredWidth
+                if (speedButton.isVisible) space -= speedButton.measuredWidth
+                quality.isVisible = qualityAvailable && space >= quality.measuredWidth
+                if (quality.isVisible) space -= quality.measuredWidth
+                mute.isVisible = muteAvailable && space >= size
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(4), 0)
+            addView(elapsed, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(mute, size, size)
+            addView(speedButton, -2, size)
+            addView(quality, -2, size)
+            addView(rotate, size, size)
+        }
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0, 0xb0000000.toInt()))
+                intArrayOf(0, 0xa6000000.toInt(), 0xe6000000.toInt()))
             addView(timelineRow, -1, -2)
             addView(liveRow, -1, -2)
+            addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = -dp(6) })
         }
+        scrubLabel = label("", Color.WHITE, 17).apply {
+            tile(0xb0000000.toInt(), 12)
+            isVisible = false
+        }
+        stage.addView(scrubLabel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         stage.addView(centerButtons, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         stage.addView(bottomBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         status.setTextColor(-1)
         status.tile(0x99000000.toInt())
-        stage.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        stage.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(54) })
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(12), dp(4), dp(20))
-            addView(label(titleText, ink, 19).apply { maxLines = 3; typeface = android.graphics.Typeface.create("sans-serif-medium", 0) })
             cacheStatus.gravity = Gravity.START
             cacheStatus.setPadding(dp(16), 0, dp(16), dp(12))
             addView(cacheStatus)
@@ -443,9 +502,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 }
                 saveButton = label("下载视频", getColor(R.color.jian_browser_surface), 15, ::offerDownload).apply { tile(getColor(R.color.jian_browser_focus), 24); symbol(R.drawable.jian_chrome_download) }
                 addView(saveButton, LinearLayout.LayoutParams(0, size, 1f))
-                addView(label("全屏", ink, 14) {
-                    chooseManualOrientation(LocalVideoOrientation.Landscape)
-                }.apply { symbol(R.drawable.jian_chrome_fullscreen) })
                 if (!local && sourceReferrer != null) addView(label("分享", ink, 14) {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, sourceReferrer), "分享网页"))
@@ -472,8 +528,14 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             }, -1, -2)
         }
         infoPanel = android.widget.ScrollView(this).apply { addView(panel) }
-        lockButton = label("锁定", -1, 14) { locked = !locked; reveal() }.apply { tile(0x66000000, 24) }
-        stage.addView(lockButton, FrameLayout.LayoutParams(-2, size, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(12) })
+        lockButton = JianChromeStyle.icon(this, R.drawable.jian_player_lock, "锁定") {
+            locked = !locked
+            reveal()
+        }.apply {
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            tile(0x73000000, 24)
+        }
+        stage.addView(lockButton, FrameLayout.LayoutParams(size, size, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(12) })
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.jian_browser_surface))
@@ -481,20 +543,33 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(infoPanel, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        controls.addView(label(if (local) "本地视频" else "视频播放", ink, 16).apply { maxLines = 1; setPadding(0,0,0,0) }, 1, LinearLayout.LayoutParams(0, size, 1f))
-        controls.addView(label("竖屏", ink, 14) {
-            chooseManualOrientation(LocalVideoOrientation.Portrait)
-        }.apply { tag = "rotate" }, size * 2, size)
-        speedButton = label("倍速", ink, 14, ::chooseSpeed).apply { isVisible = false }
-        controls.addView(speedButton, 2, LinearLayout.LayoutParams(dp(88), size))
-        reveal()
+        controls.addView(label(titleText, ink, 16).apply {
+            setSingleLine()
+            setPadding(0, 0, dp(8), 0)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            setOnClickListener {
+                val resolution = videoSize.takeIf { it.width > 0 && it.height > 0 }?.let { it.width.toString() + " × " + it.height }
+                val duration = seekableDuration(player)?.let { PlaybackRules.time(it) }
+                MaterialAlertDialogBuilder(overlayContext).setTitle(titleText)
+                    .setMessage(listOfNotNull(if (local) "本地视频" else if (hls) "HLS" else "网络视频",
+                        resolution, duration).joinToString("   ·   "))
+                    .setPositiveButton("关闭", null).show()
+            }
+        }, 1, LinearLayout.LayoutParams(0, size, 1f))
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            if (isInPictureInPictureMode) view.setPadding(0, 0, 0, 0)
+            val safe = insets.getInsets(if (immersive) WindowInsetsCompat.Type.displayCutout() else
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            if (isInPictureInPictureMode || immersive) view.setPadding(0, 0, 0, 0)
             else view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            val left = if (immersive) safe.left else 0
+            val right = if (immersive) safe.right else 0
+            controls.setPadding(left + dp(4), if (immersive) safe.top + dp(4) else 0, right + dp(4), if (immersive) dp(12) else 0)
+            bottomBar.setPadding(left, 0, right, if (immersive) safe.bottom + dp(4) else 0)
+            (lockButton.layoutParams as FrameLayout.LayoutParams).apply { marginStart = left + dp(12) }
             insets
         }
         setContentView(root)
+        reveal()
         render()
     }
 
@@ -503,6 +578,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (!::source.isInitialized || player != null) return
         downloadAvailable = !local && MediaDownloads.canSave(this)
         controls.requestLayout()
+        bottomBar.requestLayout()
         failure = null
         attemptedLiveRecovery = false
         videoSize = VideoSize.UNKNOWN
@@ -515,6 +591,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             .setSeekForwardIncrementMs(SEEK_INTERVAL_MS)
             .build()
         player = engine
+        if (loop) engine.repeatMode = Player.REPEAT_MODE_ONE
         if (pip.isVisible) pipActions = PipActions()
         engine.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
@@ -581,7 +658,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         engine.playWhenReady = playOnStart && savedPoint == null
         engine.prepare()
         if (savedPoint != null) {
-            resumeDialog = MaterialAlertDialogBuilder(this)
+            resumeDialog = MaterialAlertDialogBuilder(overlayContext)
                 .setTitle(R.string.jian_playback_resume_title)
                 .setMessage(getString(R.string.jian_playback_resume_message,
                     DateUtils.formatElapsedTime(savedPoint.positionMs / 1000)))
@@ -682,8 +759,40 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             private var secondY = 0f
 
             override fun onDown(event: MotionEvent): Boolean {
+                target = null
+                scrubLabel.isVisible = false
                 tapPlayer = if (locked) null else this@HlsPlaybackActivity.doubleTapPlayer()
                 return true
+            }
+
+            var target: Long? = null
+            private var origin = 0L
+            fun cancelSwipe() { tapPlayer = null; finishSwipe(false) }
+
+            override fun onScroll(first: MotionEvent?, event: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                val current = tapPlayer ?: return false
+                if (first == null || locked || event.pointerCount != 1 || current !== player || isInPictureInPictureMode) return false
+                val dx = event.rawX - first.rawX
+                if (target == null) {
+                    if (kotlin.math.abs(dx) < maxOf(2 * touchSlop.toFloat(), kotlin.math.abs(event.rawY - first.rawY) * 1.5f)) return false
+                    origin = current.currentPosition
+                }
+                val duration = seekableDuration(current) ?: return false
+                val at = swipePosition(origin, duration, dx, stage.width)
+                target = at
+                scrubLabel.text = PlaybackRules.time(at) + "  /  " + PlaybackRules.time(duration)
+                scrubLabel.isVisible = true
+                centerButtons.isVisible = false
+                stage.removeCallbacks(hideControls)
+                return true
+            }
+
+            fun finishSwipe(commit: Boolean) {
+                val at = target ?: return
+                target = null
+                scrubLabel.isVisible = false
+                if (commit && !locked && tapPlayer === player && seekableDuration(player) != null) player?.seekTo(at)
+                reveal()
             }
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -732,7 +841,10 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val detector = GestureDetector(this, listener)
         surface.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.pointerCount > 1) listener.doubleTapPlayer = null
-            detector.onTouchEvent(event)
+            val handled = detector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP) listener.finishSwipe(true)
+            else if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.pointerCount > 1) listener.cancelSwipe()
+            handled
         }
     }
 
@@ -880,7 +992,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         seekBack = skipButton(PlaybackControl.Back)
         seekForward = skipButton(PlaybackControl.Forward)
         elapsed = TextView(this).apply {
-            gravity = Gravity.END
+            gravity = Gravity.START
+            textSize = 13f
+            typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(getColor(R.color.jian_browser_muted))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -926,11 +1040,11 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val padding = JianChromeStyle.dp(this@HlsPlaybackActivity, 16)
+            val padding = JianChromeStyle.dp(this@HlsPlaybackActivity, 4)
             setPaddingRelative(padding, 0, padding, 0)
 
             addView(timeline, LinearLayout.LayoutParams(0, -2, 3f))
-            addView(elapsed, LinearLayout.LayoutParams(0, -2, 2f))
+
 
             isVisible = false
         }
@@ -956,7 +1070,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     }
 
     private fun createLiveRow(size: Int): LinearLayout {
-        liveStatus = TextView(this).apply { setTextColor(getColor(R.color.jian_browser_muted)) }
+        liveStatus = TextView(this).apply { setTextColor(Color.WHITE) }
         goLive = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setText(R.string.jian_playback_go_live)
             minimumHeight = size
@@ -1018,6 +1132,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         val duration = seekableDuration(current)
         timelineRow.isVisible = duration != null
+        if (duration == null) elapsed.text = ""
         val canSkip = duration != null && current != null && canSkipOnDemand(current)
         seekBack.isVisible = canSkip
         seekForward.isVisible = canSkip
@@ -1105,7 +1220,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (choices.size < 2) return
         val labels = listOf(getString(R.string.jian_hls_quality_auto)) + trackLabels(choices)
         val selected = choices.indexOfFirst { it.override == audioOverride } + 1
-        audioDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.jian_hls_audio_track)
+        audioDialog = MaterialAlertDialogBuilder(overlayContext).setTitle(R.string.jian_hls_audio_track)
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, index ->
                 dialog.dismiss()
                 if (player !== current || failed || isInPictureInPictureMode) return@setSingleChoiceItems
@@ -1131,7 +1246,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             trackLabels(choices)
         val selected = if (subtitlesOff) 1 else choices.indexOfFirst { it.override == subtitleOverride }
             .takeIf { it >= 0 }?.plus(2) ?: 0
-        subtitleDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.jian_hls_subtitles)
+        subtitleDialog = MaterialAlertDialogBuilder(overlayContext).setTitle(R.string.jian_hls_subtitles)
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, index ->
                 dialog.dismiss()
                 if (player !== current || failed || isInPictureInPictureMode || index !in labels.indices) return@setSingleChoiceItems
@@ -1183,6 +1298,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             speedAvailable = visible
             moreMenu?.dismiss()
             controls.requestLayout()
+            bottomBar.requestLayout()
         }
         if (!visible) speedDialog?.dismiss()
     }
@@ -1190,7 +1306,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private fun chooseSpeed() {
         val current = player ?: return
         if (isInPictureInPictureMode || !canSetOnDemandSpeed(current) || speedDialog?.isShowing == true) return
-        speedDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.jian_playback_choose_rate)
+        speedDialog = MaterialAlertDialogBuilder(overlayContext).setTitle(R.string.jian_playback_choose_rate)
             .setSingleChoiceItems(SPEEDS.map(::speedLabel).toTypedArray(), SPEEDS.indexOf(current.playbackParameters.speed)) { dialog, index ->
                 dialog.dismiss()
                 val selected = SPEEDS.getOrNull(index) ?: return@setSingleChoiceItems
@@ -1222,6 +1338,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             muteAvailable = available
             moreMenu?.dismiss()
             controls.requestLayout()
+            bottomBar.requestLayout()
         }
         if (available && current != null) {
             val silent = current.volume == 0f
@@ -1240,8 +1357,25 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private fun showMoreControls() {
         if (!more.isVisible || isInPictureInPictureMode) return
         moreMenu?.dismiss()
-        moreMenu = PopupMenu(this, more, Gravity.END).apply {
-            player?.takeIf { speedAvailable && canSetOnDemandSpeed(it) }?.let {
+        moreMenu = PopupMenu(overlayContext, more, Gravity.END).apply {
+            menu.add(if (crop) "适应画面" else "铺满屏幕（裁切）").setOnMenuItemClickListener {
+                crop = !crop
+                fitVideo()
+                reveal()
+                true
+            }
+            player?.takeIf { isOnDemand(it) && it.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE) }?.let { current ->
+                menu.add("单集循环").apply {
+                    isCheckable = true
+                    isChecked = loop
+                    setOnMenuItemClickListener {
+                        loop = !loop
+                        current.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                        true
+                    }
+                }
+            }
+            player?.takeIf { speedAvailable && !speedButton.isVisible && canSetOnDemandSpeed(it) }?.let {
                 menu.add(0, R.string.jian_playback_choose_rate, 0,
                     getString(R.string.jian_playback_rate, speedLabel(it.playbackParameters.speed)))
             }
@@ -1263,6 +1397,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 }
                 true
             }
+            setOnDismissListener { moreMenu = null; if (!isFinishing && !isInPictureInPictureMode) reveal() }
         }.also { it.show() }
     }
 
@@ -1275,7 +1410,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             choices.map(VideoQuality::height),
         )
         val labels = listOf(qualityLabel(null)) + choices.map(::qualityLabel)
-        qualityDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.jian_playback_quality)
+        qualityDialog = MaterialAlertDialogBuilder(overlayContext).setTitle(R.string.jian_playback_quality)
             .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, index ->
                 dialog.dismiss()
                 if (player !== current || failed || isInPictureInPictureMode) return@setSingleChoiceItems
@@ -1307,9 +1442,13 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private fun fitVideo() {
         if (stage.width <= 0 || stage.height <= 0) return
         val aspect = videoAspect() ?: return
-        val width = minOf(stage.width, (stage.height * aspect).toInt().coerceAtLeast(1))
-        val height = minOf(stage.height, (width / aspect).toInt().coerceAtLeast(1))
+        val fill = crop && !isInPictureInPictureMode
+        val fitted = (stage.height * aspect).toInt().coerceAtLeast(1)
+        val w = if (fill) maxOf(stage.width, fitted) else minOf(stage.width, fitted)
+        val h = (w / aspect).toInt().coerceAtLeast(1)
         for (view in listOf(surface, subtitles)) {
+            val width = if (view === surface) w else minOf(w, stage.width)
+            val height = if (view === surface) h else minOf(h, stage.height)
             val params = view.layoutParams
             if (params.width != width || params.height != height) {
                 params.width = width
@@ -1324,10 +1463,13 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val current = player
         val inPip = isInPictureInPictureMode
         if (inPip || failed) {
+            locked = false
+            scrubLabel.isVisible = false
             seekFeedback.removeCallbacks(hideSeekFeedback)
             seekFeedback.isVisible = false
         }
         if (current?.isPlaying != true) showingControls = true
+        if (current?.playbackState == Player.STATE_ENDED) locked = false
         syncChrome()
         renderTimeline()
         renderSpeed(current, inPip)
@@ -1337,6 +1479,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             audioAvailable = hasAudioChoices
             moreMenu?.dismiss()
             controls.requestLayout()
+            bottomBar.requestLayout()
         }
         if (!audioAvailable) audioDialog?.dismiss()
         val hasSubtitles = !inPip && !failed && current != null && subtitleChoices(current).isNotEmpty()
@@ -1344,6 +1487,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             subtitleAvailable = hasSubtitles
             moreMenu?.dismiss()
             controls.requestLayout()
+            bottomBar.requestLayout()
         }
         if (!subtitleAvailable) subtitleDialog?.dismiss()
         val choices = if (!inPip && !failed && current != null) videoQualities(current) else emptyList()
@@ -1351,6 +1495,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (qualityAvailable != hasQualityChoices) {
             qualityAvailable = hasQualityChoices
             controls.requestLayout()
+            bottomBar.requestLayout()
         }
         if (qualityAvailable) {
             val choice = choices.firstOrNull { it.override == videoOverride }
@@ -1365,10 +1510,12 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             if (quality.minWidth != buttonWidth) {
                 quality.minWidth = buttonWidth
                 controls.requestLayout()
+                bottomBar.requestLayout()
             }
             if (quality.text != title) {
                 quality.text = title
                 controls.requestLayout()
+                bottomBar.requestLayout()
             }
             quality.contentDescription = getString(R.string.jian_hls_quality_mode, mode)
         } else qualityDialog?.dismiss()
@@ -1394,6 +1541,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             downloadDialog?.dismiss()
         }
         render()
+        fitVideo()
         if (!isInPictureInPictureMode) updateLocalVideoOrientation()
         ViewCompat.requestApplyInsets(window.decorView)
     }
@@ -1444,6 +1592,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val current = player
         val snapshot = hlsPlaybackSnapshot(resumePoint != null, position, playOnStart,
             current?.currentPosition ?: position, current?.let { it.playWhenReady && !failed } ?: playOnStart, current?.isCurrentMediaItemLive == true)
+        outState.putBoolean("crop", crop)
+        outState.putBoolean("loop", loop)
         outState.putLong(POSITION, snapshot.position)
         outState.putBoolean(PLAY, snapshot.playOnStart)
         resumePoint?.let { outState.putLong(PENDING_RESUME_POSITION, it.positionMs) }
@@ -1503,9 +1653,15 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             } catch (_: ActivityNotFoundException) { false }
         }
 
-        fun localIntent(context: Context, uri: Uri): Intent =
-            Intent(context, HlsPlaybackActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        fun localIntent(context: Context, uri: Uri, name: String?): Intent =
+            Intent(context, HlsPlaybackActivity::class.java).setData(uri).putExtra(FILE_NAME, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
+}
+
+internal fun swipePosition(origin: Long, duration: Long, dx: Float, width: Int): Long {
+    if (duration <= 0 || width <= 0) return origin
+    val delta = dx.toDouble() / width * minOf(duration, 120_000L)
+    return (origin + delta.toLong()).coerceIn(0L, duration)
 }
 
 internal enum class LocalVideoOrientation { Portrait, Landscape }
