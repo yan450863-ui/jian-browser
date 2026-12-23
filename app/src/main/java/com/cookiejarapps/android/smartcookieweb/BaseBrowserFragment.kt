@@ -48,6 +48,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
@@ -154,6 +158,8 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
 
     private var _binding: FragmentBrowserBinding? = null
     private var tabletTabs: TabletTabStrip? = null
+    private val pageWaitSuppressed = MutableStateFlow(false)
+    private val pageWaitRetry = MutableStateFlow(0)
     protected val binding get() = _binding!!
 
     @CallSuper
@@ -165,6 +171,8 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         customTabSessionId = requireArguments().getString(EXTRA_SESSION_ID)
 
         _binding = FragmentBrowserBinding.inflate(inflater, container, false)
+        pageWaitSuppressed.value = false
+        pageWaitRetry.value = 0
         val view = binding.root
 
         val activity = activity as BrowserActivity
@@ -195,6 +203,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
 
             observeTabSelection(requireContext().components.store)
             observePageCrash(requireContext().components.store)
+            observePageWait(requireContext().components.store)
             observeWebVideoPip(requireContext().components.store)
         }
 
@@ -716,6 +725,74 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         }
     }
 
+    /** A small, non-blocking wait indicator until the selected document paints or stops. */
+    private fun observePageWait(store: BrowserStore) {
+        val ui = binding
+        ui.pageWaitIndicator.background = JianChromeStyle.shape(
+            ui.pageWaitIndicator.context,
+            JianChromeStyle.color(ui.pageWaitIndicator.context, R.color.jian_browser_surface),
+            12
+        )
+        fun currentTarget(session: SessionState?, suppressed: Boolean, retry: Int): PageWaitPolicy.Target? =
+            session?.let {
+                PageWaitPolicy.target(
+                    id = it.id,
+                    url = it.content.url,
+                    loading = it.content.loading,
+                    painted = it.content.firstContentfulPaint,
+                    crashed = it.engineState.crashed,
+                    suppressed = suppressed || it.content.fullScreen || it.content.pictureInPictureEnabled,
+                    retry = retry
+                )
+            }
+
+        fun liveTarget() = currentTarget(
+            store.state.findCustomTabOrSelectedTab(customTabSessionId),
+            pageWaitSuppressed.value,
+            pageWaitRetry.value
+        )
+
+        consumeFlow(store) { flow ->
+            try {
+                combine(flow, pageWaitSuppressed, pageWaitRetry) { state, suppressed, retry ->
+                    currentTarget(state.findCustomTabOrSelectedTab(customTabSessionId), suppressed, retry)
+                }.distinctUntilChanged().collectLatest { target ->
+                    ui.pageWaitIndicator.isVisible = false
+                    ui.pageWaitActions.isVisible = false
+                    ui.pageWaitStop.setOnClickListener(null)
+                    ui.pageWaitRetry.setOnClickListener(null)
+                    if (target == null) return@collectLatest
+                    delay(PageWaitPolicy.SHOW_DELAY_MS)
+                    if (liveTarget() != target) return@collectLatest
+                    ui.pageWaitMessage.setText(R.string.jian_page_wait_loading)
+                    ui.pageWaitIndicator.isVisible = true
+                    delay(PageWaitPolicy.SLOW_DELAY_MS - PageWaitPolicy.SHOW_DELAY_MS)
+                    if (liveTarget() != target) return@collectLatest
+                    ui.pageWaitMessage.setText(R.string.jian_page_wait_slow)
+                    ui.pageWaitStop.setOnClickListener {
+                        if (liveTarget() == target) {
+                            ui.pageWaitIndicator.isVisible = false
+                            components.sessionUseCases.stopLoading.invoke(target.id)
+                        }
+                    }
+                    ui.pageWaitRetry.setOnClickListener {
+                        if (liveTarget() == target) {
+                            ui.pageWaitIndicator.isVisible = false
+                            pageWaitRetry.value++
+                            components.sessionUseCases.reload.invoke(target.id)
+                        }
+                    }
+                    ui.pageWaitActions.isVisible = true
+                }
+            } finally {
+                ui.pageWaitIndicator.isVisible = false
+                ui.pageWaitActions.isVisible = false
+                ui.pageWaitStop.setOnClickListener(null)
+                ui.pageWaitRetry.setOnClickListener(null)
+            }
+        }
+    }
+
     @VisibleForTesting
     internal fun observeTabSelection(store: BrowserStore) {
         consumeFlow(store) { flow ->
@@ -776,6 +853,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     @CallSuper
     override fun onStop() {
         super.onStop()
+        _binding?.pageWaitIndicator?.isVisible = false
         exitJianFullscreen()
         siteInfoDialog?.dismiss()
         downloadPrompt?.dismiss()
@@ -934,6 +1012,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
 
     final override fun onPictureInPictureModeChanged(enabled: Boolean) {
         pipFeature?.onPictureInPictureModeChanged(enabled)
+        pageWaitSuppressed.value = enabled || jianFullscreen || webpageFullscreen
         tabletTabs?.setFullscreen(enabled || jianFullscreen || webpageFullscreen)
         if (view != null) binding.webVideoPip.isVisible = !enabled && canShowWebVideoPip(getCurrentTab())
     }
@@ -981,6 +1060,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     }
 
     private fun applyFullscreen(inFullScreen: Boolean) {
+        pageWaitSuppressed.value = inFullScreen || requireActivity().isInPictureInPictureMode
         tabletTabs?.setFullscreen(inFullScreen || requireActivity().isInPictureInPictureMode)
         if (inFullScreen) {
             // Close find in page bar if opened

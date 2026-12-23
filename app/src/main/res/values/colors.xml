@@ -2,7 +2,7 @@
 <resources>
     <color name="colorPrimary">#ff333333</color>
     <color name="colorPrimaryDark">#ff333333</color>
-    <color name="colorAccent">@color/jian_brand</color>
+    <color name="colorAccent">@color/jian_browser_focus</color>
 
     <color name="purple500">#ff333333</color>
     <color name="purple700">@color/jian_brand</color>

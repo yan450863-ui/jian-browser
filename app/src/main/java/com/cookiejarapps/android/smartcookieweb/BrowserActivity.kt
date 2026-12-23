@@ -687,10 +687,14 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
             forceSearch: Boolean = false,
             flags: EngineSession.LoadUrlFlags = EngineSession.LoadUrlFlags.none()
     ) {
-        val selected = components.store.state.selectedTab
-        if (customTabSessionId == null && selected?.content?.url == "about:homepage" &&
-            !selected.content.canGoBack && !selected.content.canGoForward) {
-            val privateMode = selected.content.private
+        val state = components.store.state
+        val selected = state.selectedTab
+        // Once restoration is complete, a missing selection must create a load target instead
+        // of navigating to the browser and sending a load command to a nonexistent session.
+        if (customTabSessionId == null && ((selected == null && state.restoreComplete) ||
+                (selected?.content?.url == "about:homepage" &&
+                    !selected.content.canGoBack && !selected.content.canGoForward))) {
+            val privateMode = selected?.content?.private ?: isJianPrivateMode
             val isSearch = forceSearch || !searchTermOrURL.isUrl()
             val searchEngine = if (isSearch) engine ?:
                 components.store.state.search.selectedOrDefaultSearchEngine(privateMode) else null
@@ -707,7 +711,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
             if (searchEngine != null) {
                 components.store.dispatch(ContentAction.UpdateSearchTermsAction(tabId, searchTermOrURL))
             }
-            if (!newTab) components.tabsUseCases.removeTab(selected.id)
+            if (!newTab) selected?.let { components.tabsUseCases.removeTab(it.id) }
             lifecycleScope.launch {
                 val active = withTimeoutOrNull(5000) {
                     components.store.flow(this@BrowserActivity).first { it.selectedTabId == tabId }

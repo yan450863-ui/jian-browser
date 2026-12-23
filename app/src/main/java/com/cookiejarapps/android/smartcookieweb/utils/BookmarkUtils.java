@@ -4,32 +4,22 @@ public final class BookmarkUtils {
 
     private long lastId = getTime();
 
-    private synchronized long createId() {
-        while (true) {
-            long currentTime = getTime();
+    /**
+     * Keep the timestamp-shaped ID increasing even if the wall clock moves backwards or
+     * more than 1,000 IDs are issued in one second. Advancing logical time by one instead
+     * of waiting for the wall clock avoids long delays on the UI thread.
+     */
+    synchronized long createId(long currentTime) {
+        return lastId = Math.max(currentTime, lastId + 1);
+    }
 
-            if (currentTime / 1000 == lastId / 1000) {
-                if (lastId % 1000 < 999) {
-                    return ++lastId;
-                }
+    synchronized void observeId(long id) {
+        // Persisted IDs have timestamp shape. Ignore out-of-range malformed values.
+        if (id >= 0 && id < Long.MAX_VALUE / 2) lastId = Math.max(lastId, id);
+    }
 
-                try {
-                    Thread.sleep(1);
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                }
-                continue;
-            } else if (currentTime < lastId) {
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                }
-                continue;
-            }
-
-            return lastId = currentTime;
-        }
+    public static void observeExistingId(long id) {
+        InstanceHolder.INSTANCE.observeId(id);
     }
 
     private static long getTime() {
@@ -42,6 +32,6 @@ public final class BookmarkUtils {
     }
 
     public static long getNewId() {
-        return InstanceHolder.INSTANCE.createId();
+        return InstanceHolder.INSTANCE.createId(getTime());
     }
 }

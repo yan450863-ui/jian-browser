@@ -6,7 +6,18 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkSiteItem
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.UUID
+
+/** Locally generated previews are JPEGs; reject incomplete writes before asking the decoder. */
+internal fun completePreviewJpeg(file: File): Boolean = runCatching {
+    if (!file.isFile || file.length() < 4L) return false
+    RandomAccessFile(file, "r").use { jpeg ->
+        if (jpeg.readUnsignedByte() != 0xff || jpeg.readUnsignedByte() != 0xd8) return false
+        jpeg.seek(jpeg.length() - 2)
+        jpeg.readUnsignedByte() == 0xff && jpeg.readUnsignedByte() == 0xd9
+    }
+}.getOrDefault(false)
 
 internal object BookmarkLibrary {
     private const val MONTH = 30L * 86400000L
@@ -55,6 +66,20 @@ internal object BookmarkLibrary {
     private fun dir(c: Context) = File(c.cacheDir, "bookmark-previews")
     private fun file(c: Context, url: String) = File(dir(c), key(url) + ".jpg")
     fun load(c: Context, url: String): Bitmap? = runCatching { BitmapFactory.decodeFile(file(c,url).takeIf { it.isFile }?.path ?: return null) }.getOrNull()
+    /** Check cached previews on an IO dispatcher; decode only a small sample. */
+    fun hasPreview(c: Context, url: String): Boolean = runCatching {
+        val cached = file(c,url)
+        if (!completePreviewJpeg(cached)) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(cached.path, bounds)
+        if (bounds.outMimeType != "image/jpeg" || bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 128 && sample < (1 shl 24)) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(cached.path, BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }) ?: return false
+        try { bitmap.width > 0 && bitmap.height > 0 } finally { bitmap.recycle() }
+    }.getOrDefault(false)
     @Volatile var generation = 0L
         private set
     @Synchronized fun save(c: Context, url: String, bitmap: Bitmap, token: Long): Boolean {

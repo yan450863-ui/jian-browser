@@ -36,6 +36,7 @@ import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivi
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.components.browser.state.selector.selectedTab
@@ -508,7 +509,8 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             .setTitle("刷新网址预览")
             .setMessage(range + "共 " + urls.size + " 个网址。将逐个联网加载，不使用当前登录状态。失败时保留原图。" + cap)
             .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton("开始刷新",null).create()
+            .setNeutralButton("全部刷新",null)
+            .setPositiveButton("只刷新缺少的",null).create()
         previewDialog = dialog
         dialog.setOnDismissListener {
             if (previewDialog === dialog) {
@@ -517,20 +519,30 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             }
         }
         dialog.show()
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { button ->
-            if (previewRefresh != null || _binding !== ui || isSheetPrivate) return@setOnClickListener
-            button.isVisible = false
+        fun startRefresh(onlyMissing: Boolean) {
+            if (previewRefresh != null || _binding !== ui || isSheetPrivate) return
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).isVisible = false
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).isVisible = false
             dialog.getButton(DialogInterface.BUTTON_NEGATIVE).text = "停止"
             dialog.setCanceledOnTouchOutside(false)
             val token = BookmarkLibrary.generation
             val app = requireContext().applicationContext
-            previewRefresh = viewLifecycleOwner.lifecycleScope.launch {
+            previewRefresh = viewLifecycleOwner.lifecycleScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 var success = 0
                 var done = 0
+                var targetUrls: List<String>? = null
                 try {
-                    for (url in urls) {
+                    dialog.setMessage(if (onlyMissing) "正在检查本地预览…" else "正在准备刷新…")
+                    val targets = if (onlyMissing) withContext(Dispatchers.IO) {
+                        urls.filter { url ->
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            !BookmarkLibrary.hasPreview(app, url)
+                        }
+                    } else urls
+                    targetUrls = targets
+                    for (url in targets) {
                         if (token != BookmarkLibrary.generation || isSheetPrivate) break
-                        dialog.setMessage("正在刷新  " + (done + 1) + " / " + urls.size + "\n" + android.net.Uri.parse(url).host)
+                        dialog.setMessage("正在刷新  " + (done + 1) + " / " + targets.size + "\n" + android.net.Uri.parse(url).host)
                         if (manager.isBookmarked(url) && BookmarkPreviewRefresh.refresh(app,url,token)) success++
                         done++
                     }
@@ -542,12 +554,20 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
                     }
                     if (_binding === ui && isResumed) {
                         if (success > 0) refreshRows()
-                        val summary = (if (done < urls.size) "已停止，" else "") + "已刷新 " + success + " 个，失败 " + (done-success) + " 个"
+                        val summary = when {
+                            targetUrls == null -> "已停止检查"
+                            targetUrls.isEmpty() -> "没有缺少的预览"
+                            else -> (if (done < targetUrls.size) "已停止，" else "") +
+                                "已刷新 " + success + " 个，失败 " + (done-success) + " 个"
+                        }
                         Snackbar.make(ui.coordinator,summary,Snackbar.LENGTH_LONG).show()
                     }
                 }
             }
+            previewRefresh?.start()
         }
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { startRefresh(false) }
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { startRefresh(true) }
     }
 
     override fun onStop() {

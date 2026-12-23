@@ -13,7 +13,7 @@
     <color name="jian_browser_disabled">#ACACAC</color>
     <color name="jian_browser_pressed">#E9E9E9</color>
     <color name="jian_browser_selected">#1A6483A5</color>
-    <color name="jian_browser_focus">@color/jian_brand</color>
+    <color name="jian_browser_focus">#4F6D8C</color>
     <color name="jian_browser_reading_fill">#F5F5F5</color>
     <color name="jian_browser_reading_ink">#353535</color>
     <color name="jian_browser_download_fill">#F5F5F5</color>

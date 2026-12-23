@@ -61,8 +61,8 @@ internal fun showDownloadConfirmation(
     }
     content.downloadPromptLocal.apply {
         cornerRadius = (26 * resources.displayMetrics.density).toInt()
-        backgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.jian_brand))
-        setTextColor(android.graphics.Color.WHITE)
+        backgroundTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.jian_browser_focus))
+        setTextColor(context.getColor(R.color.jian_browser_surface))
     }
     content.downloadPromptDetails.isVisible = content.downloadPromptDetails.text.isNotEmpty()
     content.downloadPromptLocal.isVisible = local != null

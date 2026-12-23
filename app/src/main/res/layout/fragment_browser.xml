@@ -32,6 +32,63 @@
                     android:visibility="gone" />
             </mozilla.components.ui.widgets.VerticalSwipeRefreshLayout>
 
+            <!-- Only shown during an unpainted HTTP(S) load. This wrap-content card never blocks the page. -->
+            <LinearLayout
+                android:id="@+id/pageWaitIndicator"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_margin="16dp"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:visibility="gone">
+
+                <ProgressBar
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/jian_browser_focus"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:id="@+id/pageWaitMessage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/jian_page_wait_loading"
+                    android:textColor="@color/jian_browser_ink"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <LinearLayout
+                    android:id="@+id/pageWaitActions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/pageWaitStop"
+                        style="?attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="@string/jian_browser_stop" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/pageWaitRetry"
+                        style="?attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
+                        android:text="@string/jian_page_wait_retry" />
+                </LinearLayout>
+            </LinearLayout>
+
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/webVideoPip"
                 android:layout_width="48dp"

@@ -3,12 +3,13 @@
 
     <style name="AppThemeNotActionBar" parent="Theme.Material3Expressive.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/jian_browser_surface</item>
-        <item name="colorSecondary">@color/jian_brand</item>
+        <item name="colorSecondary">@color/jian_browser_focus</item>
+        <item name="colorOnSecondary">@color/jian_browser_surface</item>
         <item name="colorSecondaryContainer">@color/jian_browser_selected</item>
         <item name="colorOnSecondaryContainer">@color/jian_browser_ink</item>
         <item name="colorSurfaceVariant">@color/jian_browser_address</item>
         <item name="colorOnSurfaceVariant">@color/jian_browser_muted</item>
-        <item name="colorControlActivated">@color/jian_brand</item>
+        <item name="colorControlActivated">@color/jian_browser_focus</item>
         <item name="colorSurfaceContainer">@color/jian_browser_address</item>
         <item name="colorSurfaceContainerHigh">@color/jian_browser_surface</item>
         <item name="colorSurfaceContainerHighest">@color/jian_browser_address</item>
@@ -16,7 +17,7 @@
         <item name="colorOnPrimary">@color/jian_browser_surface</item>
         <item name="colorPrimaryContainer">@color/jian_browser_reading_fill</item>
         <item name="colorOnPrimaryContainer">@color/jian_browser_reading_ink</item>
-        <item name="colorAccent">@color/jian_brand</item>
+        <item name="colorAccent">@color/jian_browser_focus</item>
         <item name="colorSurface">@color/jian_browser_surface</item>
         <item name="colorOnSurface">@color/jian_browser_ink</item>
         <item name="android:windowLightStatusBar">@bool/jian_light_bars</item>
@@ -28,12 +29,13 @@
 
     <style name="AppThemeAddons" parent="Theme.Material3Expressive.DayNight">
         <item name="android:windowBackground">@color/jian_browser_surface</item>
-        <item name="colorSecondary">@color/jian_brand</item>
+        <item name="colorSecondary">@color/jian_browser_focus</item>
+        <item name="colorOnSecondary">@color/jian_browser_surface</item>
         <item name="colorSecondaryContainer">@color/jian_browser_selected</item>
         <item name="colorOnSecondaryContainer">@color/jian_browser_ink</item>
         <item name="colorSurfaceVariant">@color/jian_browser_address</item>
         <item name="colorOnSurfaceVariant">@color/jian_browser_muted</item>
-        <item name="colorControlActivated">@color/jian_brand</item>
+        <item name="colorControlActivated">@color/jian_browser_focus</item>
         <item name="colorSurfaceContainer">@color/jian_browser_address</item>
         <item name="colorSurfaceContainerHigh">@color/jian_browser_surface</item>
         <item name="colorSurfaceContainerHighest">@color/jian_browser_address</item>

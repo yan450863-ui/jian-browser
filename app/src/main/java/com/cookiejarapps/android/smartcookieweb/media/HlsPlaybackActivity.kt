@@ -397,7 +397,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                     compoundDrawablePadding = dp(5)
                     setPadding(dp(9), 0, dp(9), 0)
                 }
-                saveButton = label("下载视频", -1, 15, ::offerDownload).apply { tile(getColor(R.color.jian_brand), 24); symbol(R.drawable.jian_chrome_download) }
+                saveButton = label("下载视频", getColor(R.color.jian_browser_surface), 15, ::offerDownload).apply { tile(getColor(R.color.jian_browser_focus), 24); symbol(R.drawable.jian_chrome_download) }
                 addView(saveButton, LinearLayout.LayoutParams(0, size, 1f))
                 addView(label("全屏", ink, 14) {
                     requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

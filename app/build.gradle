@@ -7,9 +7,9 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
-// The Windows build mounts this project at S:\, outside its physical parent.
+// Standalone builds use the bundled media directory; custom build hosts can override it.
 def mediaRoot = file(providers.environmentVariable('JIAN_MEDIA_ROOT').getOrElse(
-    rootProject.file('../../apps/简应用/制作文件').absolutePath))
+    rootProject.file('media').absolutePath))
 def mediaSources = tasks.register('syncJianMediaSources', Sync) {
     from(new File(mediaRoot, 'module-downloader/src/main/java')) { include 'cn/jianapp/downloader/core/HlsVod.java' }
     from(new File(mediaRoot, 'engine-video/src/main/java')) {

@@ -1,6 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.MainThread
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
@@ -52,8 +53,15 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
     data class SavedAccount(val id: String, val origin: String, val username: String)
 
     suspend fun accounts(): List<SavedAccount> = withContext(Dispatchers.IO) {
-        storage.list().map { SavedAccount(it.guid, it.origin, it.username) }
-            .sortedWith(compareBy(SavedAccount::origin, SavedAccount::username))
+        try {
+            storage.list().map { SavedAccount(it.guid, it.origin, it.username) }
+                .sortedWith(compareBy(SavedAccount::origin, SavedAccount::username))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            reportStorageFailure("read", error)
+            throw error
+        }
     }
 
     suspend fun remove(id: String): Boolean = withContext(Dispatchers.IO) { storage.delete(id) }
@@ -73,13 +81,20 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
     @MainThread
     fun save(offer: Offer, onResult: (Boolean) -> Unit) {
         if (!offer.isCurrent()) {
+            Log.w("JianPasswords", "save rejected [stale_offer]")
             offer.request.onDismiss()
             return
         }
         scope.launch {
-            val saved = passwordResult {
+            val saved = try {
                 withContext(Dispatchers.IO) { storage.addOrUpdate(offer.entry) }
-            } != null
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                reportStorageFailure("save", error)
+                false
+            }
             if (saved) offer.request.onConfirm(offer.entry) else offer.request.onDismiss()
             onResult(saved)
         }
@@ -152,6 +167,19 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
 
         if (isCurrent()) target.show(Offer(sessionId, site, request, entry, ::isCurrent)) else request.onDismiss()
     }
+}
+
+/** Report only a fixed operation and exception class/category; messages may contain credentials. */
+private fun reportStorageFailure(operation: String, error: Exception) {
+    val kind = when (error.javaClass.simpleName) {
+        "InvalidRecordException", "InvalidRecord" -> "invalid_record"
+        "InvalidKey", "InvalidKeyException" -> "invalid_key"
+        "KeyStoreException", "SecurityException", "GeneralSecurityException" -> "keystore_or_security"
+        "IOException" -> "io"
+        "LoginsApiException" -> "storage_api"
+        else -> "unexpected"
+    }
+    Log.w("JianPasswords", "storage $operation failed [$kind] ${error.javaClass.simpleName}")
 }
 
 internal fun passwordOrigin(url: String): String? {
