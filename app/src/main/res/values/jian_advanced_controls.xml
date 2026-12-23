@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="jian_advanced_title">高级功能</string>
-    <string name="jian_advanced_video">独立视频播放器</string>
-    <string name="jian_advanced_video_disabled">轻量检测中 · 完整嗅探未开启</string>
+    <string name="jian_advanced_panel_title">网页工具</string>
+    <string name="jian_advanced_video">视频嗅探</string>
+    <string name="jian_advanced_video_disabled">轻量检测中</string>
     <string name="jian_advanced_video_scanning">正在检测视频资源</string>
     <string name="jian_advanced_video_none">未检测到可独立播放的资源</string>
-    <string name="jian_advanced_video_found">检测到 %1$d 个可尝试独立播放的资源</string>
+    <string name="jian_advanced_video_found">%1$d 个可尝试独立播放的资源</string>
     <string name="jian_advanced_video_protected">当前资源受保护，无法独立播放</string>
     <string name="jian_advanced_video_unavailable">当前页面无法检测视频</string>
     <string name="jian_advanced_video_enable">开启完整嗅探</string>
@@ -14,8 +15,8 @@
     <string name="jian_advanced_reader_available">当前网页支持阅读模式</string>
     <string name="jian_advanced_reader_active">正在使用阅读模式</string>
     <string name="jian_advanced_reader_unavailable">当前网页不支持阅读模式</string>
-    <string name="jian_advanced_offline">离线网页收集</string>
-    <string name="jian_advanced_offline_idle">尚未开始收集</string>
+    <string name="jian_advanced_offline">离线收集</string>
+    <string name="jian_advanced_offline_idle">可边浏览边保存网页</string>
     <string name="jian_advanced_offline_unavailable">当前网页不能自动收集</string>
     <string name="jian_advanced_unavailable_private">无痕模式下不可用</string>
     <string name="jian_advanced_quick_video">转到独立视频播放器</string>
