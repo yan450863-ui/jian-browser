@@ -112,6 +112,7 @@ import mozilla.components.ui.widgets.behavior.EngineViewClippingBehavior
 @Suppress("TooManyFunctions", "LargeClass")
 abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, ActivityResultHandler, AccessibilityManager.AccessibilityStateChangeListener {
 
+    private val accountPicker = com.cookiejarapps.android.smartcookieweb.browser.AccountPicker(this)
     private lateinit var browserFragmentStore: BrowserFragmentStore
     private lateinit var browserAnimator: BrowserAnimator
 
@@ -194,6 +195,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             if (customTabSessionId == null) {
                 tabletTabs = TabletTabStrip(requireActivity() as BrowserActivity, binding.gestureLayout, binding.browserWindow, viewLifecycleOwner)
                 val app = requireContext().components
+                accountPicker.bind(app)
                 app.passwords.bindPrompt(viewLifecycleOwner, requireContext(), app.store)
                 // We currently only need this observer to navigate to home
                 // in case all tabs have been removed on startup. No need to

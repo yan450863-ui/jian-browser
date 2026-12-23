@@ -23,6 +23,10 @@ import mozilla.components.lib.state.ext.flow
 import org.json.JSONObject
 
 internal class JianPasswordFill(private val scope: CoroutineScope, private val passwords: JianPasswords) {
+    class Click(val port: Port, val url: String, val token: String)
+    val clicks = kotlinx.coroutines.flow.MutableSharedFlow<Click>(extraBufferCapacity = 1)
+    var latest: Click? = null
+        private set
     enum class Result { FILLED, NO_FORM, UNAVAILABLE }
 
     private class Request(val id: String, val url: String, val session: EngineSession, val isCurrent: () -> Boolean) {
@@ -37,6 +41,16 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
         override fun onPortMessage(message: Any, port: Port) {
             val data = message as? JSONObject ?: return
             scope.launch {
+                if (data.optString("phase") == "choose") {
+                    val url = data.optString("url")
+                    val token = data.optString("token")
+                    if (token.length == 36 && matchesFillDocument(url, port.senderUrl(), url)) {
+                        val click = Click(port, url, token)
+                        latest = click
+                        clicks.tryEmit(click)
+                    }
+                    return@launch
+                }
                 val request = pending ?: return@launch
                 if (!request.isCurrent() || port.engineSession !== request.session || data.optString("id") != request.id ||
                     !matchesFillDocument(request.url, port.senderUrl(), data.optString("url"))) return@launch
@@ -66,7 +80,7 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
         }
     }
 
-    suspend fun fill(page: TabSessionState, accountId: String, current: () -> TabSessionState?): Result {
+    suspend fun fill(page: TabSessionState, accountId: String, click: Click, current: () -> TabSessionState?): Result {
         val site = passwordFillSite(page) ?: return Result.UNAVAILABLE
         val session = page.engineState.engineSession ?: return Result.UNAVAILABLE
         if (pending != null) return Result.UNAVAILABLE
@@ -88,14 +102,14 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
                 }
                 candidate
             } ?: return Result.UNAVAILABLE
-            if (!isCurrent() || !matchesFillDocument(url, port.senderUrl(), url)) return Result.UNAVAILABLE
-            port.postMessage(JSONObject().put("phase", "prepare").put("id", request.id).put("url", url))
+            if (port !== click.port || !isCurrent() || !matchesFillDocument(url, port.senderUrl(), url)) return Result.UNAVAILABLE
+            port.postMessage(JSONObject().put("phase", "prepare").put("token", click.token).put("id", request.id).put("url", url))
             val prepared = withTimeoutOrNull(1_500) { request.prepared.await() } ?: return Result.UNAVAILABLE
             if (!prepared) return Result.NO_FORM
             if (!isCurrent()) return Result.UNAVAILABLE
             val login = withTimeoutOrNull(2_000) { passwords.accountForFill(accountId, site) } ?: return Result.UNAVAILABLE
             if (!isCurrent() || extension.getConnectedPort(PORT, session) !== port) return Result.UNAVAILABLE
-            port.postMessage(JSONObject().put("phase", "apply").put("id", request.id).put("url", url)
+            port.postMessage(JSONObject().put("phase", "apply").put("token", click.token).put("id", request.id).put("url", url)
                 .put("username", login.username).put("password", login.password))
             return when (withTimeoutOrNull(1_500) { request.applied.await() }) {
                 true -> Result.FILLED
