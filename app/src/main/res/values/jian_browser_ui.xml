@@ -34,6 +34,7 @@
     <string name="jian_tab_history_unavailable">当前标签的导航记录暂不可用</string>
     <string name="jian_browser_tools">网页工具</string>
     <string name="jian_browser_exit">退出</string>
+    <string name="jian_back_exit_reminder">再按一次返回退出</string>
     <string name="jian_browser_close_tools">关闭网页工具</string>
     <string name="jian_context_open_foreground">在新标签打开</string>
     <string name="jian_context_open_background">后台打开</string>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>新手教程 · 简浏览器</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#202225;--muted:#626870;--line:#e6e8eb;--soft:#f4f5f6;--blue:#4f6d8c;--tint:#e7eef5}
+@media(prefers-color-scheme:dark){:root{--bg:#161719;--ink:#edf0f2;--muted:#acb1b7;--line:#33363a;--soft:#212327;--blue:#aecaea;--tint:#29394b}}
+*{box-sizing:border-box}body{margin:auto;max-width:640px;padding:clamp(20px,6vw,36px);background:var(--bg);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}
+header,summary,label,.bar,.search{display:flex;align-items:center}header{gap:10px;font-weight:600;font-size:.95rem}header span{font-weight:400;color:var(--muted);margin-left:auto;font-size:.82rem}
+svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}header svg{width:34px;height:34px;background:#6483a5;border-radius:10px;color:white;stroke-width:4.5}
+h1{font-size:clamp(1.5rem,6.8vw,2rem);line-height:1.35;margin:30px 0 6px;letter-spacing:-.03em}h2{font-size:1.08rem;margin:28px 0 8px}p{margin:0;color:var(--muted);font-size:.92rem}b{color:var(--ink);font-weight:600}
+.demo{margin-top:18px;background:var(--soft);border-radius:18px;padding:10px}fieldset{border:0;padding:0;margin:0;min-width:0}.bar{background:var(--bg);border:1px solid var(--line);border-radius:13px;padding:4px;gap:2px;box-shadow:0 2px 5px #00000005}
+label{justify-content:center;position:relative;min-width:42px;min-height:46px;border-radius:9px;cursor:pointer}label input{appearance:none;position:absolute;inset:0;margin:0;width:100%;height:100%;border-radius:inherit;cursor:pointer}label:has(:checked){color:var(--blue);background:var(--tint)}.search{flex:1;gap:5px;font-size:.85rem}.search svg{width:19px}.count{font-size:.78rem;font-weight:600;border:2px solid;border-radius:6px;width:21px;text-align:center;line-height:17px}
+.tip{display:none;padding:16px 8px 7px;min-height:112px}.tip b{display:block;margin-bottom:4px}.demo:has(#back:checked) .back,.demo:has(#tools:checked) .tools,.demo:has(#search:checked) .address,.demo:has(#tabs:checked) .tabs,.demo:has(#menu:checked) .menu{display:block}
+details{border-bottom:1px solid var(--line)}summary{cursor:pointer;gap:14px;min-height:59px;list-style:none;font-weight:500;font-size:.96rem}summary::-webkit-details-marker{display:none}summary:after{content:'';width:7px;height:7px;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 6px 4px auto}details[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}details[open] summary{color:var(--blue)}details p{padding:0 8px 16px 37px}footer{margin:24px 0 14px;font-size:.83rem;color:var(--muted)}@media(max-width:345px){body{padding:16px}.bar{gap:0}.demo{padding:6px}label{min-width:38px}.search svg{display:none}}
+</style>
+</head>
+<body>
+<header><svg viewBox="9 9 90 90" aria-hidden="true"><path d="M26.4 66.4A30.25 30.25 0 0 1 66.4 26.4M81.6 41.6A30.25 30.25 0 0 1 41.6 81.6"/><circle cx="54" cy="54" r="9.5"/><circle cx="75.3" cy="32.6" r="6.8"/><circle cx="32.7" cy="75.4" r="6.8"/></svg>简浏览器<span>新手教程</span></header>
+<main>
+<h1>从底部工具栏开始</h1>
+<p>点一下图中的按钮，看看它能做什么。</p>
+<fieldset class="demo" aria-label="工具栏练习">
+<div class="bar">
+<label><input type="radio" name="tool" id="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></label>
+<label><input type="radio" name="tool" id="tools" aria-label="高级功能" checked><svg viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11M4 5h.5M4 12h.5M4 19h.5"/></svg></label>
+<label class="search"><input type="radio" name="tool" id="search" aria-label="搜索和地址栏"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6q0 5-7 9-7-4-7-9V6zM9 12l2 2 4-4"/></svg>搜索</label>
+<label><input type="radio" name="tool" id="tabs" aria-label="标签页"><span class="count">2</span></label>
+<label><input type="radio" name="tool" id="menu" aria-label="菜单"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></label>
+</div>
+<div aria-live="polite">
+<div class="tip tools"><b>长按，打开网页工具</b><p>第二个图标会随网页变化。播放视频或阅读文章时，轻点可直接使用对应功能，长按可看全部工具。</p></div>
+<div class="tip back"><b>回到之前看过的页面</b><p>轻点返回上一页。连续打开了好几篇文章？长按返回键，从当前标签的历史里直接选一页。</p></div>
+<div class="tip address"><b>搜索或输入网址</b><p>点真实的地址栏，输入关键词或网址。展开后，点左侧的搜索引擎图标就能换引擎。</p></div>
+<div class="tip tabs"><b>保留教程，再开一页</b><p>点底栏的数字，再点「＋」新建标签页。想回来时，再点数字，在预览里选择「新手教程」。</p></div>
+<div class="tip menu"><b>常用操作都在菜单里</b><p>点右侧的三条横线，打开书签、历史或下载。长按菜单里的图标再拖动，可调整位置。</p></div>
+</div>
+</fieldset>
+<h2>试试这些用法</h2>
+<details><summary><svg viewBox="0 0 24 24"><path d="M5 4q3-1 7 1 4-2 7-1v15q-3-1-7 1-4-2-7-1zM12 5v15"/></svg>让文章更好读</summary><p>打开一篇文章，长按底栏第二个图标。网站支持时，点「阅读模式」，再从阅读工具栏调整字号、字体和背景。部分页面只适合用原网页浏览。</p></details>
+<details><summary><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>用独立播放器看视频</summary><p>先在网页播放视频，再打开「网页工具」。需要更多资源时点「开启完整嗅探」，再点「查看视频资源」。部分受保护的视频只能在原网页播放。</p><p>在独立播放器里，双击中间暂停或播放，横滑定位，长按右侧临时加速。点底部的倍速数字可更换常用速度。</p></details>
+<details><summary><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载文件，或离线看网页</summary><p>文件在「菜单 → 下载」里。长按任务可多选。只想清理列表时选「移除记录」，文件会保留。</p><p>要保存一组网页，打开「网页工具 → 离线收集」，开始收集后浏览需要的页面，完成后停止收集。断网时从「菜单 → 离线资料」打开。</p></details>
+<details><summary><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg>收藏网页，找回浏览记录</summary><p>在网页菜单选「新建书签」，保存前可以修改名称和文件夹。忘了收藏时，打开「历史」，展开同一网站的访问记录找回之前的页面。</p></details>
+</main>
+<footer>要开始浏览，点底栏的数字，再点「＋」。以后可从「设置 → 关于 → 新手教程」重新打开这里。</footer>
+</body>
+</html>

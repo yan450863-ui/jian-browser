@@ -1,5 +1,6 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
     <Preference android:key="pref_version" android:title="@string/app_name" android:selectable="false" android:layout="@layout/jian_about_identity"/>
+    <Preference android:key="pref_guide" android:title="新手教程"/>
     <Preference android:key="pref_browser_update" android:title="检查更新"/>
     <Preference android:key="pref_browser_github" android:title="GitHub 项目主页">
         <intent android:action="android.intent.action.VIEW" android:data="https://github.com/yan450863-ui/jian-browser"/>

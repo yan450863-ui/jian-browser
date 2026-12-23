@@ -124,6 +124,10 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
     ): RequestInterceptor.ErrorResponse {
         val riskLevel = getErrorCategory(errorType)
 
+        if (uri == com.cookiejarapps.android.smartcookieweb.BrowserActivity.GUIDE_URL) {
+            return RequestInterceptor.ErrorResponse("resource://android/assets/guide.html")
+        }
+
         if (uri == "about:homepage") {
             /* This needs to be in onErrorRequest because onLoadRequest doesn't load on about pages due to a GeckoView bug
             * We don't need to (and can't) check whether the URL was loaded by a link, whether the user entered the URL, or whether the browser opened it

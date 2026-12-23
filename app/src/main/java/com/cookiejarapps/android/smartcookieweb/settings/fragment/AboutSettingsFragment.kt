@@ -1,6 +1,9 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
 import android.content.Intent
+import com.cookiejarapps.android.smartcookieweb.BrowserActivity
+import com.cookiejarapps.android.smartcookieweb.ext.components
+import mozilla.components.browser.state.selector.selectedTab
 import android.net.Uri
 import android.os.Bundle
 import androidx.preference.Preference
@@ -14,6 +17,16 @@ class AboutSettingsFragment : BaseSettingsFragment() {
         val context = requireContext()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         findPreference<Preference>("pref_version")?.summary = "版本 $version"
+        clickablePreference("pref_guide") {
+            val app = context.components
+            val state = app.store.state
+            val privateMode = state.selectedTab?.content?.private == true
+            val id = state.tabs.firstOrNull {
+                it.content.url == BrowserActivity.GUIDE_URL && it.content.private == privateMode &&
+                    it.contextId == null && !it.engineState.crashed
+            }?.id ?: app.tabsUseCases.addTab(BrowserActivity.GUIDE_URL, selectTab = false, private = privateMode)
+            startActivity(BrowserActivity.showTabIntent(context, id))
+        }
         clickablePreference("pref_browser_update") { BrowserUpdateDialog.show(requireActivity()) }
         clickablePreference("pref_licenses") {
             MaterialAlertDialogBuilder(context).setTitle("开源许可")

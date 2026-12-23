@@ -3,6 +3,8 @@ package com.cookiejarapps.android.smartcookieweb
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.widget.Toast
 import android.os.Bundle
 import android.util.AttributeSet
 import android.view.View
@@ -329,14 +331,18 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         }
         if (BuildConfig.JIAN_ECOSYSTEM) bindSpaceTaskBar(navHost.navController, ::showJianTab)
 
-        if(UserPreferences(this).firstLaunch){
-            UserPreferences(this).firstLaunch = false
-        }
-
         lastToolbarPosition = UserPreferences(this).toolbarPosition
 
         if (isActivityColdStarted(intent, savedInstanceState) &&
             !externalSourceIntentProcessors.any { it.process(intent, navHost.navController, this.intent) }) {
+            val preferences = UserPreferences(this)
+            if (preferences.firstLaunch && intent.action == Intent.ACTION_MAIN &&
+                intent.hasCategory(Intent.CATEGORY_LAUNCHER) && !browsingModeManager.mode.isPrivate &&
+                components.store.state.tabs.isEmpty()) {
+                components.tabsUseCases.addTab(GUIDE_URL, selectTab = true, private = false)
+            }
+            if (preferences.firstLaunch && intent.action == Intent.ACTION_MAIN &&
+                intent.hasCategory(Intent.CATEGORY_LAUNCHER)) preferences.firstLaunch = false
             navigateToBrowserOnColdStart()
         }
 
@@ -398,6 +404,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     }
 
     override fun onPause() {
+        resetExitReminder()
         jianFloatingTab?.pause()
         super.onPause()
     }
@@ -723,22 +730,53 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         return true
     }
 
-    private fun handleJianHomeBack(): Boolean {
-        if (navHost.navController.currentDestination?.id != R.id.homeFragment) return false
-        if (returnToJianHomeSource()) return true
-        val home = components.store.state.selectedTab ?: return false
-        return home.content.url == "about:homepage" && !home.content.canGoBack && moveTaskToBack(true)
+    private var exitRequestedAt: Long? = null
+    private var exitTabId: String? = null
+    private var exitReminder: Toast? = null
+
+    private fun resetExitReminder() {
+        exitRequestedAt = null
+        exitTabId = null
+        exitReminder?.cancel()
+        exitReminder = null
+    }
+
+    private fun confirmBackExit() {
+        val now = SystemClock.elapsedRealtime()
+        val tabId = components.store.state.selectedTabId
+        if (exitTabId == tabId && exitRequestedAt?.let { now - it <= 2_000L } == true) {
+            resetExitReminder()
+            if (!moveTaskToBack(true)) finish()
+        } else {
+            resetExitReminder()
+            exitRequestedAt = now
+            exitTabId = tabId
+            exitReminder = Toast.makeText(this, R.string.jian_back_exit_reminder, Toast.LENGTH_SHORT).also { it.show() }
+        }
     }
 
     final override fun onBackPressed() {
-        if (jianFloatingTab?.closeIfPresent() == true) return
-        if (handleJianHomeBack()) return
+        if (jianFloatingTab?.closeIfPresent() == true || returnToJianHomeSource()) {
+            resetExitReminder()
+            return
+        }
         supportFragmentManager.primaryNavigationFragment?.childFragmentManager?.fragments?.forEach {
             if (it is UserInteractionHandler && it.onBackPressed()) {
+                resetExitReminder()
                 return
             }
         }
-        super.onBackPressed()
+        val navigation = navHost.navController
+        val isRoot = when (navigation.currentDestination?.id) {
+            R.id.homeFragment -> navigation.previousBackStackEntry == null ||
+                components.store.state.selectedTab?.content?.let { it.url == "about:homepage" && !it.canGoBack } == true
+            R.id.browserFragment -> navigation.previousBackStackEntry == null
+            else -> false
+        }
+        if (isRoot) confirmBackExit() else {
+            resetExitReminder()
+            super.onBackPressed()
+        }
     }
 
     override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? =
@@ -919,6 +957,8 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     companion object {
         private const val NAVIGATION_SHEET = "jian_browser_navigation_sheet"
         const val OPEN_TO_BROWSER = "open_to_browser"
+
+        internal const val GUIDE_URL = "about:jian-guide"
 
         internal fun showTabIntent(context: Context, tabId: String): Intent =
             Intent(context, BrowserActivity::class.java)
