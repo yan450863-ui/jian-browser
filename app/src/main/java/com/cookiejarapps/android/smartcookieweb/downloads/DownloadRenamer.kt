@@ -42,6 +42,37 @@ internal fun renameCompletedDownload(download: DownloadState, requested: String,
 internal object DownloadRenamer {
     private val lock = Mutex()
 
+    // Never delete by path or by name alone. Require a single app-owned MediaStore item.
+    suspend fun deleteOwned(context: Context, store: BrowserStore, files: DownloadFileUtils,
+        task: DownloadState): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (android.os.Build.VERSION.SDK_INT < 29 || task.status != DownloadState.Status.COMPLETED) return@withLock false
+            runCatching {
+                val name = requireNotNull(task.fileName)
+                require(DownloadNames.valid(name) == name)
+                val size = requireNotNull(task.contentLength?.takeIf { it > 0 } ?: task.currentBytesCopied.takeIf { it > 0 })
+                val uri = requireNotNull(files.findDownloadFileUri(name, task.directoryPath))
+                require(uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY)
+                val id = android.content.ContentUris.parseId(uri)
+                require(id > 0 && uri.pathSegments.size == 3 && uri.pathSegments[1] == "downloads")
+                val resolver = context.contentResolver
+                val columns = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME, MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.IS_PENDING,
+                    MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.MIME_TYPE)
+                val args = arrayOf(context.packageName, name, size.toString(), android.os.Environment.DIRECTORY_DOWNLOADS + "/", "0")
+                require(resolver.query(uri, columns, null, null, null)?.use { cursor ->
+                    cursor.count == 1 && cursor.moveToFirst() && args.indices.all { cursor.getString(it) == args[it] } &&
+                        cursor.getLong(5) >= task.createdTime / 1000 &&
+                        cursor.getString(6) != DocumentsContract.Document.MIME_TYPE_DIR
+                } == true)
+                val all = store.state.downloads
+                require(all[task.id] == task && all.values.none { it.id != task.id && it.fileName == name &&
+                    it.directoryPath == task.directoryPath && it.status == DownloadState.Status.COMPLETED })
+                resolver.delete(uri, columns.take(args.size).joinToString(" AND ") { "$it = ?" }, args) == 1
+            }.getOrDefault(false)
+        }
+    }
+
     suspend fun rename(context: Context, store: BrowserStore, files: DownloadFileUtils,
         shown: DownloadState, requested: String): DownloadRenameResult = withContext(NonCancellable + Dispatchers.IO) {
         lock.withLock {

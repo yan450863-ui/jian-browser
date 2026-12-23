@@ -353,7 +353,7 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
                     setResult(SettingsActivity.RESULT_OPEN_PAGE, SettingsActivity.pageResult(url, newTab = true))
                 } else {
                     val tabId = components.tabsUseCases.addTab(url, selectTab = true, private = false)
-                    components.offlineCapture.siteBridge?.rememberHub(tabId, intent.getIntExtra("hubSection", 0))
+                    components.offlineCapture.siteBridge?.rememberHub(tabId)
                     startActivity(BrowserActivity.showTabIntent(this@OfflineLibraryActivity, tabId))
                 }
                 finish()

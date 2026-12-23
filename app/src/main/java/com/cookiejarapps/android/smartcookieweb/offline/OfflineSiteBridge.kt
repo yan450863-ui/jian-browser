@@ -59,17 +59,14 @@ internal class OfflineSiteBridge(
     }
     private val saving = mutableSetOf<String>()
 
-    private var returnTarget: Pair<String, Int>? = null
+    private var returnTarget: String? = null
 
-    fun rememberHub(tabId: String, section: Int) {
-        if (section in 1..2) returnTarget = tabId to section
-    }
+    fun rememberHub(tabId: String) { returnTarget = tabId }
 
-    fun takeHub(tab: TabSessionState?): Int? {
-        val target = returnTarget ?: return null
-        if (tab == null || tab.id != target.first || tab.content.private || tab.contextId != null) return null
+    fun takeHub(tab: TabSessionState?): Boolean {
+        if (tab == null || tab.id != returnTarget || tab.content.private || tab.contextId != null) return false
         returnTarget = null
-        return target.second.takeIf { siteFor(tab)?.online == false }
+        return siteFor(tab)?.online == false
     }
 
     fun siteFor(tab: TabSessionState?): Site? {

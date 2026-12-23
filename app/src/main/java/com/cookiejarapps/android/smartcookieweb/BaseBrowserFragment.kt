@@ -896,10 +896,9 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     private fun returnToOfflineHub(): Boolean {
         if (customTabSessionId != null) return false
         val app = requireContext().components
-        val section = app.offlineCapture.siteBridge?.takeHub(app.store.state.selectedTab) ?: return false
+        if (app.offlineCapture.siteBridge?.takeHub(app.store.state.selectedTab) != true) return false
         startActivity(android.content.Intent(requireContext(),
-            com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity::class.java)
-            .putExtra("section", section))
+            com.cookiejarapps.android.smartcookieweb.offline.OfflineLibraryActivity::class.java))
         return true
     }
 

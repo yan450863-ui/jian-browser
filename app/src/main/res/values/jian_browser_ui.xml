@@ -333,7 +333,7 @@
     <string name="jian_pwa_outside">站点范围外</string>
     <string name="jian_pwa_outside_host">站点范围外 · %1$s</string>
     <string name="jian_pwa_loading">正在打开网站…</string>
-    <string name="jian_offline_library">离线网页</string>
+    <string name="jian_offline_library">离线资料</string>
     <string name="jian_offline_save">保存离线</string>
     <string name="jian_offline_saving">正在提取正文…</string>
     <string name="jian_offline_saved">已保存到离线网页</string>
