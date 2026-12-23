@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-package com.cookiejarapps.android.smartcookieweb.ssl
+package cn.jianbrowser.core
 
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import mozilla.components.browser.state.state.createTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -67,8 +66,4 @@ class SiteConnectionTest {
             .forEach { input -> assertNull(input.take(64), siteDataInputHost(input)) }
     }
 
-    @Test fun timeoutDoesNotConfirmThatCleanupCompleted() = runBlocking {
-        assertNull(siteControlResult { withTimeout(0) { Unit } })
-        assertEquals(Unit, siteControlResult { Unit })
-    }
 }

@@ -114,6 +114,7 @@ class BrowserApp : Application() {
         super.onTrimMemory(level)
 
         runOnlyInMainProcess {
+            com.cookiejarapps.android.smartcookieweb.history.HistoryImages.trimMemory(level)
             components.icons.onTrimMemory(level)
             components.store.dispatch(SystemAction.LowMemoryAction(level))
         }

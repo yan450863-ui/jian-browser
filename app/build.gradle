@@ -19,6 +19,9 @@ def mediaSources = tasks.register('syncJianMediaSources', Sync) {
     into(layout.buildDirectory.dir('generated/jianMedia/java'))
 }
 def useEcosystemSigning = providers.gradleProperty('jianEcosystemSigning').orNull == 'true'
+// Keep published release behavior by default; these profiles are for measured device tests.
+def jianShrinkForAudit = providers.gradleProperty('jianShrinkForAudit').map { it == 'true' }.getOrElse(false)
+def jianPruneLegacyForAudit = providers.gradleProperty('jianPruneLegacyForAudit').map { it == 'true' }.getOrElse(false)
 def ecosystemValue = { String name ->
     def value = providers.environmentVariable(name).orNull
     if (!value?.trim()) throw new GradleException("Missing process environment variable: ${name}")
@@ -76,7 +79,8 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled jianShrinkForAudit
+            shrinkResources jianShrinkForAudit
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         ecosystem {
@@ -125,6 +129,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation project(':browser-core')
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
     implementation 'androidx.constraintlayout:constraintlayout:2.2.1'
@@ -141,13 +146,16 @@ dependencies {
         new File(mediaRoot, 'third-party/ffmpeg/smart-exception-java-0.2.1.jar'),
         new File(mediaRoot, 'third-party/ffmpeg/smart-exception-common-0.2.1.jar'))
     implementation 'androidx.core:core-ktx:1.19.0'
-    implementation "androidx.constraintlayout:constraintlayout:2.2.1"
-    implementation "androidx.drawerlayout:drawerlayout:1.2.0"
+    if (!jianPruneLegacyForAudit) {
+        implementation "androidx.drawerlayout:drawerlayout:1.2.0"
+    }
     implementation "androidx.preference:preference-ktx:1.2.1"
     implementation "androidx.palette:palette-ktx:1.0.0"
     implementation "androidx.annotation:annotation:1.10.0"
     implementation "androidx.appcompat:appcompat:1.7.1"
-    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    if (!jianPruneLegacyForAudit) {
+        implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    }
     implementation 'androidx.navigation:navigation-fragment-ktx:2.9.8'
     implementation 'androidx.navigation:navigation-ui-ktx:2.9.8'
 
@@ -163,32 +171,28 @@ dependencies {
     kapt "com.google.dagger:dagger-android-processor:$daggerVersion"
     compileOnly 'javax.annotation:jsr250-api:1.0'
 
-    final def mozComponentsVersion = "161.0"
+    final def mozComponentsVersion = providers.gradleProperty('jianMozillaComponentsVersion').get()
 
     // Mozilla compose components
     implementation "org.mozilla.components:compose-awesomebar:$mozComponentsVersion"
 
     // Mozilla concept components
     implementation "org.mozilla.components:concept-storage:$mozComponentsVersion"
-    implementation "org.mozilla.components:concept-engine:$mozComponentsVersion"
     implementation "org.mozilla.components:concept-menu:$mozComponentsVersion"
     implementation "org.mozilla.components:concept-toolbar:$mozComponentsVersion"
     implementation "org.mozilla.components:concept-tabstray:$mozComponentsVersion"
     implementation "org.mozilla.components:concept-base:$mozComponentsVersion"
-    implementation "org.mozilla.components:concept-fetch:$mozComponentsVersion"
     implementation "org.mozilla.components:concept-awesomebar:$mozComponentsVersion"
 
     // Mozilla browser components
-    implementation "org.mozilla.components:browser-engine-gecko:$mozComponentsVersion"
     implementation "org.mozilla.components:browser-icons:$mozComponentsVersion"
     implementation "org.mozilla.components:browser-domains:$mozComponentsVersion"
     implementation "org.mozilla.components:browser-thumbnails:$mozComponentsVersion"
-    implementation "org.mozilla.components:browser-state:$mozComponentsVersion"
 
     implementation "org.mozilla.components:browser-toolbar:$mozComponentsVersion"
-    implementation "org.mozilla.components:browser-state:$mozComponentsVersion"
-    implementation "org.mozilla.components:browser-engine-system:$mozComponentsVersion"
-    implementation "org.mozilla.components:browser-session-storage:$mozComponentsVersion"
+    if (!jianPruneLegacyForAudit) {
+        implementation "org.mozilla.components:browser-engine-system:$mozComponentsVersion"
+    }
     implementation "org.mozilla.components:browser-tabstray:$mozComponentsVersion"
     implementation "org.mozilla.components:browser-menu:$mozComponentsVersion"
     implementation "org.mozilla.components:browser-storage-sync:$mozComponentsVersion"
@@ -201,8 +205,6 @@ dependencies {
     implementation "org.mozilla.components:feature-media:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-search:$mozComponentsVersion"
 
-    implementation "org.mozilla.components:feature-tabs:$mozComponentsVersion"
-    implementation "org.mozilla.components:feature-session:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-toolbar:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-intent:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-contextmenu:$mozComponentsVersion"
@@ -213,11 +215,9 @@ dependencies {
     implementation "org.mozilla.components:feature-pwa:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-prompts:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-sitepermissions:$mozComponentsVersion"
-    implementation "org.mozilla.components:feature-webcompat:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-webnotifications:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-addons:$mozComponentsVersion"
     implementation "org.mozilla.components:feature-findinpage:$mozComponentsVersion"
-    implementation "org.mozilla.components:feature-prompts:$mozComponentsVersion"
 
     // Mozilla service components
     implementation "org.mozilla.components:service-location:$mozComponentsVersion"
@@ -240,7 +240,6 @@ dependencies {
     implementation "org.mozilla.components:ui-widgets:$mozComponentsVersion"
 
     // Mozilla lib components
-    implementation "org.mozilla.components:lib-state:$mozComponentsVersion"
     implementation "org.mozilla.components:lib-publicsuffixlist:$mozComponentsVersion"
     implementation "org.mozilla.components:lib-fetch-httpurlconnection:$mozComponentsVersion"
 
@@ -254,9 +253,11 @@ dependencies {
     // OkHTTP
     implementation "com.squareup.okhttp3:okhttp:4.9.3"
 
-    implementation 'io.reactivex.rxjava2:rxandroid:2.1.1'
-    implementation 'io.reactivex.rxjava2:rxjava:2.2.17'
-    implementation 'io.reactivex.rxjava2:rxkotlin:2.4.0'
+    if (!jianPruneLegacyForAudit) {
+        implementation 'io.reactivex.rxjava2:rxandroid:2.1.1'
+        implementation 'io.reactivex.rxjava2:rxjava:2.2.17'
+        implementation 'io.reactivex.rxjava2:rxkotlin:2.4.0'
+    }
 
     implementation platform("androidx.compose:compose-bom:2026.09.00")
     implementation "androidx.compose.ui:ui"

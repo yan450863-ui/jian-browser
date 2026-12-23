@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.cookiejarapps.android.smartcookieweb.ext.components
+import com.cookiejarapps.android.smartcookieweb.utils.awaitPreviewBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -31,21 +32,27 @@ internal object BookmarkPreviewRefresh {
 
     suspend fun refresh(context: Context, url: String, token: Long): Boolean {
         if (!eligible(url) || token != BookmarkLibrary.generation) return false
+        var captured: Bitmap? = null
         return try {
-            val bitmap = withTimeoutOrNull(15000L) { capture(context,url) } ?: return false
+            // Transfer ownership before crossing the timeout and dispatcher boundaries.
+            val ready = withTimeoutOrNull(15000L) {
+                captured = capture(context,url)
+                captured != null
+            } ?: false
+            if (!ready) return false
+            val bitmap = captured ?: return false
             withContext(Dispatchers.IO) {
-                try {
-                    // Do not replace a previous image with an empty compositor frame.
-                    val first = bitmap.getPixel(0,0)
-                    val painted = (1..24).any { x -> (1..24).any { y ->
-                        bitmap.getPixel(bitmap.width*x/25,bitmap.height*y/25) != first
-                    } }
-                    painted && BookmarkLibrary.save(context,url,bitmap,token)
-                } finally { bitmap.recycle() }
+                // Do not replace a previous image with an empty compositor frame.
+                val first = bitmap.getPixel(0,0)
+                val painted = (1..24).any { x -> (1..24).any { y ->
+                    bitmap.getPixel(bitmap.width*x/25,bitmap.height*y/25) != first
+                } }
+                painted && BookmarkLibrary.save(context,url,bitmap,token)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) { false }
+        finally { captured?.recycle() }
     }
 
     private suspend fun capture(context: Context, url: String): Bitmap? {
@@ -87,14 +94,19 @@ internal object BookmarkPreviewRefresh {
             if (!loaded.await()) return null
             delay(650L)
             if (failed) return null
-            val result = CompletableDeferred<Bitmap?>()
-            output.capturePixels().accept({ result.complete(it) }, { result.complete(null) })
-            return result.await().takeUnless { failed }
+            val bitmap = awaitPreviewBitmap { complete ->
+                output.capturePixels().accept({ complete(it) }, { complete(null) })
+            } ?: return null
+            if (failed) {
+                bitmap.recycle()
+                return null
+            }
+            return bitmap
         } finally {
             runCatching { session.setActive(false) }
             display?.let { runCatching { it.surfaceDestroyed() }; runCatching { session.releaseDisplay(it) } }
-            reader?.close()
-            session.close()
+            reader?.let { runCatching { it.close() } }
+            runCatching { session.close() }
         }
     }
 }

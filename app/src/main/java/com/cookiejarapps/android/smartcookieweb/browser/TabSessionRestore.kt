@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import cn.jianbrowser.core.forCoreSessionSnapshot
 import mozilla.components.browser.engine.gecko.GeckoEngineSessionState
 import mozilla.components.browser.session.storage.RecoverableBrowserState
 import mozilla.components.browser.state.selector.selectedTab
@@ -11,12 +12,8 @@ internal fun BrowserState.tabForRestore() = selectedTab
     ?: tabs.lastOrNull { !it.content.private }
     ?: tabs.lastOrNull()
 
-internal fun BrowserState.forSessionSnapshot(excludeTabId: String? = null): BrowserState {
-    val normal = tabs.filterNot { it.content.private || it.id == excludeTabId }
-    val selection = selectedTab?.takeIf { it in normal }
-        ?: normal.maxByOrNull { it.lastAccess }
-    return copy(tabs = normal, selectedTabId = selection?.id)
-}
+internal fun BrowserState.forSessionSnapshot(excludeTabId: String? = null): BrowserState =
+    forCoreSessionSnapshot(excludeTabId)
 
 internal fun RecoverableBrowserState.withCurrentPageSnapshots(): RecoverableBrowserState = copy(
     tabs = tabs.map { it.withCurrentPageSnapshot() },

@@ -2,6 +2,7 @@ package com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.cookiejarapps.android.smartcookieweb.utils.withScaledPreview
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkSiteItem
@@ -87,13 +88,12 @@ internal object BookmarkLibrary {
         return runCatching {
             val dst = file(c,url)
             dst.parentFile?.mkdirs()
-            val crop = Bitmap.createBitmap(bitmap,0,0,bitmap.width,minOf(bitmap.height,bitmap.width*2/3))
-            val w = minOf(800,crop.width)
-            val scaled = Bitmap.createScaledBitmap(crop,w,(crop.height*w/crop.width).coerceAtLeast(1),true)
-            val tmp = File(dst.path + ".tmp")
-            try {
-                if (!tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG,82,it) } || !tmp.renameTo(dst)) return false
-            } finally { tmp.delete() }
+            withScaledPreview(bitmap, minOf(bitmap.height,bitmap.width*2/3), 800) { scaled ->
+                val tmp = File(dst.path + ".tmp")
+                try {
+                    if (!tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG,82,it) } || !tmp.renameTo(dst)) return false
+                } finally { tmp.delete() }
+            }
             dir(c).listFiles()?.sortedByDescending { it.lastModified() }?.drop(180)?.forEach { it.delete() }
             true
         }.getOrDefault(false)

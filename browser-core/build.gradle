@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.library'
+    id 'kotlin-android'
+}
+
+android {
+    namespace 'cn.jianbrowser.core'
+    compileSdk { version = release(37) { setMinorApiLevel(2) } }
+    defaultConfig {
+        minSdkVersion 26
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    final def mozComponentsVersion = providers.gradleProperty('jianMozillaComponentsVersion').get()
+    final def coroutinesVersion = providers.gradleProperty('jianCoroutinesVersion').get()
+    // Public APIs deliberately use upstream Android Components/Gecko types.
+    api "org.mozilla.components:concept-engine:$mozComponentsVersion"
+    api "org.mozilla.components:concept-fetch:$mozComponentsVersion"
+    api "org.mozilla.components:browser-engine-gecko:$mozComponentsVersion"
+    api "org.mozilla.components:browser-state:$mozComponentsVersion"
+    api "org.mozilla.components:browser-session-storage:$mozComponentsVersion"
+    api "org.mozilla.components:feature-tabs:$mozComponentsVersion"
+    api "org.mozilla.components:feature-session:$mozComponentsVersion"
+    api "org.mozilla.components:lib-state:$mozComponentsVersion"
+    api "org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
+
+    // Internal engine setup remains the responsibility of the shared base.
+    implementation "org.mozilla.components:feature-webcompat:$mozComponentsVersion"
+
+    testImplementation 'junit:junit:4.13.2'
+}

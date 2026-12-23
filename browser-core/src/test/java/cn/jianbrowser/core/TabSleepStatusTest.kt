@@ -1,4 +1,4 @@
-package com.cookiejarapps.android.smartcookieweb.browser.tabs
+package cn.jianbrowser.core
 
 import android.util.JsonWriter
 import mozilla.components.browser.state.action.EngineAction

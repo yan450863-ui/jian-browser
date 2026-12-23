@@ -2,6 +2,11 @@ package com.cookiejarapps.android.smartcookieweb.components
 
 import android.content.Context
 import android.content.SharedPreferences
+import cn.jianbrowser.core.BrowserCoreRuntime
+import cn.jianbrowser.core.BrowserCoreStore
+import cn.jianbrowser.core.BrowserEngineOptions
+import cn.jianbrowser.core.BrowserRuntimeConfig
+import cn.jianbrowser.core.createBrowserEngineSettings
 import androidx.core.app.NotificationManagerCompat
 import com.cookiejarapps.android.smartcookieweb.BrowserActivity
 import com.cookiejarapps.android.smartcookieweb.BuildConfig
@@ -15,10 +20,10 @@ import com.cookiejarapps.android.smartcookieweb.browser.JianPasswordFill
 import com.cookiejarapps.android.smartcookieweb.ecosystem.EcosystemPageRead
 import com.cookiejarapps.android.smartcookieweb.ecosystem.TaskViewport
 import com.cookiejarapps.android.smartcookieweb.browser.applicationSearchEngines
-import com.cookiejarapps.android.smartcookieweb.browser.forSessionSnapshot
+import cn.jianbrowser.core.BrowserSessionCoordinator
 import com.cookiejarapps.android.smartcookieweb.browser.selectedSearchEngineId
-import com.cookiejarapps.android.smartcookieweb.browser.tabs.TabKeepAlive
-import com.cookiejarapps.android.smartcookieweb.browser.tabs.TabSleepStatus
+import cn.jianbrowser.core.TabKeepAlive
+import cn.jianbrowser.core.TabSleepStatus
 import com.cookiejarapps.android.smartcookieweb.browser.withCurrentPageSnapshots
 import com.cookiejarapps.android.smartcookieweb.browser.tabs.JianRecentlyClosed
 import com.cookiejarapps.android.smartcookieweb.ext.components
@@ -26,23 +31,15 @@ import com.cookiejarapps.android.smartcookieweb.media.MediaSessionService
 import com.cookiejarapps.android.smartcookieweb.media.MediaSniffer
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineCapture
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineLibrary
-import mozilla.components.browser.engine.gecko.GeckoEngine
-import mozilla.components.browser.engine.gecko.fetch.GeckoViewFetchClient
 import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.state.action.SearchAction
-import mozilla.components.browser.state.action.RestoreCompleteAction
-import mozilla.components.browser.state.action.TabListAction.RestoreAction.RestoreLocation
-import mozilla.components.browser.state.engine.EngineMiddleware
 import mozilla.components.browser.state.engine.middleware.TranslationsMiddleware
-import mozilla.components.browser.session.storage.SessionStorage
-import mozilla.components.browser.session.storage.AutoSave
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.SearchState
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.browser.storage.sync.PlacesHistoryStorage
 import mozilla.components.browser.thumbnails.ThumbnailsMiddleware
 import mozilla.components.browser.thumbnails.storage.ThumbnailStorage
-import mozilla.components.concept.engine.DefaultSettings
 import mozilla.components.concept.engine.DownloadDelegate
 import mozilla.components.concept.engine.Engine
 import mozilla.components.concept.engine.mediaquery.PreferredColorScheme
@@ -66,26 +63,18 @@ import mozilla.components.feature.search.SearchUseCases
 import mozilla.components.feature.search.middleware.SearchMiddleware
 import mozilla.components.feature.search.region.RegionMiddleware
 import mozilla.components.feature.session.HistoryDelegate
-import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.session.middleware.LastAccessMiddleware
 import mozilla.components.feature.tabs.TabsUseCases
-import mozilla.components.feature.tabs.CustomTabsUseCases
-import mozilla.components.feature.webcompat.WebCompatFeature
 import mozilla.components.feature.webnotifications.WebNotificationFeature
 import mozilla.components.lib.publicsuffixlist.PublicSuffixList
 import mozilla.components.lib.state.ext.flow
 import mozilla.components.service.location.LocationService
-import org.mozilla.geckoview.GeckoRuntime
 import com.cookiejarapps.android.smartcookieweb.browser.spaces.BrowseSpaces
-import org.mozilla.geckoview.GeckoRuntimeSettings
-import org.mozilla.geckoview.Autocomplete
-import org.mozilla.geckoview.GeckoResult
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import com.cookiejarapps.android.smartcookieweb.request.AppRequestInterceptor
 import com.cookiejarapps.android.smartcookieweb.share.SaveToPDFMiddleware
 import com.cookiejarapps.android.smartcookieweb.ssl.JianSiteControls
 import com.cookiejarapps.android.smartcookieweb.utils.ClipboardHandler
-import mozilla.components.browser.engine.gecko.ext.toContentBlockingSetting
 import mozilla.components.browser.engine.gecko.permission.GeckoSitePermissionsStorage
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.feature.addons.amo.AMOAddonsProvider
@@ -98,15 +87,11 @@ import mozilla.components.support.utils.DefaultDateTimeProvider
 import mozilla.components.support.utils.DefaultDownloadFileUtils
 import mozilla.components.support.utils.DownloadFileUtils
 import mozilla.components.support.base.worker.Frequency
-import org.mozilla.geckoview.ContentBlocking
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 
 private const val DAY_IN_MINUTES = 24 * 60L
@@ -170,26 +155,43 @@ open class Components(private val applicationContext: Context) {
         AppRequestInterceptor(applicationContext)
     }
 
-    // Engine Settings
+    // Shared AC settings; only product delegates and preferences belong to the app.
     private val engineSettings by lazy {
-        DefaultSettings().apply {
+        val prefs = UserPreferences(applicationContext)
+        createBrowserEngineSettings(
+            BrowserEngineOptions(
+                remoteDebugging = prefs.remoteDebugging,
+                trustThirdPartyCerts = prefs.trustThirdPartyCerts,
+                customFontSizeFactor = if (prefs.autoFontSize) null else prefs.fontSizeFactor,
+                preferredColorScheme = darkEnabled(),
+                userJavaScriptEnabled = prefs.javaScriptEnabled,
+                safetyModeActive = prefs.safetyMode,
+            ),
+        ) {
             historyTrackingDelegate = HistoryDelegate(lazyHistoryStorage)
             downloadDelegate = object : DownloadDelegate {
                 override fun guessFileName(contentDisposition: String?, url: String?, mimeType: String?): String =
                     downloadFileUtils.guessFileName(contentDisposition, url, mimeType)
             }
             requestInterceptor = appRequestInterceptor
-            remoteDebuggingEnabled = UserPreferences(applicationContext).remoteDebugging
-            supportMultipleWindows = true
-            enterpriseRootsEnabled = UserPreferences(applicationContext).trustThirdPartyCerts
-            if(!UserPreferences(applicationContext).autoFontSize){
-                fontSizeFactor = UserPreferences(applicationContext).fontSizeFactor
-                automaticFontSizeAdjustment = false
-            }
-            preferredColorScheme = darkEnabled()
-            javascriptEnabled = UserPreferences(applicationContext).let { it.javaScriptEnabled && !it.safetyMode }
         }
     }
+
+    private val browserCore by lazy {
+        BrowserCoreRuntime(
+            applicationContext,
+            runtimeConfig = {
+                BrowserRuntimeConfig(
+                    trackingPolicy = trackingPolicy,
+                    safeBrowsingEnabled = UserPreferences(applicationContext).safeBrowsing,
+                    debugLogging = BuildConfig.DEBUG,
+                )
+            },
+            engineSettings = { engineSettings },
+        )
+    }
+
+    private val runtime get() = browserCore.runtime
 
     private val notificationManagerCompat = NotificationManagerCompat.from(applicationContext)
 
@@ -203,14 +205,10 @@ open class Components(private val applicationContext: Context) {
         DefaultAddonUpdater(applicationContext, Frequency(1, TimeUnit.DAYS), store)
     }
 
-    // Engine
-    open val engine: Engine by lazy {
-        GeckoEngine(applicationContext, engineSettings, runtime).also {
-            WebCompatFeature.install(it)
-        }
-    }
+    // One shared core runtime backs the upstream engine and fetch client.
+    open val engine: Engine by lazy { browserCore.engine }
 
-    open val client: Client by lazy { GeckoViewFetchClient(applicationContext, runtime) }
+    open val client: Client by lazy { browserCore.client }
 
     val icons by lazy { BrowserIcons(applicationContext, client) }
 
@@ -218,42 +216,22 @@ open class Components(private val applicationContext: Context) {
     private val lazyHistoryStorage = lazy { PlacesHistoryStorage(applicationContext) }
     val historyStorage by lazy { lazyHistoryStorage.value }
 
-    private val sessionStorage by lazy { SessionStorage(applicationContext, engine, applicationScope = applicationScope) }
-
-    internal suspend fun restoreSessions() {
-        val snapshot = withContext(Dispatchers.IO) {
-            sessionStorage.restore()?.withCurrentPageSnapshots()
-        }
-        if (snapshot != null) tabsUseCases.restore(snapshot, RestoreLocation.BEGINNING)
-        store.dispatch(RestoreCompleteAction)
-        store.flow().first { it.restoreComplete }
+    // Shared coordinator owns the AC restore / persistence lifecycle; app supplies transient-tab policy.
+    private val sessionCoordinator by lazy {
+        BrowserSessionCoordinator(
+            applicationContext,
+            engine = { engine },
+            store = { store },
+            tabs = { tabsUseCases },
+            applicationScope = applicationScope,
+            excludedTabIds = { ecosystemPageRead.excludedSnapshotTabIds(it) },
+            restoreTransform = { it.withCurrentPageSnapshots() },
+        )
     }
 
-    // Read the latest state inside the write lock so a queued autosave cannot overwrite a newer order.
-    private val sessionWriteLock = Any()
-    private val latestSessionSnapshot = object : AutoSave.Storage {
-        override fun save(state: BrowserState): Boolean = saveLatestSessions()
-    }
-
-    internal fun autoSaveSessions() = AutoSave(store, latestSessionSnapshot,
-        AutoSave.DEFAULT_INTERVAL_MILLISECONDS, applicationScope)
-
-    private fun saveLatestSessions(): Boolean = synchronized(sessionWriteLock) {
-        val current = store.state
-        if (!current.restoreComplete) return@synchronized true
-        try {
-            sessionStorage.save(current.forSessionSnapshot(excludeTabId = ecosystemPageRead.temporaryTabId))
-        } catch (_: java.io.IOException) {
-            false
-        }
-    }
-
-    internal fun checkpointSessions(onFailure: () -> Unit = {}) {
-        applicationScope.launch {
-            val saved = withContext(Dispatchers.IO) { saveLatestSessions() }
-            if (!saved) onFailure()
-        }
-    }
+    internal suspend fun restoreSessions() = sessionCoordinator.restoreSessions()
+    internal fun autoSaveSessions() = sessionCoordinator.autoSaveSessions()
+    internal fun checkpointSessions(onFailure: () -> Unit = {}) = sessionCoordinator.checkpointSessions(onFailure)
 
     private val savedSitePermissions by lazy { OnDiskSitePermissionsStorage(applicationContext, applicationScope) }
     val permissionStorage by lazy { GeckoSitePermissionsStorage(runtime, savedSitePermissions) }
@@ -271,17 +249,17 @@ open class Components(private val applicationContext: Context) {
 
     internal val builtInSearchEngines by lazy { SearchEngineList().getEngines() }
 
-    val store by lazy {
+    private val coreStore by lazy {
         val searchPreferences = UserPreferences(applicationContext)
-        BrowserStore(
-                initialState = BrowserState(
+        BrowserCoreStore(
+                initialState = { BrowserState(
                     desktopMode = siteMode.defaultDesktop,
                     search = SearchState(
                         applicationSearchEngines = searchPreferences.applicationSearchEngines(builtInSearchEngines),
                         userSelectedSearchEngineId = searchPreferences.selectedSearchEngineId(builtInSearchEngines),
                     ),
-                ),
-                middleware = (if (BuildConfig.JIAN_ECOSYSTEM) listOf(ecosystemPageRead.protectTaskTab) else emptyList()) + listOf(
+                ) },
+                middleware = { (if (BuildConfig.JIAN_ECOSYSTEM) listOf(ecosystemPageRead.trackSnapshotRemoval, ecosystemPageRead.protectTaskTab) else emptyList()) + listOf(
                         passwords,
                         tabKeepAlive,
                         tabSleepStatus,
@@ -317,27 +295,25 @@ open class Components(private val applicationContext: Context) {
                         LastAccessMiddleware(),
                         SaveToPDFMiddleware(applicationContext),
                         TranslationsMiddleware(engine, applicationScope, isTranslationsEnabled = { true })
-                ) + EngineMiddleware.create(
-                    engine,
-                    scope = applicationScope,
-                    trimMemoryAutomatically = false,
-                )
-        ).apply{
-            icons.install(engine, this)
-
-            dispatch(SearchAction.RefreshSearchEnginesAction)
-
-            WebNotificationFeature(
-                    applicationContext, engine, icons, R.drawable.ic_notification,
-                    permissionStorage, BrowserActivity::class.java,
-                notificationsDelegate = notificationsDelegate
-            )
-
-            MediaSessionFeature(applicationContext, MediaSessionService::class.java, this).start()
-        }
+                ) },
+                engine = { engine },
+                applicationScope = applicationScope,
+                trimMemoryAutomatically = false,
+                onReady = { readyStore ->
+                    icons.install(engine, readyStore)
+                    readyStore.dispatch(SearchAction.RefreshSearchEnginesAction)
+                    WebNotificationFeature(
+                        applicationContext, engine, icons, R.drawable.ic_notification,
+                        permissionStorage, BrowserActivity::class.java,
+                        notificationsDelegate = notificationsDelegate,
+                    )
+                    MediaSessionFeature(applicationContext, MediaSessionService::class.java, readyStore).start()
+                },
+        )
     }
 
-    val sessionUseCases by lazy { SessionUseCases(store) }
+    val store: BrowserStore get() = coreStore.store
+    val sessionUseCases get() = coreStore.sessionUseCases
 
     // Addons
     val addonManager by lazy {
@@ -401,70 +377,18 @@ open class Components(private val applicationContext: Context) {
         FileUploadsDirCleaner(scope = applicationScope) { applicationContext.cacheDir }
     }
 
-    internal fun newPreviewSession(): org.mozilla.geckoview.GeckoSession {
-        val settings = org.mozilla.geckoview.GeckoSessionSettings.Builder()
-            .usePrivateMode(true).contextId("preview-" + java.util.UUID.randomUUID())
-            .suspendMediaWhenInactive(true).build()
-        return org.mozilla.geckoview.GeckoSession(settings).apply { open(runtime) }
-    }
+    internal fun newPreviewSession(): org.mozilla.geckoview.GeckoSession =
+        browserCore.newPrivatePreviewSession()
 
     fun setSafetyMode(active: Boolean) {
         val prefs = UserPreferences(applicationContext)
         prefs.safetyMode = active
-        runtime.settings.setJavaScriptEnabled(prefs.javaScriptEnabled && !active)
-    }
-
-    private val runtime by lazy {
-        val builder = GeckoRuntimeSettings.Builder()
-
-        val runtimeSettings = builder
-            .aboutConfigEnabled(true)
-            .extensionsProcessEnabled(true)
-            .debugLogging(BuildConfig.DEBUG)
-            .extensionsWebAPIEnabled(true)
-            .contentBlocking(trackingPolicy.toContentBlockingSetting())
-            .build()
-
-        runtimeSettings.contentBlocking.setSafeBrowsing(safeBrowsingPolicy)
-
-        if(UserPreferences(applicationContext).safeBrowsing){
-            runtimeSettings.contentBlocking.setSafeBrowsingProviders(
-                ContentBlocking.GOOGLE_SAFE_BROWSING_PROVIDER,
-                ContentBlocking.GOOGLE_LEGACY_SAFE_BROWSING_PROVIDER
-            )
-            runtimeSettings.contentBlocking.setSafeBrowsingMalwareTable(
-                "goog-malware-proto",
-                "goog-unwanted-proto"
-            )
-            runtimeSettings.contentBlocking.setSafeBrowsingPhishingTable(
-                "goog-phish-proto"
-            )
-        }
-        else {
-            runtimeSettings.contentBlocking.setSafeBrowsingProviders()
-            runtimeSettings.contentBlocking.setSafeBrowsingMalwareTable()
-            runtimeSettings.contentBlocking.setSafeBrowsingPhishingTable()
-        }
-
-        GeckoRuntime.create(applicationContext, runtimeSettings).apply {
-            autocompleteStorageDelegate = object : Autocomplete.StorageDelegate {
-                override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> =
-                    GeckoResult.fromValue(emptyArray())
-
-                override fun onLoginFetch(): GeckoResult<Array<Autocomplete.LoginEntry>> =
-                    GeckoResult.fromValue(emptyArray())
-            }
-        }
+        browserCore.setJavaScriptPolicy(prefs.javaScriptEnabled, active)
     }
 
     private val trackingPolicy by lazy{
         if(UserPreferences(applicationContext).trackingProtection) EngineSession.TrackingProtectionPolicy.recommended()
         else EngineSession.TrackingProtectionPolicy.none()
-    }
-
-    private val safeBrowsingPolicy by lazy{
-        if(UserPreferences(applicationContext).safeBrowsing) ContentBlocking.SafeBrowsing.DEFAULT
-        else ContentBlocking.SafeBrowsing.NONE
     }
 
     val webAppManifestStorage by lazy { ManifestStorage(applicationContext) }
@@ -475,8 +399,8 @@ open class Components(private val applicationContext: Context) {
     ) }
     val webAppUseCases by lazy { WebAppUseCases(applicationContext, store, webAppShortcutManager) }
 
-    val tabsUseCases: TabsUseCases by lazy { TabsUseCases(store) }
-    internal val customTabsUseCases by lazy { CustomTabsUseCases(store, sessionUseCases.loadUrl) }
+    val tabsUseCases: TabsUseCases get() = coreStore.tabsUseCases
+    internal val customTabsUseCases get() = coreStore.customTabsUseCases
     val downloadsUseCases: DownloadsUseCases by lazy { DownloadsUseCases(store, downloadFileUtils) }
     val contextMenuUseCases: ContextMenuUseCases by lazy { ContextMenuUseCases(store) }
 }

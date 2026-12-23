@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.ssl
 
+import cn.jianbrowser.core.SiteConnection
+import cn.jianbrowser.core.siteConnection
 import android.content.Context
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
@@ -20,7 +22,6 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import mozilla.components.browser.state.state.SecurityInfo
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.support.ktx.kotlin.getOrigin
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
@@ -31,15 +32,6 @@ internal fun SessionState?.matchesSiteInfoPage(page: SessionState): Boolean =
         engineState.crashed == page.engineState.crashed && content.private == page.content.private &&
         content.url == page.content.url && content.loading == page.content.loading &&
         content.securityInfo == page.content.securityInfo
-
-internal fun SessionState.siteConnection() = SiteConnection.forPage(
-    content.url, content.securityInfo.host,
-    when (content.securityInfo) {
-        is SecurityInfo.Secure -> true
-        is SecurityInfo.Insecure -> false
-        SecurityInfo.Unknown -> null
-    }, content.loading,
-)
 
 internal fun Context.showSslDialog(
     session: SessionState,

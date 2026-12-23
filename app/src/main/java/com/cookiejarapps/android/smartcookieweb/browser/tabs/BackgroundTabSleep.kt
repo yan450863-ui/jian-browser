@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.browser.tabs
 
+import cn.jianbrowser.core.TabSleepPolicy
+import cn.jianbrowser.core.TabKeepAlive
+import cn.jianbrowser.core.TabSleepStatus
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.lifecycle.DefaultLifecycleObserver

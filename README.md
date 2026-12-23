@@ -89,10 +89,14 @@ Windows 用户可以运行 `gradlew.bat :app:assembleDebug`。发布签名需要
 
 | 目录 | 内容 |
 | --- | --- |
-| `app/` | 浏览器 Android 应用源码、界面、网页扩展和测试 |
+| `browser-core/` | 可复用 Android Library：Gecko/AC 宿主、会话恢复与通用策略 |
+| `app/` | 浏览器 Android 宿主、界面、应用专属网页扩展和测试 |
 | `media/` | 视频播放、HLS 处理和 FFmpeg 依赖 |
 | `docs/` | 截图和项目文档 |
 | `updates/` | 应用内自动更新清单 |
+| `tools/` | 底座边界检查与 APK 大小对比工具 |
+
+底座复用、模块边界与真机验收见 [浏览器底座集成说明](docs/browser-core-integration.md)。安装包实际组成与受控减包试验见 [APK 体积审计](docs/apk-size-audit.md)。
 
 ## 许可
 

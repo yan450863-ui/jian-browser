@@ -1,6 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
-import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
+import cn.jianbrowser.core.SiteConnection
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap

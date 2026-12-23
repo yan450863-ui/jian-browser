@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package com.cookiejarapps.android.smartcookieweb.browser.tabs
+package cn.jianbrowser.core
 
 import mozilla.components.browser.state.action.RestoreCompleteAction
 import mozilla.components.browser.state.action.TabListAction

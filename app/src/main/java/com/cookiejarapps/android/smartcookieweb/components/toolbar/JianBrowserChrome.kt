@@ -30,8 +30,8 @@ import android.widget.ListView
 import android.widget.TextView
 import com.cookiejarapps.android.smartcookieweb.history.HistoryImages
 import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
-import com.cookiejarapps.android.smartcookieweb.ssl.siteConnection
-import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
+import cn.jianbrowser.core.siteConnection
+import cn.jianbrowser.core.SiteConnection
 import android.widget.Toast
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice
@@ -65,6 +65,7 @@ import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.cookiejarapps.android.smartcookieweb.media.MediaSniffer
 import com.cookiejarapps.android.smartcookieweb.media.VideoToolbar
 import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivity
+import com.cookiejarapps.android.smartcookieweb.utils.awaitPreviewBitmap
 import com.cookiejarapps.android.smartcookieweb.utils.copyCleanLink
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -1061,12 +1062,14 @@ class JianBrowserChrome(
             kotlinx.coroutines.delay(if (force) 120L else 850L)
             if (!visible()) return@launch
             val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
-            engine.captureThumbnail { bitmap ->
-                if (bitmap != null && visible()) scope?.launch(Dispatchers.IO) {
+            val bitmap = awaitPreviewBitmap { complete -> engine.captureThumbnail(complete) } ?: return@launch
+            try {
+                if (!visible()) return@launch
+                withContext(Dispatchers.IO) {
                     if (bookmarked) BookmarkLibrary.save(context,url,bitmap,token)
                     HistoryImages.save(url,bitmap,historyToken)
                 }
-            }
+            } finally { bitmap.recycle() }
         }
     }
 

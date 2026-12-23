@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-package com.cookiejarapps.android.smartcookieweb.ssl
+package cn.jianbrowser.core
 
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 
-internal data class SiteConnection(val host: String?, val status: Status) {
+data class SiteConnection(val host: String?, val status: Status) {
     enum class Status { VERIFIED, UNENCRYPTED, UNVERIFIED, UNKNOWN, NOT_APPLICABLE }
 
     companion object {

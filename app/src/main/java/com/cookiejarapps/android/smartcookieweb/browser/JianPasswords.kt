@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.MainThread
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
-import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
+import cn.jianbrowser.core.SiteConnection
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale

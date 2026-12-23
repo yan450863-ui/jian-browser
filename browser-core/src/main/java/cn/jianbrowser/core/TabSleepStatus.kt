@@ -1,4 +1,4 @@
-package com.cookiejarapps.android.smartcookieweb.browser.tabs
+package cn.jianbrowser.core
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,7 +11,7 @@ import mozilla.components.concept.engine.EngineSessionState
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 
-internal class TabSleepStatus : Middleware<BrowserState, BrowserAction> {
+class TabSleepStatus : Middleware<BrowserState, BrowserAction> {
     private val suspended = MutableStateFlow<Set<String>>(emptySet())
     val ids = suspended.asStateFlow()
 

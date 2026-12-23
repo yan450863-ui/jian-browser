@@ -1,4 +1,4 @@
-package com.cookiejarapps.android.smartcookieweb.browser.tabs
+package cn.jianbrowser.core
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,7 +10,7 @@ import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 
-internal class TabKeepAlive(
+class TabKeepAlive(
     private val read: () -> Set<String> = { emptySet() },
     private val write: (Set<String>) -> Unit = {},
 ) : Middleware<BrowserState, BrowserAction> {

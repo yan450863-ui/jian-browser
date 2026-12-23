@@ -2,7 +2,7 @@ package com.cookiejarapps.android.smartcookieweb.ecosystem
 
 import android.os.SystemClock
 import com.cookiejarapps.android.smartcookieweb.browser.spaces.BrowseSpace
-import com.cookiejarapps.android.smartcookieweb.ssl.SiteConnection
+import cn.jianbrowser.core.SiteConnection
 import java.net.URI
 import java.util.Collections
 import java.util.UUID
@@ -52,6 +52,9 @@ internal class EcosystemPageRead(
     private var drainReply: CompletableDeferred<Boolean>? = null
     private var opening: BackgroundOpen? = null
     @Volatile private var ownedTab: BackgroundOpen? = null
+    private val snapshotExclusions = TaskSnapshotExclusions()
+    fun excludedSnapshotTabIds(capturedState: BrowserState): Set<String> =
+        snapshotExclusions.excluded(capturedState.tabs.mapTo(mutableSetOf()) { it.id })
     val temporaryTabId: String? get() = ownedTab?.tabId
     fun taskStore(general: BrowserStore): BrowserStore = ownedTab?.store ?: general
     private var lastOpenFailure: BackgroundOpen? = null
@@ -60,6 +63,15 @@ internal class EcosystemPageRead(
     private val mutableTaskTab = MutableStateFlow<String?>(null)
     val taskTab = mutableTaskTab.asStateFlow()
     private var preview: TaskPreview? = null
+
+    // AC dispatch is asynchronous; observe completion after its reducer chain, not at enqueue time.
+    // Used by the ordinary browser store only. Independent AI-space stores do not persist these tabs.
+    val trackSnapshotRemoval: Middleware<BrowserState, BrowserAction> = { store, next, action ->
+        next(action)
+        if (action is TabListAction.RemoveTabAction && store.state.findTab(action.tabId) == null) {
+            snapshotExclusions.removalCompleted(action.tabId)
+        }
+    }
 
     val protectTaskTab = taskTabProtection({ taskTab.value }) { request ->
         scope.launch { request.prepare()?.close() }
@@ -164,7 +176,8 @@ internal class EcosystemPageRead(
         }
         // Task identity belongs to the tab, not Gecko's website-data container.
         val tab = createTab(url = url, id = BACKGROUND_CONTEXT + UUID.randomUUID(), contextId = contextId)
-        val task = BackgroundOpen(uid, UUID.randomUUID().toString(), tab.id, origin, store)
+        val task = BackgroundOpen(uid, UUID.randomUUID().toString(), tab.id, origin, store, space == BrowseSpace.GENERAL)
+        if (task.general) snapshotExclusions.opened(task.tabId)
         ownedTab = task
         mutableTaskTab.value = tab.id
         store.dispatch(TabListAction.AddTabAction(tab, select = false))
@@ -482,6 +495,7 @@ internal class EcosystemPageRead(
         if (creating?.tabId == tabId) {
             viewport?.close()
             opening = null
+            if (creating.general) snapshotExclusions.released(creating.tabId, remove = false)
             ownedTab = null
             creating.job?.cancel()
             mutableTaskTab.value = null
@@ -532,6 +546,7 @@ internal class EcosystemPageRead(
     private fun closeOwnedTab(task: BackgroundOpen) {
         task.job?.cancel()
         viewport?.close()
+        if (task.general) snapshotExclusions.released(task.tabId, remove = !task.keepOnRelease)
         if (!task.keepOnRelease) task.store.dispatch(TabListAction.RemoveTabAction(task.tabId))
         ownedTab = null
         preview = null
@@ -617,7 +632,7 @@ internal class EcosystemPageRead(
         val reply = CompletableDeferred<JSONObject?>()
     }
 
-    private class BackgroundOpen(val uid: Int, val token: String, val tabId: String, var origin: String, val store: BrowserStore) {
+    private class BackgroundOpen(val uid: Int, val token: String, val tabId: String, var origin: String, val store: BrowserStore, val general: Boolean) {
         var job: Job? = null
         var keepOnRelease = false
         fun matches(uid: Int, token: String) = this.uid == uid && this.token == token

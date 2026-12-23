@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-package com.cookiejarapps.android.smartcookieweb.browser.tabs
+package cn.jianbrowser.core
 
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.content.DownloadState.Status
 import java.net.URI
 
-internal object TabSleepPolicy {
+object TabSleepPolicy {
     const val MIN_IDLE_MS = 2 * 60_000L
     private const val KEEP_RECENT = 3
     const val MAX_PER_BACKGROUND = 3
@@ -33,7 +33,7 @@ internal object TabSleepPolicy {
             state.downloads.values.none { it.sessionId == tab.id && it.status in protectedDownloads }
     }
 
-    internal fun pageIsIdle(tab: TabSessionState): Boolean {
+    fun pageIsIdle(tab: TabSessionState): Boolean {
         val page = tab.content
         return !page.private && isWebPage(page.url) && !page.loading && page.firstContentfulPaint &&
             !page.hasFormData && page.recordingDevices.isEmpty() && !page.fullScreen &&
@@ -48,7 +48,7 @@ internal object TabSleepPolicy {
 
     private fun lastUsed(tab: TabSessionState) = maxOf(tab.lastVisibleAt, tab.lastAccess, tab.createdAt)
 
-    internal fun isWebPage(url: String): Boolean {
+    fun isWebPage(url: String): Boolean {
         val uri = try { URI(url) } catch (_: java.net.URISyntaxException) { return false }
         return (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null
