@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.components.toolbar
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
@@ -40,6 +43,7 @@ internal class JianToolPanel(
     private val isPrivate: () -> Boolean,
     private val onSettings: () -> Unit,
     private val onExit: () -> Unit,
+    private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) : Dialog(context) {
     data class Tool(
         val key: String,
@@ -52,6 +56,9 @@ internal class JianToolPanel(
         val longActionLabel: Int? = null,
         val page: Int = 0,
         val stateDescription: Int? = null,
+        // Set the stable widest label when real states have different lengths.
+        val layoutLabel: String? = null,
+        val keepOpenOnToggle: Boolean = false,
         val action: () -> Unit
     )
 
@@ -67,6 +74,8 @@ internal class JianToolPanel(
     private var geometry = ""
     private var rebuildPending = false
     private var animateOpening = false
+    private var reportedVisible = false
+    private val lastKeepOpenClick = mutableMapOf<String, Long>()
     private val rebuild = Runnable {
         rebuildPending = false
         layoutPanel()
@@ -101,11 +110,21 @@ internal class JianToolPanel(
             pageSnap = null
             pager?.adapter = null
             pager = null
+            publishVisibility()
+        }
+    }
+
+    private fun publishVisibility() {
+        val visible = isShowing
+        if (visible != reportedVisible) {
+            reportedVisible = visible
+            onVisibilityChanged(visible)
         }
     }
 
     fun showTools(value: List<Tool>) {
         animateOpening = android.animation.ValueAnimator.areAnimatorsEnabled()
+        lastKeepOpenClick.clear()
         tools = value
         pageItems = emptyList()
         currentPage = 0
@@ -130,6 +149,7 @@ internal class JianToolPanel(
         }
         ViewCompat.requestApplyInsets(root)
         scheduleLayout()
+        publishVisibility()
     }
 
     fun updateTools(value: List<Tool>) {
@@ -138,13 +158,10 @@ internal class JianToolPanel(
         if (!isShowing) return
         if (isPrivate()) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val layoutChanged = previous.size != value.size || value.indices.any { index ->
-            val before = previous[index]
-            val after = value[index]
-            before.key != after.key || before.label != after.label || before.page != after.page ||
-                before.toggle != after.toggle || before.longActionLabel != after.longActionLabel ||
-                (before.longAction == null) != (after.longAction == null)
+            menuToolStructureChanged(previous[index], value[index])
         }
         if (layoutChanged) {
+            finishMove(false)
             geometry = ""
             scheduleLayout()
             return
@@ -154,8 +171,7 @@ internal class JianToolPanel(
         val changedKeys = value.indices.mapNotNull { index ->
             val before = previous[index]
             val after = value[index]
-            after.key.takeIf { before.enabled != after.enabled || before.selected != after.selected ||
-                before.icon != after.icon || before.stateDescription != after.stateDescription }
+            after.key.takeIf { menuToolStateChanged(before, after) }
         }.toSet()
         if (changedKeys.isEmpty()) return
         val change = ToolStateChange(changedKeys)
@@ -199,7 +215,7 @@ internal class JianToolPanel(
         val compactRows = compactMenuRows(compactRow, touchSize + dividerHeight, preferredCap)
         val maxRows = if (width > available) 2 else 3
         val minimumPanelWidth = touchSize * 3
-        val labels = tools.map { it.label }
+        val labels = tools.flatMap { listOfNotNull(it.label, it.layoutLabel) }
         val textDirection = if (root.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
             TextDirectionHeuristics.FIRSTSTRONG_RTL
         } else TextDirectionHeuristics.FIRSTSTRONG_LTR
@@ -286,6 +302,7 @@ internal class JianToolPanel(
         fun pageFor(key: String): Int? = pageItems.indexOfFirst { page -> page.any { it.key == key } }.takeIf { it >= 0 }
         currentPage = (preferredKey?.let(::pageFor) ?: previousKeys.firstNotNullOfOrNull(::pageFor) ?: previousPage)
             .coerceIn(0, pages - 1)
+        finishMove(false)
         sheet.removeAllViews()
         sheet.orientation = LinearLayout.VERTICAL
         sheet.setPadding(sidePadding, paddingTop, sidePadding, 0)
@@ -418,6 +435,7 @@ internal class JianToolPanel(
         })
 
         override fun onBindViewHolder(holder: Page, position: Int) {
+            holder.buttons.values.forEach { cancelToolMotion(it) }
             holder.content.removeAllViews()
             holder.buttons.clear()
             repeat(rows) { rowIndex ->
@@ -446,16 +464,25 @@ internal class JianToolPanel(
             }
             val keys = payloads.filterIsInstance<ToolStateChange>().flatMapTo(mutableSetOf()) { it.keys }
             tools.forEach { tool ->
-                if (tool.key in keys) holder.buttons[tool.key]?.let { updateToolButton(it, tool, compact) }
+                if (tool.key in keys) holder.buttons[tool.key]?.let { updateToolButton(it, tool, compact, animate = true) }
             }
+        }
+
+        override fun onViewDetachedFromWindow(holder: Page) {
+            holder.buttons.values.forEach { cancelToolMotion(it) }
+            super.onViewDetachedFromWindow(holder)
+        }
+
+        override fun onViewRecycled(holder: Page) {
+            holder.buttons.values.forEach { cancelToolMotion(it) }
+            super.onViewRecycled(holder)
         }
     }
 
     private fun currentTool(shown: Tool): Tool? {
         val liveTools = currentTools()
         val current = liveTools.firstOrNull { it.key == shown.key }
-        if (current?.enabled == true && current.label == shown.label && current.longActionLabel == shown.longActionLabel &&
-            (shown.longAction == null) == (current.longAction == null)) return current
+        if (current != null && menuToolClickStillMatches(shown, current)) return current
 
         updateTools(liveTools)
         Toast.makeText(context, R.string.jian_toolbox_action_changed, Toast.LENGTH_SHORT).show()
@@ -467,8 +494,8 @@ internal class JianToolPanel(
     private var downY = 0f
     private var held: Tool? = null
     private var ghost: View? = null
-    private var originButton: Button? = null
-    private var target: Button? = null
+    private var originButton: ToolButton? = null
+    private var target: ToolButton? = null
     private var moving = false
     private var edge = 0
     private val flip = Runnable {
@@ -481,11 +508,12 @@ internal class JianToolPanel(
         }
     }
 
-    private fun beginMove(button: Button, tool: Tool) {
+    private fun beginMove(button: ToolButton, tool: Tool) {
         held = tool
         pager?.requestDisallowInterceptTouchEvent(true)
         originButton = button
         button.isPressed = false
+        cancelToolMotion(button)
         button.alpha = 0f
         ghost = toolButton(tool, button.compoundDrawablesRelative[0] != null).apply {
             background = null
@@ -535,7 +563,10 @@ internal class JianToolPanel(
             it.getLocationInWindow(pos)
             x >= pos[0] && x < pos[0] + it.width && y >= pos[1] && y < pos[1] + it.height
         }
-        if (target !== originButton) target?.alpha = 0.25f
+        if (target !== originButton) target?.let {
+            cancelToolMotion(it)
+            it.alpha = 0.25f
+        }
     }
 
     private fun finishMove(commit: Boolean) {
@@ -591,7 +622,7 @@ internal class JianToolPanel(
         return true
     }
 
-    private fun menuButton() = Button(context).apply {
+    private fun menuButton() = ToolButton(context).apply {
         textSize = 13f
         isAllCaps = false
         letterSpacing = 0f
@@ -620,26 +651,37 @@ internal class JianToolPanel(
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
-                info.isCheckable = tool.toggle
-                info.isChecked = tool.toggle && host.isActivated
-                if (host.isEnabled && host.isLongClickable && tool.longActionLabel != null) {
+                val shown = (host as? ToolButton)?.boundTool ?: return
+                info.isCheckable = shown.toggle
+                info.isChecked = shown.toggle && host.isActivated
+                if (host.isEnabled && host.isLongClickable && shown.longActionLabel != null) {
                     val action = AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK
                     info.removeAction(action)
-                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(action.id, context.getString(tool.longActionLabel)))
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(action.id, context.getString(shown.longActionLabel)))
                 }
             }
         }
         setOnClickListener {
-            val current = currentTool(tool) ?: return@setOnClickListener
-            dismiss()
+            val shown = boundTool ?: return@setOnClickListener
+            val current = currentTool(shown) ?: return@setOnClickListener
+            val keepOpen = menuToolShouldKeepOpen(current)
+            if (keepOpen) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (menuToolClickWithinTransition(lastKeepOpenClick[current.key], now)) return@setOnClickListener
+                lastKeepOpenClick[current.key] = now
+            } else dismiss()
             current.action()
+            // Sync from real state only; async changes will be published by the browser observer.
+            if (keepOpen && isShowing) updateTools(currentTools())
         }
         setOnLongClickListener {
+            val shown = boundTool ?: return@setOnLongClickListener true
             if (touching && isPressed) {
-                beginMove(this, tool)
+                val current = currentTool(shown) ?: return@setOnLongClickListener true
+                beginMove(this, current)
                 return@setOnLongClickListener true
             }
-            val action = currentTool(tool)?.longAction ?: return@setOnLongClickListener true
+            val action = currentTool(shown)?.longAction ?: return@setOnLongClickListener true
             dismiss()
             action()
             true
@@ -647,36 +689,81 @@ internal class JianToolPanel(
         updateToolButton(this, tool, compact)
     }
 
-    private fun updateToolButton(button: Button, tool: Tool, compact: Boolean) {
+    private fun cancelToolMotion(button: ToolButton) {
+        button.stateMotion?.cancel()
+        button.stateMotion = null
+        button.scaleX = 1f
+        button.scaleY = 1f
+        // Dragging uses alpha for the hidden source and drop target.
+        if (button !== originButton && button !== target) button.alpha = 1f
+    }
+
+    private fun updateToolButton(button: ToolButton, tool: Tool, compact: Boolean, animate: Boolean = false) {
+        val old = button.boundTool
+        cancelToolMotion(button)
+        button.boundTool = tool
+        button.text = tool.label
+        button.contentDescription = tool.label
         button.isEnabled = tool.enabled
         button.isLongClickable = tool.enabled
         button.isActivated = tool.selected
         if (tool.enabled && tool.selected) button.setTextColor(context.getColor(R.color.jian_browser_focus))
         else button.setTextColor(JianChromeStyle.ink(context))
         ViewCompat.setStateDescription(button, tool.stateDescription?.let(context::getString))
-        val tone = if (tool.selected) JianChromeStyle.Tone.Reading else JianChromeStyle.Tone.System
-        val icon = JianChromeStyle.badge(context, tool.icon, tone, tool.enabled, compact,
-            iconSize = 23)
-        if (tool.selected && tool.enabled) icon?.setTint(context.getColor(R.color.jian_browser_focus))
+        val icon = JianChromeStyle.plainBadge(context, tool.icon, tool.enabled, compact,
+            iconSize = 23, selected = tool.selected)
         if (compact) button.setCompoundDrawablesRelative(icon, null, null, null)
         else button.setCompoundDrawables(null, icon, null, null)
+
+        // Apply the confirmed icon and the sole label together before motion. No delayed or
+        // optimistic replacement, so a rapid click/rebind always sees the actual shown Tool.
+        if (animate && old != null && menuToolShouldAnimate(old, tool) && held == null &&
+            button.isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
+            button.stateMotion = AnimatorSet().apply {
+                playTogether(
+                    ObjectAnimator.ofFloat(button, View.ALPHA, 0.72f, 1f),
+                    ObjectAnimator.ofFloat(button, View.SCALE_X, 0.92f, 1.04f, 1f),
+                    ObjectAnimator.ofFloat(button, View.SCALE_Y, 0.92f, 1.04f, 1f),
+                )
+                duration = 180L
+                start()
+            }
+        }
     }
 
-    private fun toolTone(key: String) = when (key) {
-        "downloads" -> JianChromeStyle.Tone.Download
-        "reader", "translate", "find", "spaces" -> JianChromeStyle.Tone.Reading
-        "bookmarks", "save-bookmark", "history", "save-offline", "offline-library", "pdf", "print" -> JianChromeStyle.Tone.Library
-        "scripts", "block-ads" -> JianChromeStyle.Tone.Extension
-        "private" -> JianChromeStyle.Tone.Private
-        else -> JianChromeStyle.Tone.System
+    private class ToolButton(context: Context) : Button(context) {
+        var boundTool: Tool? = null
+        var stateMotion: AnimatorSet? = null
     }
 
     private data class ToolStateChange(val keys: Set<String>)
 
     private class Page(val content: LinearLayout) : RecyclerView.ViewHolder(content) {
-        val buttons = mutableMapOf<String, Button>()
+        val buttons = mutableMapOf<String, ToolButton>()
     }
 }
+
+internal fun menuToolStructureChanged(before: JianToolPanel.Tool, after: JianToolPanel.Tool): Boolean =
+    before.key != after.key || before.page != after.page || before.layoutLabel != after.layoutLabel
+
+internal fun menuToolStateChanged(before: JianToolPanel.Tool, after: JianToolPanel.Tool): Boolean =
+    before.label != after.label || before.icon != after.icon || before.enabled != after.enabled ||
+        before.selected != after.selected || before.toggle != after.toggle ||
+        before.keepOpenOnToggle != after.keepOpenOnToggle || before.stateDescription != after.stateDescription ||
+        before.longActionLabel != after.longActionLabel || (before.longAction == null) != (after.longAction == null)
+
+internal fun menuToolClickStillMatches(shown: JianToolPanel.Tool, current: JianToolPanel.Tool): Boolean =
+    shown.key == current.key && current.enabled && !menuToolStateChanged(shown, current)
+
+internal fun menuToolShouldKeepOpen(tool: JianToolPanel.Tool): Boolean = tool.toggle && tool.keepOpenOnToggle
+
+// Do not dispatch a second command while the previous action's state change is being rendered.
+internal fun menuToolClickWithinTransition(previous: Long?, now: Long): Boolean =
+    previous != null && now >= previous && now - previous < 180L
+
+internal fun menuToolShouldAnimate(before: JianToolPanel.Tool, after: JianToolPanel.Tool): Boolean =
+    before.key == after.key && before.enabled && after.enabled &&
+        (before.label != after.label || before.icon != after.icon || before.selected != after.selected)
 
 internal fun singleColumnMenuHeight(rowHeight: Int, toolCount: Int, preferredHeight: Int, availableHeight: Int): Int =
     minOf(rowHeight * toolCount.coerceAtLeast(1), preferredHeight.coerceAtLeast(rowHeight), availableHeight.coerceAtLeast(0))

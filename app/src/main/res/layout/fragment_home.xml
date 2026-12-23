@@ -31,7 +31,7 @@
                 android:paddingHorizontal="22dp"
                 android:paddingVertical="12dp">
 
-                <ImageView android:layout_width="68dp" android:layout_height="68dp" android:layout_marginBottom="13dp" android:importantForAccessibility="no" app:srcCompat="@drawable/jian_browser_launcher"/>
+                <ImageView android:layout_width="68dp" android:layout_height="68dp" android:layout_marginBottom="13dp" android:importantForAccessibility="no" app:srcCompat="@drawable/jian_browser_brand_mark"/>
 
                 <TextView
                     android:id="@+id/app_name"

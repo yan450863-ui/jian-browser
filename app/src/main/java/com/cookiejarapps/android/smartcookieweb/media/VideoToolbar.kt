@@ -170,9 +170,11 @@ internal class VideoToolbar(private val toolbar: BrowserToolbar, private val pag
         update(0)
     }
 
-    fun toggle() {
+    fun toggle(showFeedback: Boolean = true) {
         media.setActive(!media.enabled.value)
-        Toast.makeText(context, if (media.enabled.value) "嗅探已开启，长按可查看资源" else "嗅探已关闭", Toast.LENGTH_SHORT).show()
+        if (showFeedback) {
+            Toast.makeText(context, if (media.enabled.value) "嗅探已开启，长按可查看资源" else "嗅探已关闭", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun open() {

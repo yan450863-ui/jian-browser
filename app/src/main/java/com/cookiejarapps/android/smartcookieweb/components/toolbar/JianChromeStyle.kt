@@ -87,6 +87,31 @@ internal object JianChromeStyle {
         }
     }
 
+    /** Reserve the original badge slot without introducing a visible background layer. */
+    fun plainBadge(
+        context: Context,
+        drawable: Int,
+        enabled: Boolean,
+        compact: Boolean,
+        iconSize: Int = 24,
+        selected: Boolean = false,
+    ): LayerDrawable? {
+        val icon = ContextCompat.getDrawable(context, drawable)?.mutate() ?: return null
+        val ink = when {
+            !enabled -> R.color.jian_browser_disabled
+            selected -> R.color.jian_browser_focus
+            else -> R.color.jian_browser_ink
+        }
+        val size = dp(context, badgeSize(compact))
+        val glyphSize = dp(context, iconSize)
+        icon.setTint(color(context, ink))
+        return LayerDrawable(arrayOf(icon)).apply {
+            setLayerSize(0, glyphSize, glyphSize)
+            setLayerGravity(0, android.view.Gravity.CENTER)
+            setBounds(0, 0, size, size)
+        }
+    }
+
     fun icon(context: Context, drawable: Int, label: String, tone: Tone? = null, iconSize: Int = 24,
         click: () -> Unit) = ImageButton(context).apply {
         val source = ContextCompat.getDrawable(context, drawable)!!
