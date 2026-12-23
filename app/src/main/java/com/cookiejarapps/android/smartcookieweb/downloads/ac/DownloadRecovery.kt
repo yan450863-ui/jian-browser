@@ -2,6 +2,7 @@
 package com.cookiejarapps.android.smartcookieweb.downloads.ac
 
 import android.content.Context
+import com.cookiejarapps.android.smartcookieweb.downloads.TransferStats
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadFailures
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadRenamer
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadRenameJournal
@@ -67,12 +68,16 @@ internal class DownloadRecovery(
             is DownloadAction.AddDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)
             is DownloadAction.UpdateDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)
             is DownloadAction.RemoveDownloadAction -> {
+                TransferStats.forget(context, action.downloadId)
                 sources.remove(action.downloadId)
                 MediaDownloads.forget(context, action.downloadId)
             }
             is DownloadAction.RemoveAllDownloadsAction -> {
                 sources.removeAll()
-                removedIds.forEach { MediaDownloads.forget(context, it) }
+                removedIds.forEach {
+                    TransferStats.forget(context, it)
+                    MediaDownloads.forget(context, it)
+                }
             }
             else -> Unit
         }

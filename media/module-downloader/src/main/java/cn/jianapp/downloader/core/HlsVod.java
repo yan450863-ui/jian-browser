@@ -60,6 +60,7 @@ public final class HlsVod {
     public interface Transport {
         Response open(URI target, long offset, long length, boolean playlist) throws IOException;
         default void onMediaPlaylist(URI uri, byte[] bytes) {}
+        default void onParts(int verified, int total) {}
     }
     public interface Control { void check() throws InterruptedIOException; }
     public interface Progress { void onProgress(long downloaded, long total); }
@@ -139,6 +140,8 @@ public final class HlsVod {
 
         long total = parsed.knownTotal();
         long downloaded = state.completedBytes();
+        int verified = 0;
+        transport.onParts(verified, parsed.resources.size());
         notifyProgress(progress, downloaded, total);
 
         for (Resource resource : parsed.resources.values()) {
@@ -150,6 +153,7 @@ public final class HlsVod {
                     resource.length = previous.length;
                     long known = parsed.knownTotal();
                     if (known >= 0) total = known;
+                    transport.onParts(++verified, parsed.resources.size());
                     notifyProgress(progress, state.completedBytes(), total);
                     continue;
                 }
@@ -171,6 +175,7 @@ public final class HlsVod {
             long known = parsed.knownTotal();
             if (known >= 0) total = known;
             downloaded = state.completedBytes();
+            transport.onParts(++verified, parsed.resources.size());
             notifyProgress(progress, downloaded, total);
         }
 

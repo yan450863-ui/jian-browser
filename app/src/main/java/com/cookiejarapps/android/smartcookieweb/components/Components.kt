@@ -143,7 +143,9 @@ open class Components(private val applicationContext: Context) {
 
     val dateTimeProvider by lazy { DefaultDateTimeProvider() }
 
-    val downloadFileUtils: DownloadFileUtils by lazy { DefaultDownloadFileUtils(applicationContext) }
+    val downloadFileUtils: DownloadFileUtils by lazy { DefaultDownloadFileUtils(applicationContext) {
+        com.cookiejarapps.android.smartcookieweb.downloads.DownloadFolder.location(applicationContext)
+    } }
 
     val preferences: SharedPreferences =
             applicationContext.getSharedPreferences(BROWSER_PREFERENCES, Context.MODE_PRIVATE)

@@ -77,6 +77,7 @@ import com.cookiejarapps.android.smartcookieweb.downloads.ac.ext.addCompletedDow
 import com.cookiejarapps.android.smartcookieweb.downloads.ac.ext.isScheme
 import com.cookiejarapps.android.smartcookieweb.downloads.ac.ext.withResponse
 import mozilla.components.feature.downloads.filewriter.DownloadFileWriter
+import com.cookiejarapps.android.smartcookieweb.downloads.TransferStats
 import mozilla.components.support.base.android.NotificationsDelegate
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.kotlin.sanitizeURL
@@ -182,6 +183,7 @@ abstract class JianFetchDownloadService : Service() {
             if (status == DOWNLOADING) {
                 downloadJobState.notifiedStopped = false
             }
+            TransferStats.status(context, downloadJobState.state, status)
             downloadJobState.status = status
             updateDownloadState(downloadJobState.state.copy(status = status, currentBytesCopied = downloadJobState.currentBytesCopied))
         }
@@ -342,7 +344,8 @@ abstract class JianFetchDownloadService : Service() {
         // Create a new job and add it, with its downloadState to the map
         val downloadJobState =
             DownloadJobState(
-                state = download.copy(status = actualStatus, notificationId = foregroundServiceId),
+                state = download.copy(status = actualStatus, notificationId = foregroundServiceId,
+                    directoryPath = if (download.status == INITIATED) downloadFileUtils.currentDownloadLocation else download.directoryPath),
                 foregroundServiceId = foregroundServiceId,
                 status = actualStatus,
             )

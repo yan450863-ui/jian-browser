@@ -104,6 +104,10 @@ internal class BrowserVod(private val task: DownloadState) : HlsVod.Transport {
         }
     }
 
+    override fun onParts(verified: Int, total: Int) {
+        com.cookiejarapps.android.smartcookieweb.downloads.TransferStats.parts(task.id, verified, total)
+    }
+
     override fun onMediaPlaylist(uri: URI, bytes: ByteArray) { manifest = mediaDigest(bytes) }
 
     override fun open(target: URI, offset: Long, length: Long, playlist: Boolean): HlsVod.Response {
