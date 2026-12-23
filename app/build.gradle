@@ -16,6 +16,9 @@ def mediaSources = tasks.register('syncJianMediaSources', Sync) {
         include 'cn/jianapp/LocalHls.java', 'cn/jianapp/HlsConverter.java', 'cn/jianapp/HlsOutput.java'
     }
     from(new File(mediaRoot, 'module-player/src/restored/java')) { include 'com/simpleplayer/app/PlaybackRules.java' }
+    from(rootProject.file('media/module-player/src/restored/java')) {
+        include 'com/simpleplayer/app/VideoPlaybackModule.java', 'com/simpleplayer/app/ZoomState.java'
+    }
     into(layout.buildDirectory.dir('generated/jianMedia/java'))
 }
 def useEcosystemSigning = providers.gradleProperty('jianEcosystemSigning').orNull == 'true'

@@ -20,12 +20,12 @@ import android.os.Bundle
 import android.text.Layout
 import android.text.format.DateUtils
 import android.util.Rational
-import android.view.GestureDetector
+import com.simpleplayer.app.VideoPlaybackModule
+import com.simpleplayer.app.ZoomState
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
-import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -81,7 +81,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private lateinit var stage: FrameLayout
     private lateinit var surface: SurfaceView
     private lateinit var subtitles: SubtitleView
-    private lateinit var seekFeedback: ImageView
     private lateinit var status: TextView
     private lateinit var controls: LinearLayout
     private lateinit var timelineRow: LinearLayout
@@ -118,7 +117,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private var subtitleAvailable = false
     private var downloadAvailable = false
     private var qualityDialog: AlertDialog? = null
-    private var speedDialog: AlertDialog? = null
+    private var choicePopup: android.widget.PopupWindow? = null
     private var audioDialog: AlertDialog? = null
     private var subtitleDialog: AlertDialog? = null
     private var downloadDialog: AlertDialog? = null
@@ -146,7 +145,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private var subtitlesOff = false
     private var pipActions: PipActions? = null
     private val liveWindow = Timeline.Window()
-    private val hideSeekFeedback = Runnable { seekFeedback.isVisible = false }
     private val timelineTick = Runnable { renderTimeline() }
     private val speedFormatter by lazy { NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 } }
 
@@ -171,7 +169,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private var showingControls = true
     private val landscape get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val hideControls = Runnable {
-        if (player?.isPlaying == true && moreMenu == null && !dragging && !isInPictureInPictureMode &&
+        if (player?.isPlaying == true && moreMenu == null && choicePopup == null && held == 0 && !dragging && !isInPictureInPictureMode &&
             !getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled) {
             showingControls = false
             syncChrome()
@@ -188,7 +186,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private val immersive get() = local || landscape
     private lateinit var rotateButton: ImageView
     private lateinit var scrubLabel: TextView
-    private var crop = false
     private var loop = false
     private var lastImmersive: Boolean? = null
     private val overlayContext by lazy {
@@ -231,6 +228,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         rotateButton.setImageResource(if (landscape) R.drawable.jian_chrome_fullscreen_exit else R.drawable.jian_chrome_fullscreen)
         rotateButton.contentDescription = if (landscape) "切换竖屏" else "切换横屏"
+        resetZoom.isVisible = zoom.isTransformed && showingControls && !pipMode && !locked
         lockButton.isVisible = immersive && showingControls && !pipMode
         val lockLabel = if (locked) "解锁" else "锁定"
         if (lockButton.contentDescription != lockLabel) {
@@ -256,6 +254,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        cancelGestures()
+        choicePopup?.dismiss()
         super.onConfigurationChanged(newConfig)
         if (::infoPanel.isInitialized) {
             controls.requestLayout()
@@ -293,7 +293,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        crop = savedInstanceState?.getBoolean("crop") ?: false
+        aspectMode = savedInstanceState?.getInt("aspectMode") ?: 0
+        holdSpeed = preferences.getFloat("hold", 2f).takeIf { it in HOLD_SPEEDS } ?: 2f
+        jumpSeconds = PlaybackRules.validJump(preferences.getInt("jump", 10))
         loop = savedInstanceState?.getBoolean("loop") ?: false
         local = intent.data?.scheme == "content"
         hls = !local && intent.getBooleanExtra(IS_HLS, false)
@@ -316,7 +318,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         preview = PreviewSource(applicationContext, source, sourceReferrer)
         if (!local) PreviewCache.watch(this)
         playOnStart = savedInstanceState?.getBoolean(PLAY, true) ?: true
-        preferredSpeed = savedInstanceState?.getFloat(SPEED, 1f)?.takeIf { it in SPEEDS } ?: 1f
+        preferredSpeed = (savedInstanceState?.getFloat(SPEED, 1f) ?: preferences.getFloat("speed", 1f)).takeIf { it in SPEEDS } ?: 1f
         muted = savedInstanceState?.getBoolean(MUTED) ?: false
         subtitlesOff = savedInstanceState?.getBoolean(SUBTITLES_OFF) ?: false
         val size = JianChromeStyle.dp(this, 48)
@@ -325,22 +327,10 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             setUserDefaultStyle()
             setUserDefaultTextSize()
         }
-        val seekTone = JianChromeStyle.Tone.Reading
-        seekFeedback = ImageView(this).apply {
-            background = JianChromeStyle.background(this@HlsPlaybackActivity, radius = 16, tone = seekTone)
-            imageTintList = ColorStateList.valueOf(getColor(seekTone.ink))
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            isVisible = false
-        }
         stage = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(subtitles, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-            addView(seekFeedback, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-            // A single tap in the letterbox can reveal hidden controls. Seek gestures stay on the video.
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            setOnClickListener { if (!isInPictureInPictureMode && !showingControls) reveal() }
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitVideo() }
         }
         attachVideoSeekGesture()
@@ -358,6 +348,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             isVisible = false
         }
         timelineRow = createTimeline(size)
+        updateJumpLabels()
         liveRow = createLiveRow(size)
         fun icon(drawable: Int, label: Int, click: () -> Unit) =
             JianChromeStyle.icon(this, drawable, getString(label), click = click)
@@ -429,7 +420,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         rotateButton = rotate
         listOf(mute, rotate).forEach { it.imageTintList = ColorStateList.valueOf(Color.WHITE) }
-        speedButton = label("倍速", Color.WHITE, 14, ::chooseSpeed).apply {
+        speedButton = label("倍速", Color.WHITE, 16, ::chooseSpeed).apply {
+            setOnLongClickListener { chooseHold(it); true }
             setPadding(dp(8), 0, dp(8), 0)
             minimumWidth = size
             setSingleLine()
@@ -480,6 +472,13 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             tile(0xb0000000.toInt(), 12)
             isVisible = false
         }
+        resetZoom = label("还原缩放", Color.WHITE, 14) {
+            zoom.reset()
+            applyZoom()
+            reveal()
+        }.apply { tile(0x80000000.toInt(), 20); isVisible = false }
+        stage.addView(resetZoom, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(66) })
+        surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyZoom() }
         stage.addView(scrubLabel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         stage.addView(centerButtons, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         stage.addView(bottomBar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -529,6 +528,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         infoPanel = android.widget.ScrollView(this).apply { addView(panel) }
         lockButton = JianChromeStyle.icon(this, R.drawable.jian_player_lock, "锁定") {
+            cancelGestures()
             locked = !locked
             reveal()
         }.apply {
@@ -734,8 +734,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 current.prepare()
                 current.play()
             }
-            PlaybackControl.Back -> current.seekBack()
-            PlaybackControl.Forward -> current.seekForward()
+            PlaybackControl.Back -> jump(current, PlaybackRules.LEFT)
+            PlaybackControl.Forward -> jump(current, PlaybackRules.RIGHT)
         }
         render()
     }
@@ -744,108 +744,159 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         !failed && isOnDemand(current) && current.isCurrentMediaItemSeekable && current.duration > 0 &&
             current.isCommandAvailable(Player.COMMAND_SEEK_BACK) && current.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)
 
-    private fun doubleTapPlayer(): Player? = player?.takeIf {
-        hasVideoFrame && !dragging && seekableDuration(it) != null && canSkipOnDemand(it) &&
-            (it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_ENDED)
+    private val preferences by lazy { getSharedPreferences("video_controls", MODE_PRIVATE) }
+    private var holdSpeed = 2f
+    private var jumpSeconds = 10
+    private var aspectMode = 0
+    private val zoom = ZoomState()
+    private lateinit var gestures: VideoPlaybackModule
+    private lateinit var resetZoom: TextView
+    private var held = 0
+    private var wasPlaying = false
+    private var holdStart = 0L
+    private var holdPosition = 0
+    private var scrubbing = false
+    private var scrubStart = 0
+    private var scrubTarget = 0
+    private val clearHint = Runnable {
+        scrubLabel.isVisible = false
+        syncChrome()
+    }
+
+    private fun hint(message: String, temporary: Boolean = true) {
+        scrubLabel.removeCallbacks(clearHint)
+        scrubLabel.text = message
+        scrubLabel.isVisible = true
+        centerButtons.isVisible = false
+        if (temporary) scrubLabel.postDelayed(clearHint, 800)
+    }
+
+    private val rewind = object : Runnable {
+        override fun run() {
+            val current = player ?: return
+            if (held != PlaybackRules.LEFT || failed) return
+            val target = PlaybackRules.rewindPosition(holdPosition, android.os.SystemClock.uptimeMillis() - holdStart, holdSpeed)
+            current.seekTo(target.toLong())
+            hint("快退 " + speedLabel(holdSpeed) + "  ·  " + PlaybackRules.time(target.toLong()), false)
+            if (target > 0) stage.postDelayed(this, 180)
+        }
+    }
+
+    private fun finishTemporaryPlayback(commit: Boolean) {
+        if (held == 0 && !scrubbing) return
+        val restoreSpeed = held == PlaybackRules.RIGHT
+        val seek = scrubbing && commit
+        held = 0
+        scrubbing = false
+        dragging = false
+        stage.removeCallbacks(rewind)
+        scrubLabel.isVisible = false
+        player?.let { current ->
+            if (restoreSpeed && canSetOnDemandSpeed(current)) current.setPlaybackSpeed(preferredSpeed)
+            if (seek && seekableDuration(current) != null) current.seekTo(scrubTarget.toLong())
+            if (!failed) current.playWhenReady = wasPlaying
+        }
+        render()
+    }
+
+    private fun cancelGestures() {
+        if (!::gestures.isInitialized) return
+        gestures.cancel()
+        finishTemporaryPlayback(false)
+        scrubLabel.removeCallbacks(clearHint)
+        scrubLabel.isVisible = false
+    }
+
+    private fun applyZoom() {
+        val pipMode = isInPictureInPictureMode
+        zoom.clamp(surface.width.toFloat(), surface.height.toFloat(), stage.width.toFloat(), stage.height.toFloat())
+        surface.scaleX = if (pipMode) 1f else zoom.scale
+        surface.scaleY = surface.scaleX
+        surface.translationX = if (pipMode) 0f else zoom.x
+        surface.translationY = if (pipMode) 0f else zoom.y
+        resetZoom.isVisible = zoom.isTransformed && !pipMode && !locked && showingControls
     }
 
     private fun attachVideoSeekGesture() {
-        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
-        val listener = object : GestureDetector.SimpleOnGestureListener() {
-            private var tapPlayer: Player? = null
-            var doubleTapPlayer: Player? = null
-            private var firstX = 0f
-            private var secondX = 0f
-            private var secondY = 0f
-
-            override fun onDown(event: MotionEvent): Boolean {
-                target = null
-                scrubLabel.isVisible = false
-                tapPlayer = if (locked) null else this@HlsPlaybackActivity.doubleTapPlayer()
-                return true
-            }
-
-            var target: Long? = null
-            private var origin = 0L
-            fun cancelSwipe() { tapPlayer = null; finishSwipe(false) }
-
-            override fun onScroll(first: MotionEvent?, event: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-                val current = tapPlayer ?: return false
-                if (first == null || locked || event.pointerCount != 1 || current !== player || isInPictureInPictureMode) return false
-                val dx = event.rawX - first.rawX
-                if (target == null) {
-                    if (kotlin.math.abs(dx) < maxOf(2 * touchSlop.toFloat(), kotlin.math.abs(event.rawY - first.rawY) * 1.5f)) return false
-                    origin = current.currentPosition
-                }
-                val duration = seekableDuration(current) ?: return false
-                val at = swipePosition(origin, duration, dx, stage.width)
-                target = at
-                scrubLabel.text = PlaybackRules.time(at) + "  /  " + PlaybackRules.time(duration)
-                scrubLabel.isVisible = true
-                centerButtons.isVisible = false
-                stage.removeCallbacks(hideControls)
-                return true
-            }
-
-            fun finishSwipe(commit: Boolean) {
-                val at = target ?: return
-                target = null
-                scrubLabel.isVisible = false
-                if (commit && !locked && tapPlayer === player && seekableDuration(player) != null) player?.seekTo(at)
-                reveal()
-            }
-
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+        val touch = View(this).apply {
+            contentDescription = "双击中间播放或暂停，左右双击跳转，长按快退或加速，左滑区调亮度，右滑区调音量，双指缩放"
+        }
+        stage.addView(touch, FrameLayout.LayoutParams(-1, -1))
+        gestures = VideoPlaybackModule(this, touch, object : VideoPlaybackModule.Host {
+            override fun enabled() = !locked && !isInPictureInPictureMode && player != null &&
+                hasWindowFocus() && !isFinishing && resumeDialog == null
+            override fun holding() = held != 0
+            override fun canSeek() = hasVideoFrame && !dragging && seekableDuration(player) != null &&
+                player?.let(::isOnDemand) == true
+            override fun position() = player?.currentPosition?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0
+            override fun duration() = seekableDuration(player)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+            override fun tap() {
+                if (isInPictureInPictureMode) return
                 if (showingControls) { showingControls = false; syncChrome() } else reveal()
-                return true
             }
-
-            override fun onDoubleTap(event: MotionEvent): Boolean {
-                firstX = event.x
-                doubleTapPlayer = tapPlayer
-                return true
+            override fun doubleTap(zone: Int) {
+                val current = player ?: return
+                if (zone == PlaybackRules.CENTER) performPlaybackControl(current, playbackControl(current))
+                else if (canSeek()) jump(current, zone)
             }
-
-            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        secondX = event.x
-                        secondY = event.y
-                    }
-                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                        val deltaX = event.x - secondX
-                        val deltaY = event.y - secondY
-                        if (deltaX * deltaX + deltaY * deltaY > touchSlop * touchSlop) doubleTapPlayer = null
-                        if (event.actionMasked == MotionEvent.ACTION_UP) {
-                            val current = doubleTapPlayer
-                            doubleTapPlayer = null
-                            if (current != null && current === this@HlsPlaybackActivity.doubleTapPlayer() &&
-                                event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout() &&
-                                secondY in 0f..<surface.height.toFloat() && event.y in 0f..<surface.height.toFloat()
-                            ) {
-                                hlsDoubleTapForward(surface.width, firstX, secondX, event.x)?.let { forward ->
-                                    val control = if (forward) PlaybackControl.Forward else PlaybackControl.Back
-                                    performPlaybackControl(current, control)
-                                    seekFeedback.setImageResource(control.icon)
-                                    seekFeedback.isVisible = true
-                                    seekFeedback.removeCallbacks(hideSeekFeedback)
-                                    seekFeedback.postDelayed(hideSeekFeedback, 650)
-                                }
-                            }
-                        }
-                    }
+            override fun beginHold(zone: Int) {
+                val current = player ?: return
+                if (zone == PlaybackRules.CENTER || holding() || !canSeek() || !canSetOnDemandSpeed(current)) return
+                if (zone == PlaybackRules.RIGHT && current.playbackState == Player.STATE_ENDED) return
+                wasPlaying = current.playWhenReady && current.playbackState != Player.STATE_ENDED
+                held = zone
+                keepControls()
+                if (zone == PlaybackRules.RIGHT) {
+                    current.setPlaybackSpeed(holdSpeed)
+                    current.play()
+                    hint("加速播放 " + speedLabel(holdSpeed), false)
+                } else {
+                    current.pause()
+                    holdPosition = position()
+                    holdStart = android.os.SystemClock.uptimeMillis()
+                    stage.post(rewind)
                 }
-                return true
             }
-        }
-        val detector = GestureDetector(this, listener)
-        surface.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.pointerCount > 1) listener.doubleTapPlayer = null
-            val handled = detector.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP) listener.finishSwipe(true)
-            else if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.pointerCount > 1) listener.cancelSwipe()
-            handled
-        }
+            override fun finishHold() { if (holding()) finishTemporaryPlayback(false) }
+            override fun beginScrub() {
+                val current = player ?: return
+                scrubStart = position()
+                scrubTarget = scrubStart
+                scrubbing = true
+                dragging = true
+                wasPlaying = current.playWhenReady && current.playbackState != Player.STATE_ENDED
+                current.pause()
+                keepControls()
+            }
+            override fun previewScrub(target: Int) {
+                scrubTarget = target
+                val delta = (target - scrubStart) / 1000f
+                showTime(target.toLong(), duration().toLong())
+                timeline.progress = (target.toDouble() / duration().coerceAtLeast(1) * TIMELINE_STEPS).toInt()
+                hint(String.format(Locale.ROOT, "%+.1f 秒  ·  %s", delta, PlaybackRules.time(target.toLong())), false)
+            }
+            override fun finishScrub(commit: Boolean) { if (scrubbing) finishTemporaryPlayback(commit) }
+            override fun pinch(factor: Float, px: Float, py: Float, x: Float, y: Float) {
+                if (!hasVideoFrame) return
+                zoom.update(factor, px, py, x, y)
+                applyZoom()
+                hint("缩放 " + (zoom.scale * 100).roundToInt() + "%", true)
+            }
+            override fun keepControls() { stage.removeCallbacks(hideControls) }
+            override fun scheduleHide() {
+                stage.removeCallbacks(hideControls)
+                stage.postDelayed(hideControls, 3600)
+            }
+            override fun hint(text: String, temporary: Boolean) = this@HlsPlaybackActivity.hint(text, temporary)
+        })
+    }
+
+    private fun jump(current: Player, direction: Int) {
+        val duration = current.duration.takeIf { it > 0 && isOnDemand(current) } ?: return
+        if (!current.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return
+        val at = (current.currentPosition + direction * jumpSeconds * 1000L).coerceIn(0L, duration)
+        current.seekTo(at)
+        if (!isInPictureInPictureMode) hint((if (direction < 0) "快退 " else "快进 ") + jumpSeconds + " 秒  ·  " + PlaybackRules.time(at))
     }
 
     private fun enterPip(): Boolean {
@@ -993,8 +1044,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         seekForward = skipButton(PlaybackControl.Forward)
         elapsed = TextView(this).apply {
             gravity = Gravity.START
-            textSize = 13f
-            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 15f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
+            fontFeatureSettings = "tnum"
             setTextColor(getColor(R.color.jian_browser_muted))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -1300,21 +1352,107 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             controls.requestLayout()
             bottomBar.requestLayout()
         }
-        if (!visible) speedDialog?.dismiss()
+        if (inPip || failed) choicePopup?.dismiss()
+    }
+
+    private fun showChoices(anchor: View, labels: List<String>, active: Int, widthDp: Int, select: (Int) -> Unit) {
+        if (isInPictureInPictureMode || isFinishing || !anchor.isShown) return
+        choicePopup?.dismiss()
+        fun dp(value: Int) = JianChromeStyle.dp(this, value)
+        val point = IntArray(2)
+        anchor.getLocationInWindow(point)
+        val windowView = window.decorView
+        val width = dp(widthDp).coerceAtMost(windowView.width)
+        val rowHeight = maxOf(dp(42), (resources.displayMetrics.scaledDensity * 24).roundToInt())
+        val above = point[1] > windowView.height / 2
+        val available = if (above) point[1] else windowView.height - point[1] - anchor.height
+        val visibleRows = minOf(rowHeight * labels.size, rowHeight * 9 / 2)
+        val height = minOf(visibleRows + dp(8), available - dp(16)).coerceAtLeast(rowHeight)
+        val left = (point[0] + (anchor.width - width) / 2).coerceIn(0, windowView.width - width)
+        val top = if (above) point[1] - height - dp(4) else point[1] + anchor.height + dp(4)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        val scroll = android.widget.ScrollView(this).apply {
+            tile(0xf21d2025.toInt(), 10)
+            addView(column)
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val popup = android.widget.PopupWindow(scroll, width, height, true).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            inputMethodMode = android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED
+            animationStyle = 0
+            setOnDismissListener {
+                choicePopup = null
+                if (!isFinishing && !isInPictureInPictureMode) reveal()
+            }
+        }
+        labels.forEachIndexed { index, value ->
+            column.addView(TextView(this).apply {
+                text = value
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setSingleLine()
+                isSelected = index == active
+                setTextColor(if (isSelected) 0xffc4dfff.toInt() else Color.WHITE)
+                if (isSelected) {
+                    tile(0x596483a5, 7)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                }
+                setOnClickListener { popup.dismiss(); select(index) }
+            }, LinearLayout.LayoutParams(-1, rowHeight))
+        }
+        stage.removeCallbacks(hideControls)
+        choicePopup = popup
+        scroll.pivotY = if (above) height.toFloat() else 0f
+        scroll.scaleY = 0.7f
+        scroll.alpha = 0f
+        popup.showAtLocation(windowView, Gravity.TOP or Gravity.LEFT, left, top)
+        scroll.post {
+            scroll.scrollTo(0, (active * rowHeight - (height - rowHeight) / 2).coerceAtLeast(0))
+            scroll.animate().scaleY(1f).alpha(1f).setDuration(130).start()
+        }
     }
 
     private fun chooseSpeed() {
         val current = player ?: return
-        if (isInPictureInPictureMode || !canSetOnDemandSpeed(current) || speedDialog?.isShowing == true) return
-        speedDialog = MaterialAlertDialogBuilder(overlayContext).setTitle(R.string.jian_playback_choose_rate)
-            .setSingleChoiceItems(SPEEDS.map(::speedLabel).toTypedArray(), SPEEDS.indexOf(current.playbackParameters.speed)) { dialog, index ->
-                dialog.dismiss()
-                val selected = SPEEDS.getOrNull(index) ?: return@setSingleChoiceItems
-                if (player !== current || isInPictureInPictureMode || !canSetOnDemandSpeed(current)) return@setSingleChoiceItems
-                preferredSpeed = selected
+        if (!canSetOnDemandSpeed(current)) return
+        val anchor = if (speedButton.isShown) speedButton else more
+        showChoices(anchor, SPEEDS.map(::speedLabel), SPEEDS.indexOf(current.playbackParameters.speed), 92) { index ->
+            if (player === current && canSetOnDemandSpeed(current)) {
+                preferredSpeed = SPEEDS[index]
+                preferences.edit().putFloat("speed", preferredSpeed).apply()
                 restoreSpeed = false
-                current.setPlaybackSpeed(selected)
-            }.setNegativeButton(android.R.string.cancel, null).show()
+                current.setPlaybackSpeed(preferredSpeed)
+            }
+        }
+    }
+
+    private fun chooseHold(anchor: View) {
+        showChoices(anchor, HOLD_SPEEDS.map(::speedLabel), HOLD_SPEEDS.indexOf(holdSpeed), 92) {
+            holdSpeed = HOLD_SPEEDS[it]
+            preferences.edit().putFloat("hold", holdSpeed).apply()
+            hint("长按 " + speedLabel(holdSpeed))
+        }
+    }
+
+    private fun chooseJump() {
+        val values = listOf(10, 20, 30, 60)
+        showChoices(more, values.map { "$it 秒" }, values.indexOf(jumpSeconds), 96) {
+            jumpSeconds = values[it]
+            preferences.edit().putInt("jump", jumpSeconds).apply()
+            updateJumpLabels()
+            hint("双击跳转 $jumpSeconds 秒")
+        }
+    }
+
+    private fun updateJumpLabels() {
+        seekBack.contentDescription = "快退 $jumpSeconds 秒"
+        seekForward.contentDescription = "快进 $jumpSeconds 秒"
+        seekBack.tooltipText = seekBack.contentDescription
+        seekForward.tooltipText = seekForward.contentDescription
     }
 
     private fun canToggleMute(current: Player): Boolean =
@@ -1358,10 +1496,25 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (!more.isVisible || isInPictureInPictureMode) return
         moreMenu?.dismiss()
         moreMenu = PopupMenu(overlayContext, more, Gravity.END).apply {
-            menu.add(if (crop) "适应画面" else "铺满屏幕（裁切）").setOnMenuItemClickListener {
-                crop = !crop
-                fitVideo()
-                reveal()
+            menu.add("画面比例   " + ASPECTS[aspectMode]).setOnMenuItemClickListener {
+                showChoices(more, ASPECTS, aspectMode, 156) { index ->
+                    aspectMode = index
+                    zoom.reset()
+                    fitVideo()
+                    applyZoom()
+                }
+                true
+            }
+            if (speedAvailable) {
+                menu.add("长按倍速   " + speedLabel(holdSpeed)).setOnMenuItemClickListener { chooseHold(more); true }
+            }
+            if (seekableDuration(player) != null) {
+                menu.add("双击跳转   $jumpSeconds 秒").setOnMenuItemClickListener { chooseJump(); true }
+            }
+            menu.add("手势说明").setOnMenuItemClickListener {
+                MaterialAlertDialogBuilder(overlayContext).setTitle("播放手势")
+                    .setMessage("左侧上下滑动调亮度，右侧调音量。\n横滑预览进度，松手跳转。\n双击中间播放或暂停，双击左右跳转。\n长按左侧快退，右侧加速，松手恢复。\n双指缩放或移动画面，点还原缩放复位。")
+                    .setPositiveButton("知道了", null).show()
                 true
             }
             player?.takeIf { isOnDemand(it) && it.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE) }?.let { current ->
@@ -1441,10 +1594,16 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
 
     private fun fitVideo() {
         if (stage.width <= 0 || stage.height <= 0) return
-        val aspect = videoAspect() ?: return
-        val fill = crop && !isInPictureInPictureMode
+        val mode = if (isInPictureInPictureMode) 0 else aspectMode
+        val aspect = when (mode) {
+            2 -> 16.0 / 9
+            3 -> 4.0 / 3
+            4 -> stage.width.toDouble() / stage.height
+            else -> videoAspect() ?: return
+        }
+        val fill = mode == 1
         val fitted = (stage.height * aspect).toInt().coerceAtLeast(1)
-        val w = if (fill) maxOf(stage.width, fitted) else minOf(stage.width, fitted)
+        val w = if (mode == 4) stage.width else if (fill) maxOf(stage.width, fitted) else minOf(stage.width, fitted)
         val h = (w / aspect).toInt().coerceAtLeast(1)
         for (view in listOf(surface, subtitles)) {
             val width = if (view === surface) w else minOf(w, stage.width)
@@ -1465,8 +1624,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (inPip || failed) {
             locked = false
             scrubLabel.isVisible = false
-            seekFeedback.removeCallbacks(hideSeekFeedback)
-            seekFeedback.isVisible = false
         }
         if (current?.isPlaying != true) showingControls = true
         if (current?.playbackState == Player.STATE_ENDED) locked = false
@@ -1535,7 +1692,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        cancelGestures()
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        applyZoom()
         if (isInPictureInPictureMode) {
             moreMenu?.dismiss()
             downloadDialog?.dismiss()
@@ -1546,24 +1705,26 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(window.decorView)
     }
 
+    override fun onPause() {
+        cancelGestures()
+        super.onPause()
+    }
+
     override fun onStop() {
+        cancelGestures()
         pipActions?.release()
         pipActions = null
         moreMenu?.dismiss()
         moreMenu = null
         qualityDialog?.dismiss()
         qualityDialog = null
-        speedDialog?.dismiss()
-        speedDialog = null
+        choicePopup?.dismiss()
+        choicePopup = null
         audioDialog?.dismiss()
         audioDialog = null
         subtitleDialog?.dismiss()
         subtitleDialog = null
         if (::subtitles.isInitialized) subtitles.setCues(emptyList())
-        if (::seekFeedback.isInitialized) {
-            seekFeedback.removeCallbacks(hideSeekFeedback)
-            seekFeedback.isVisible = false
-        }
         downloadDialog?.dismiss()
         downloadDialog = null
         if (::timeline.isInitialized) timeline.removeCallbacks(timelineTick)
@@ -1592,7 +1753,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val current = player
         val snapshot = hlsPlaybackSnapshot(resumePoint != null, position, playOnStart,
             current?.currentPosition ?: position, current?.let { it.playWhenReady && !failed } ?: playOnStart, current?.isCurrentMediaItemLive == true)
-        outState.putBoolean("crop", crop)
+        outState.putInt("aspectMode", aspectMode)
         outState.putBoolean("loop", loop)
         outState.putLong(POSITION, snapshot.position)
         outState.putBoolean(PLAY, snapshot.playOnStart)
@@ -1622,7 +1783,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         private const val SEEK_INTERVAL_MS = 10_000L
         private const val TIMELINE_STEPS = 10_000
         private const val LIVE_POSITION_TOLERANCE_MS = 3_000L
-        private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+        private val HOLD_SPEEDS = listOf(1.5f, 2f, 3f, 4f, 5f)
+        private val ASPECTS = listOf("原始比例", "裁切铺满", "拉伸至 16:9", "拉伸至 4:3", "拉伸铺满")
 
         fun open(context: Context, item: MediaSniffer.Candidate, title: String?, positionMs: Long = 0, related: List<MediaSniffer.Candidate> = emptyList(), height: Int = defaultQuality(context)): Boolean {
             val url = JianDownloadHandoff.publicUrl(item.url, false) ?: return false
@@ -1656,12 +1819,6 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         fun localIntent(context: Context, uri: Uri, name: String?): Intent =
             Intent(context, HlsPlaybackActivity::class.java).setData(uri).putExtra(FILE_NAME, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-}
-
-internal fun swipePosition(origin: Long, duration: Long, dx: Float, width: Int): Long {
-    if (duration <= 0 || width <= 0) return origin
-    val delta = dx.toDouble() / width * minOf(duration, 120_000L)
-    return (origin + delta.toLong()).coerceIn(0L, duration)
 }
 
 internal enum class LocalVideoOrientation { Portrait, Landscape }
@@ -1702,14 +1859,6 @@ internal fun hlsPlaybackSnapshot(waiting: Boolean, storedPosition: Long, storedP
 
 internal fun hlsShouldSaveProgress(local: Boolean, waiting: Boolean, failed: Boolean, live: Boolean, timelineKnown: Boolean) =
     !local && !waiting && !failed && !live && timelineKnown
-
-internal fun hlsDoubleTapForward(width: Int, firstX: Float, secondX: Float, releaseX: Float): Boolean? {
-    val rightEdge = width.toFloat()
-    if (firstX !in 0f..<rightEdge || secondX !in 0f..<rightEdge || releaseX !in 0f..<rightEdge) return null
-    val midpoint = rightEdge / 2f
-    val forward = firstX >= midpoint
-    return forward.takeIf { (secondX >= midpoint) == forward && (releaseX >= midpoint) == forward }
-}
 
 internal const val HLS_PIP_ASPECT_SCALE = 1_000
 private const val HLS_PIP_MAX_ASPECT = 2.39
