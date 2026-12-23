@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_offline_pack_start">开始收集</string>
+    <string name="jian_offline_pack_stop_short">停止</string>
+    <string name="jian_offline_pack_stop">停止收集</string>
+    <string name="jian_offline_pack_continue">继续已有资料包</string>
+    <string name="jian_offline_pack_new">新建资料包</string>
+    <string name="jian_offline_pack_start_failed">暂时无法开始收集，请打开普通资料网页或清理离线资料包。</string>
+    <string name="jian_offline_pack_waiting">等待网页 · %1$d 页</string>
+    <string name="jian_offline_pack_saving">正在保存 · %1$d 页</string>
+    <string name="jian_offline_pack_collecting">正在收集 · %1$d 页</string>
+    <string name="jian_offline_pack_outside">跨站暂停 · %1$d 页</string>
+    <string name="jian_offline_pack_paused">本页暂停 · %1$d 页</string>
+    <string name="jian_offline_pack_full">离线库已满 · %1$d 页</string>
+    <string name="jian_offline_pack_unavailable">本页无法提取 · %1$d 页</string>
+    <string name="jian_offline_pack_finished">已整理资料包，共 %1$d 页</string>
+    <string name="jian_offline_pack_open">查看资料包</string>
+    <string name="jian_offline_pack_empty">这个资料包还没有离线网页</string>
+    <string name="jian_offline_pack_title_count">%1$s · %2$d 页</string>
+    <string name="jian_offline_pack_card">资料包 · %1$d 页 · %2$s</string>
+    <string name="jian_offline_pack_search_root">搜索资料包、网页标题或网址</string>
+    <string name="jian_offline_pack_search_inside">搜索包内网页</string>
+    <string name="jian_offline_pack_root_directory">网站根目录</string>
+    <string name="jian_offline_pack_missing_link">这个子网页尚未离线保存，是否打开原网页？</string>
+    <string name="jian_offline_pack_rename">重命名资料包</string>
+    <string name="jian_offline_pack_delete">移除资料包</string>
+    <string name="jian_offline_pack_delete_note">只移除资料包及分组，网页离线副本仍保留。</string>
+    <string name="jian_offline_pack_stop_first">请先回到浏览器停止收集这个资料包。</string>
+    <string name="jian_offline_pack_remove_page">移出资料包</string>
+    <string name="jian_offline_pack_delete_copy_note">删除离线副本也会从所有资料包中移除该网页。</string>
+    <string name="jian_offline_pack_manage_pages">管理包内网页</string>
+    <string name="jian_offline_site_tools">离线网站功能</string>
+    <string name="jian_offline_site_local">离线模式</string>
+    <string name="jian_offline_site_online">联网模式</string>
+    <string name="jian_offline_site_open_bar">打开功能栏</string>
+    <string name="jian_offline_site_local_to_online">离线→联网</string>
+    <string name="jian_offline_site_online_to_local">联网→离线</string>
+    <string name="jian_offline_site_save">保存／更新</string>
+    <string name="jian_offline_site_saving">保存中</string>
+    <string name="jian_offline_site_directory">目录</string>
+    <string name="jian_offline_site_history">历史</string>
+    <string name="jian_offline_site_close_bar">关闭离线网站功能栏</string>
+    <string name="jian_offline_site_empty_list">暂无记录</string>
+</resources>

@@ -2,18 +2,59 @@
   "use strict";
   const pages = new Map();
   let night = false, enabled = false, guardVideo = true;
-  function activate(value) {
+  let scopeToken = "", attachmentToken = "", scopePage = "", foregroundTab = null, generation = 0;
+  const foreground = tabId => scopeToken && tabId >= 0 && tabId === foregroundTab;
+  function tabState(tabId) {
+    return {kind:"sniffState", night, enabled: enabled && !!foreground(tabId),
+      observe: !!foreground(tabId), guardVideo};
+  }
+  function publish(tabId) {
+    if (tabId != null) browser.tabs.sendMessage(tabId, tabState(tabId)).catch(() => {});
+  }
+  function activate(value, scope = "", attachment = "", page = "", settingsChanged = false) {
+    const previous = foregroundTab;
+    if (scope !== scopeToken) {
+      // A new document in the same native tab can retain its known JS tab binding.
+      // All candidates and pending requests are still dropped for the new document.
+      if (!scope || !attachment || attachment !== attachmentToken) foregroundTab = null;
+      scopeToken = scope;
+      attachmentToken = attachment;
+      scopePage = pageKey(page);
+      pages.clear();
+      generation++;
+    }
+    if (enabled !== value) { pages.clear(); generation++; }
     enabled = value;
-    if (!enabled) pages.clear();
-    browser.tabs.query({}).then(tabs => {
-      for (const tab of tabs) if (!tab.incognito)
-        browser.tabs.sendMessage(tab.id, {kind:"sniffState", night, enabled, guardVideo}).catch(() => {});
+    publish(previous);
+    // Night and guard settings are independent from sniffing. No request collection is enabled
+    // for background tabs, even when these settings are broadcast.
+    if (settingsChanged) browser.tabs.query({}).then(tabs => {
+      for (const tab of tabs) if (!tab.incognito) publish(tab.id);
     }).catch(() => {});
+  }
+  function bindForeground(tabId, token) {
+    if (!scopeToken || token !== scopeToken || tabId < 0) return false;
+    if (foregroundTab !== tabId) {
+      const previous = foregroundTab;
+      foregroundTab = tabId;
+      pages.clear();
+      generation++;
+      publish(previous);
+      publish(tabId);
+    }
+    return true;
   }
   function connectControl() {
     try {
       const port = browser.runtime.connectNative("jianSnifferControl");
-      port.onMessage.addListener(message => { night = message.night === true; guardVideo = message.guardVideo !== false; activate(message.enabled === true); });
+      port.onMessage.addListener(message => {
+        const settingsChanged = night !== (message.night === true) || guardVideo !== (message.guardVideo !== false);
+        night = message.night === true;
+        guardVideo = message.guardVideo !== false;
+        activate(message.enabled === true, typeof message.scope === "string" ? message.scope : "",
+          typeof message.attachment === "string" ? message.attachment : "",
+          typeof message.page === "string" ? message.page : "", settingsChanged);
+      });
       port.onDisconnect.addListener(() => { activate(false); setTimeout(connectControl, 1500); });
     } catch (_) { setTimeout(connectControl, 1500); }
   }
@@ -44,15 +85,22 @@
     if (map.size > limit) map.delete(map.keys().next().value);
   }
 
+  function makePage(url, transient = false) {
+    return {url, transient, generation, pending: new Map(), media: new Map(), pieces: new Map(), responseHints: new Map(),
+      rejected: new Map(), blob: false, protected: false};
+  }
   function reset(tabId, value) {
-    if (!enabled) return null;
+    if (!enabled || !foreground(tabId)) return null;
     const url = pageKey(value);
     pages.delete(tabId);
-    if (!url || tabId < 0) return null;
-    const page = {url, pending: new Map(), media: new Map(), pieces: new Map(), responseHints: new Map(),
-      rejected: new Map(), blob: false, protected: false};
-    boundedSet(pages, tabId, page, 32);
+    if (!url || url !== scopePage || tabId < 0) return null;
+    const page = makePage(url);
+    pages.set(tabId, page);
     return page;
+  }
+  function isCurrentPage(tabId, page) {
+    return !!foreground(tabId) && page.generation === generation &&
+      (page.transient ? !enabled : enabled && pages.get(tabId) === page);
   }
 
   function extensionKind(path) {
@@ -190,20 +238,30 @@
   }
 
   browser.webNavigation.onBeforeNavigate.addListener(event => {
-    if (event.frameId === 0) pages.delete(event.tabId);
+    if (event.frameId === 0 && foreground(event.tabId)) {
+      generation++;
+      pages.delete(event.tabId);
+    }
   });
   browser.webNavigation.onCommitted.addListener(event => {
-    if (event.frameId === 0 && pages.get(event.tabId)?.url !== pageKey(event.url)) reset(event.tabId, event.url);
+    if (event.frameId === 0 && foreground(event.tabId) && pages.get(event.tabId)?.url !== pageKey(event.url))
+      reset(event.tabId, event.url);
   });
   function moved(event) {
-    if (event.frameId === 0 && pages.get(event.tabId)?.url !== pageKey(event.url)) reset(event.tabId, event.url);
+    if (event.frameId === 0 && foreground(event.tabId) && pages.get(event.tabId)?.url !== pageKey(event.url)) {
+      generation++;
+      reset(event.tabId, event.url);
+    }
   }
   browser.webNavigation.onHistoryStateUpdated.addListener(moved);
   browser.webNavigation.onReferenceFragmentUpdated.addListener(moved);
-  browser.tabs.onRemoved.addListener(tabId => pages.delete(tabId));
+  browser.tabs.onRemoved.addListener(tabId => {
+    pages.delete(tabId);
+    if (foreground(tabId)) { foregroundTab = null; generation++; }
+  });
 
   browser.webRequest.onBeforeRequest.addListener(event => {
-    if (!enabled || event.tabId < 0 || event.incognito || event.method !== "GET") return;
+    if (!enabled || !foreground(event.tabId) || event.incognito || event.method !== "GET") return;
     const document = pageKey(event.documentUrl);
     const page = pages.get(event.tabId) || (event.frameId === 0 && document && reset(event.tabId, document));
     if (!page || (event.frameId === 0 && document && document !== page.url)) return;
@@ -211,7 +269,7 @@
   }, filter);
 
   browser.webRequest.onBeforeSendHeaders.addListener(event => {
-    if (!enabled || event.tabId < 0 || event.incognito) return;
+    if (!enabled || !foreground(event.tabId) || event.incognito) return;
     const pending = pages.get(event.tabId)?.pending.get(event.requestId);
     if (!pending) return;
     const raw = event.requestHeaders?.find(entry => entry.name.toLowerCase() === "referer")?.value || "";
@@ -219,20 +277,31 @@
   }, filter, ["requestHeaders"]);
 
   browser.webRequest.onResponseStarted.addListener(event => {
-    if (!enabled || event.tabId < 0 || event.incognito) return;
+    if (!enabled || !foreground(event.tabId) || event.incognito) return;
     const page = pages.get(event.tabId);
     const pending = page?.pending.get(event.requestId);
     if (!pending || !page.pending.delete(event.requestId) || event.statusCode < 200 || event.statusCode >= 300 ||
         [204, 205].includes(event.statusCode)) return;
     const header = name => event.responseHeaders?.find(entry => entry.name.toLowerCase() === name)?.value || "";
     const mime = header("content-type").toLowerCase().split(";", 1)[0].trim();
-    const count = page.media.size;
-    add(page, event.url, {mime, name: filenameOf(header("content-disposition").slice(0, 4096)),
+    const uri = httpUrl(event.url);
+    if (!uri) return;
+    uri.hash = "";
+    const name = filenameOf(header("content-disposition").slice(0, 4096));
+    // Skip signature work for ordinary requests that cannot affect an existing resource.
+    const maybeMedia = page.media.has(uri.href) || classify(uri.pathname.toLowerCase(), mime, name);
+    const signature = maybeMedia ? candidateSignature(page) : null;
+    add(page, event.url, {mime, name,
       bytes: Number(header("content-range").match(/\/(\d+)$/)?.[1] || (event.statusCode === 200 ? header("content-length") : 0)),
       referrerUrl: pending.referrerUrl, type: event.type});
-    if (count !== page.media.size) notifyTop(event.tabId);
+    if (signature != null && signature !== candidateSignature(page)) notifyTop(event.tabId);
   }, filter, ["responseHeaders"]);
   browser.webRequest.onErrorOccurred.addListener(event => pages.get(event.tabId)?.pending.delete(event.requestId), filter);
+
+  function candidateSignature(page) {
+    return JSON.stringify([...page.media.values()].map(({url,kind,authority,playerConfirmed,contentType,title,bytes,height,duration,fileName,referrerUrl}) =>
+      [url,kind,authority,playerConfirmed,contentType,title,bytes,height,duration,fileName,referrerUrl]));
+  }
 
   function note(page, sample, options) {
     if (!sample || typeof sample.src !== "string") return;
@@ -259,18 +328,19 @@
   async function queryPlayback(tabId, page) {
     const frameIds = [0, ...(await childFrames(tabId)).map(frame => frame.frameId)];
     const players = await Promise.all(frameIds.map(async frameId => {
-      if (pages.get(tabId) !== page) return [];
+      if (!isCurrentPage(tabId, page)) return [];
       try {
         const reply = await browser.tabs.sendMessage(tabId, {kind: "queryPlayers"}, {frameId});
         return Array.isArray(reply) ? reply.slice(0, 8).filter(player => player?.id)
           .map(player => ({...player, frameId: String(frameId)})) : [];
       } catch (_) { return []; }
     }));
-    if (pages.get(tabId) !== page) return {error: "changed"};
+    if (!isCurrentPage(tabId, page)) return {error: "changed"};
     const candidates = players.flat().sort((first, second) =>
       Number(second.playing) - Number(first.playing) || second.playedAt - first.playedAt ||
       Number(second.video) - Number(first.video));
-    return candidates.length ? {players: candidates.slice(0, 8)} : {error: "empty"};
+    const available = page.transient ? candidates.filter(player => player.video && player.playing) : candidates;
+    return available.length ? {players: available.slice(0, 8)} : {error: "empty"};
   }
 
   async function snapshot(tabId, page, samples, focusUrl) {
@@ -291,11 +361,11 @@
       let timer;
       const collect = async () => {
         const frames = await childFrames(tabId);
-        if (!open || pages.get(tabId) !== page) return;
+        if (!open || !isCurrentPage(tabId, page)) return;
         await Promise.all(frames.map(async ({frameId, url}) => {
           try {
             const reply = await browser.tabs.sendMessage(tabId, {kind: "queryMediaSamples", focusUrl}, {frameId});
-            if (open && pages.get(tabId) === page && pageKey(reply?.url) === pageKey(url)) record(reply.samples);
+            if (open && isCurrentPage(tabId, page) && pageKey(reply?.url) === pageKey(url)) record(reply.samples);
           } catch (_) {}
         }));
       };
@@ -303,10 +373,14 @@
       open = false;
       clearTimeout(timer);
     }
-    if (pages.get(tabId) !== page) return null;
+    if (!isCurrentPage(tabId, page)) return null;
     const playerMedia = new Map();
     if (!page.protected) {
       for (const sample of sampled) {
+        // The default lightweight path sees only a currently playing, loaded video element
+        // with a directly accessible URL; no audio, paused candidates or network guesses.
+        if (page.transient && (sample?.ready !== true || sample.audio || !sample.playing ||
+            sample.direct !== true || !httpUrl(sample.src))) continue;
         if (focusUrl) {
           if (sample?.ready !== true || sample.audio) continue;
           const url = httpUrl(sample.src);
@@ -346,10 +420,10 @@
     const frameId = Number(message.frameId);
     if (!Number.isSafeInteger(frameId) || frameId < 0 || String(frameId) !== message.frameId ||
         typeof playerId !== "string" ||
-        pages.get(tabId) !== page) return {error: "changed"};
+        !isCurrentPage(tabId, page)) return {error: "changed"};
     try {
       const result = await browser.tabs.sendMessage(tabId, {kind: "controlPlayer", playerId, command, value}, {frameId});
-      if (pages.get(tabId) !== page || !result) return {error: "changed"};
+      if (!isCurrentPage(tabId, page) || !result) return {error: "changed"};
       if (command === "downloadSource" && page.protected) return {error: "downloadUnavailable",
         player: result.player ? {...result.player, frameId: message.frameId} : null};
       return result.player ? {...result, player: {...result.player, frameId: message.frameId}} : result;
@@ -364,20 +438,29 @@
     if (!message || !sender.tab || sender.tab.incognito || !httpUrl(sender.url)) return undefined;
     if (message.kind === "night") return Promise.resolve(night);
     if (message.kind === "guardVideo") return Promise.resolve(guardVideo);
-    if (message.kind === "sniffState") return Promise.resolve(enabled);
-    if (!enabled) return undefined;
+    if (message.kind === "sniffState") return Promise.resolve(tabState(sender.tab.id));
     const top = sender.frameId === 0;
     const url = pageKey(message.page);
-    let page = pages.get(sender.tab.id);
-    if (top && url && !page) page = reset(sender.tab.id, message.page);
-    if (!page || (top && page.url !== url)) return undefined;
-    if (message.kind === "player") {
-      note(page, message.sample);
+    if (message.kind === "playerSignal" || message.kind === "player") {
+      if (!foreground(sender.tab.id)) return undefined;
+      const page = pages.get(sender.tab.id);
+      if (top && page && page.url !== url) return undefined;
+      if (enabled && page && message.kind === "player") note(page, message.sample);
       notifyTop(sender.tab.id);
+      return undefined;
     }
-    if (top && message.kind === "queryPlayback") return queryPlayback(sender.tab.id, page);
-    if (top && message.kind === "controlPlayback") return controlPlayback(sender.tab.id, page, message);
-    if (message.kind !== "snapshot" || !top) return undefined;
+    // Only the top-document port selected by native BrowserStore can bind a tab.
+    if (!top || !url || url !== scopePage || url !== pageKey(sender.url) || !bindForeground(sender.tab.id, message.scope))
+      return undefined;
+    const page = enabled ? (pages.get(sender.tab.id)?.url === url ? pages.get(sender.tab.id) :
+      reset(sender.tab.id, message.page)) : makePage(url, true);
+    if (!page) return undefined;
+    if (message.kind === "queryPlayback") return queryPlayback(sender.tab.id, page);
+    if (message.kind === "controlPlayback") {
+      if (page.transient && !["downloadSource", "pause", "play"].includes(message.command)) return undefined;
+      return controlPlayback(sender.tab.id, page, message);
+    }
+    if (message.kind !== "snapshot") return undefined;
     if (message.focusUrl == null) return snapshot(sender.tab.id, page, message.samples);
     const focus = httpUrl(message.focusUrl);
     if (!focus) return null;

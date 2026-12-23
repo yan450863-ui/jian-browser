@@ -1,5 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.components.toolbar
 
+import com.cookiejarapps.android.smartcookieweb.integration.ReaderAppearanceSection
 import mozilla.components.browser.menu.BrowserMenuBuilder
 import mozilla.components.browser.menu.item.BrowserMenuItemToolbar
 
@@ -11,6 +12,8 @@ interface ToolbarMenu {
         data object SiteInformation : Item()
         data object FindInPage : Item()
         data class ReaderMode(val tabId: String) : Item()
+        data class ReaderAppearance(val tabId: String, val section: ReaderAppearanceSection = ReaderAppearanceSection.ALL) : Item()
+        data class ReaderSecondaryVisible(val tabId: String, val visible: Boolean) : Item()
         data class SaveOffline(val tabId: String, val url: String) : Item()
         data object Share : Item()
         data class Back(val viewHistory: Boolean) : Item()

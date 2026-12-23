@@ -6,6 +6,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import com.cookiejarapps.android.smartcookieweb.*
 import com.cookiejarapps.android.smartcookieweb.browser.JianSiteMode
+import com.cookiejarapps.android.smartcookieweb.integration.ReaderAppearanceSection
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineCapture
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineLibraryActivity
@@ -34,6 +35,8 @@ class DefaultBrowserToolbarMenuController(
     private val findInPageLauncher: () -> Unit,
     private val siteInformationLauncher: () -> Unit,
     private val toggleReaderMode: (String) -> Unit,
+    private val showReaderAppearance: (String, ReaderAppearanceSection) -> Unit,
+    private val readerSecondaryVisible: (String, Boolean) -> Unit,
     private val browserAnimator: BrowserAnimator,
     private val customTabSessionId: String?
 ) : BrowserToolbarMenuController {
@@ -124,6 +127,12 @@ class DefaultBrowserToolbarMenuController(
                 findInPageLauncher()
             }
 
+            is ToolbarMenu.Item.ReaderAppearance -> {
+                if (currentSession?.id == item.tabId) showReaderAppearance(item.tabId, item.section)
+            }
+            is ToolbarMenu.Item.ReaderSecondaryVisible -> {
+                if (currentSession?.id == item.tabId) readerSecondaryVisible(item.tabId, item.visible)
+            }
             is ToolbarMenu.Item.ReaderMode -> {
                 if (currentSession?.id == item.tabId) toggleReaderMode(item.tabId)
             }
@@ -152,10 +161,12 @@ class DefaultBrowserToolbarMenuController(
         val tab = currentSession as? TabSessionState ?: return
         if (tab.id != item.tabId || tab.content.url != item.url || !OfflineCapture.canSave(tab)) return
         val root = activity.binding.root
+        val collector = activity.components.offlinePackCollector
+        val packId = collector.activePackFor(tab)
         val progress = Snackbar.make(root, R.string.jian_offline_saving, Snackbar.LENGTH_INDEFINITE).apply { show() }
         activity.lifecycleScope.launch {
             val result = try {
-                activity.components.offlineCapture.save(tab) { currentSession as? TabSessionState }
+                activity.components.offlineCapture.save(tab, packId = packId) { currentSession as? TabSessionState }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -164,6 +175,9 @@ class DefaultBrowserToolbarMenuController(
                 progress.dismiss()
             }
             if (activity.isFinishing || activity.isDestroyed) return@launch
+            if (result is OfflineCapture.Result.Saved && packId != null) {
+                try { collector.refreshActiveCount() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            }
             val message = when (result) {
                 is OfflineCapture.Result.Saved -> R.string.jian_offline_saved
                 OfflineCapture.Result.Failure.NO_ARTICLE -> R.string.jian_offline_no_article
@@ -176,7 +190,7 @@ class DefaultBrowserToolbarMenuController(
                 if (result is OfflineCapture.Result.Saved) {
                     setAction(R.string.jian_offline_read_now) {
                         if (currentSession?.content?.private == false) {
-                            activity.startActivity(OfflineLibraryActivity.readIntent(activity, result.id))
+                            activity.startActivity(OfflineLibraryActivity.readIntent(activity, result.id, packId))
                         }
                     }
                 } else if (result == OfflineCapture.Result.Failure.FULL) {

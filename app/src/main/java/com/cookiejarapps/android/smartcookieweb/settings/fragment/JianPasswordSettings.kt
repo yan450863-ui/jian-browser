@@ -89,11 +89,33 @@ internal class JianPasswordSettings(private val fragment: Fragment) {
             addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-        val rows = object : ArrayAdapter<JianPasswords.SavedAccount>(context, android.R.layout.simple_list_item_1) {
+        val rows = object : ArrayAdapter<JianPasswords.SavedAccount>(context, 0) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val row = super.getView(position, convertView, parent) as TextView
+                val row = (convertView as? LinearLayout) ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(56)
+                    setPaddingRelative(dp(12), dp(8), dp(12), dp(8))
+                    addView(TextView(context).apply {
+                        textSize = 15f
+                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        setTextColor(context.getColor(R.color.jian_browser_ink))
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    addView(TextView(context).apply {
+                        textSize = 13f
+                        setTextColor(context.getColor(R.color.jian_browser_muted))
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
                 val account = requireNotNull(getItem(position))
-                row.text = accountLabel(account)
+                (row.getChildAt(0) as TextView).text = account.origin
+                (row.getChildAt(1) as TextView).apply {
+                    text = account.username
+                    visibility = if (account.username.isBlank()) View.GONE else View.VISIBLE
+                }
                 row.tag = account
                 return row
             }

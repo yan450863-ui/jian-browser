@@ -47,6 +47,24 @@ class JianToolPanelStateTest {
         assertFalse(menuToolShouldKeepOpen(off.copy(toggle = false)))
     }
 
+    @Test fun footerRefreshChangesToStopAndRejectsAStaleClick() {
+        val reload = off.copy(key = "reload", label = "刷新网页", icon = 10)
+        val stop = reload.copy(label = "停止加载", icon = 11, selected = true)
+        assertTrue(menuToolShouldKeepOpen(reload))
+        assertTrue(menuToolShouldKeepOpen(stop))
+        assertTrue(menuToolShouldAnimate(reload, stop))
+        assertFalse(menuToolClickStillMatches(reload, stop))
+        assertTrue(menuToolClickStillMatches(stop, stop))
+    }
+
+    @Test fun footerForwardDisablesWithoutHistoryAndPreservesLongAction() {
+        val forward = off.copy(key = "forward", label = "前进", icon = 12, toggle = false,
+            keepOpenOnToggle = false, longAction = {}, longActionLabel = 3)
+        assertFalse(menuToolShouldKeepOpen(forward))
+        assertFalse(menuToolClickStillMatches(forward, forward.copy(enabled = false)))
+        assertTrue(menuToolClickStillMatches(forward, forward))
+    }
+
     @Test fun rapidKeepOpenClicksWaitOnlyForTheTransitionWindow() {
         assertFalse(menuToolClickWithinTransition(null, 1000))
         assertTrue(menuToolClickWithinTransition(1000, 1100))

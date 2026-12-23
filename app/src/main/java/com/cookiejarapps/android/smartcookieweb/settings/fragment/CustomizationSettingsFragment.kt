@@ -1,7 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
 import android.app.Activity
-import android.app.AlertDialog
+import androidx.appcompat.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.widget.EditText
@@ -225,7 +225,7 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
                     singleItems[which]
                 when (which) {
                     HomepageBackgroundChoice.URL.ordinal -> {
-                        AlertDialog.Builder(requireContext())
+                        MaterialAlertDialogBuilder(requireContext())
                             .setTitle(resources.getString(R.string.homepage_background_image))
                             .setMessage(resources.getString(R.string.url))
                             .setView(R.layout.dialog_edittext)

@@ -2,11 +2,15 @@ package com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui
 
 import android.content.Context
 import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
 import com.cookiejarapps.android.smartcookieweb.R
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkFolderItem
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkItem
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.repository.BookmarkManager
@@ -26,44 +30,53 @@ class BookmarkFoldersDialog(private val context: Context, private val manager: B
     }
 
     init {
-        val top = View.inflate(context, R.layout.dialog_title, null)
-        val button: ImageButton = top.findViewById(R.id.addButton)
-
-        titleText = top.findViewById(R.id.titleText)
-
-        button.setOnClickListener {
+        fun dp(n: Int) = JianChromeStyle.dp(context, n)
+        val top = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPaddingRelative(dp(20), dp(12), dp(8), dp(8))
+        }
+        titleText = TextView(context).apply {
+            textSize = 19f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(context.getColor(R.color.jian_browser_ink))
+        }
+        top.addView(titleText, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(JianChromeStyle.icon(context, R.drawable.jian_chrome_folder_add,
+            context.getString(R.string.new_folder_name)) {
             AddBookmarkFolderDialog(context, manager, context.getString(R.string.new_folder_name), mCurrentFolder)
-                .setOnClickListener { _, _ -> setFolder(mCurrentFolder) }
-                    .show()
-        }
-        button.setOnLongClickListener {
-            Toast.makeText(context, R.string.new_folder_name, Toast.LENGTH_SHORT).show()
-            true
-        }
+                .setOnClickListener { _, _ -> setFolder(mCurrentFolder) }.show()
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
 
-        mDialog = AlertDialog.Builder(context)
+        mDialog = MaterialAlertDialogBuilder(context)
             .setView(mListView)
             .setCustomTitle(top)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (mOnFolderSelectedListener != null){
-                    mOnFolderSelectedListener!!.onFolderSelected(mDialog, mCurrentFolder)
-                }
+                mOnFolderSelectedListener?.onFolderSelected(mDialog, mCurrentFolder)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
-
-
-        mListView.adapter = object : ArrayAdapter<BookmarkFolderItem>(context.applicationContext, 0, mFolderList) {
+        mListView.divider = null
+        mListView.adapter = object : ArrayAdapter<BookmarkFolderItem>(context, 0, mFolderList) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = convertView
-                    ?: View.inflate(context, android.R.layout.simple_list_item_1, null)
-                val item = getItem(position)
-                view.findViewById<TextView>(android.R.id.text1).text = if (item != null){
-                    item.title
-                } else{
-                    ".."
+                val row = (convertView as? LinearLayout) ?: LinearLayout(context).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(52)
+                    setPaddingRelative(dp(20), dp(8), dp(20), dp(8))
+                    addView(ImageView(context), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(12) })
+                    addView(TextView(context).apply {
+                        textSize = 15f
+                        maxLines = 2
+                        setTextColor(context.getColor(R.color.jian_browser_ink))
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
                 }
-                return view
+                val item = getItem(position)
+                (row.getChildAt(0) as ImageView).apply {
+                    setImageResource(if (item == null) R.drawable.jian_chrome_chevron_back else R.drawable.jian_chrome_folder)
+                    imageTintList = ColorStateList.valueOf(context.getColor(R.color.jian_browser_focus))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                (row.getChildAt(1) as TextView).text = item?.title ?: context.getString(R.string.jian_bookmark_parent_folder)
+                return row
             }
         }
 

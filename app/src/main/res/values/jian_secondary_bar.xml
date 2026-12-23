@@ -1,0 +1,31 @@
+<resources>
+    <string name="jian_secondary_online">联网</string>
+    <string name="jian_secondary_local">离线</string>
+    <string name="jian_secondary_update">更新</string>
+    <string name="jian_secondary_saved_count">%1$d 页已保存</string>
+    <string name="jian_secondary_status_loading">正在读取</string>
+    <string name="jian_secondary_video">视频资源</string>
+    <string name="jian_secondary_media">媒体资源</string>
+    <string name="jian_secondary_video_playing">%1$d 个 · 播放中</string>
+    <string name="jian_secondary_video_count">%1$d 个资源</string>
+    <string name="jian_secondary_play">独立播放</string>
+    <string name="jian_secondary_download">下载</string>
+    <string name="jian_secondary_resources">资源</string>
+    <string name="jian_secondary_more">更多</string>
+    <string name="jian_secondary_collecting">正在收集</string>
+    <string name="jian_secondary_stop">停止</string>
+    <string name="jian_secondary_view">查看</string>
+    <string name="jian_secondary_reader">阅读已开启</string>
+    <string name="jian_secondary_reader_detail">专注阅读</string>
+    <string name="jian_secondary_font">字号</string>
+    <string name="jian_secondary_theme">主题</string>
+    <string name="jian_secondary_exit">退出</string>
+    <string name="jian_secondary_close">关闭功能栏</string>
+    <string name="jian_secondary_appearance">阅读外观</string>
+    <string name="jian_secondary_collect_wait">等待网页</string>
+    <string name="jian_secondary_collect_save">正在保存</string>
+    <string name="jian_secondary_collect_outside">跨站暂停</string>
+    <string name="jian_secondary_collect_pause">收集暂停</string>
+    <string name="jian_secondary_collect_full">离线库已满</string>
+    <string name="jian_secondary_collect_unavailable">本页不可提取</string>
+</resources>

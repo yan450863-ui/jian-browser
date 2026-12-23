@@ -52,8 +52,11 @@ class BrowserApp : Application() {
         components.mediaSniffer.start(components.engine, components.store)
         if (BuildConfig.JIAN_ECOSYSTEM) components.ecosystemPageRead.start(components.engine, components.store, components.spaces.ai.store)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                components.mediaSniffer.setAppForeground(true)
+            }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
-                components.mediaSniffer.setActive(false)
+                components.mediaSniffer.setAppForeground(false)
             }
         })
         val preferences = UserPreferences(this)

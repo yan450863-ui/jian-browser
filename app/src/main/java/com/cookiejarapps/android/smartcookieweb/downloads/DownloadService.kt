@@ -12,7 +12,7 @@ import mozilla.components.support.base.android.NotificationsDelegate
 class DownloadService : JianFetchDownloadService() {
     override val httpClient: mozilla.components.concept.fetch.Client by lazy { JianDownloadClient(components.client) }
     override val store: BrowserStore by lazy { components.store }
-    override val style: Style by lazy { Style(R.color.photonBlue40) }
+    override val style: Style by lazy { Style(R.color.jian_browser_focus) }
     override val fileSizeFormatter by lazy { components.fileSizeFormatter }
     override val notificationsDelegate: NotificationsDelegate by lazy { components.notificationsDelegate }
     override val packageNameProvider by lazy { DefaultPackageNameProvider(applicationContext) }

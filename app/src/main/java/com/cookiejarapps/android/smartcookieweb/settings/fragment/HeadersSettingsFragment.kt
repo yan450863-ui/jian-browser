@@ -56,6 +56,7 @@ class SettingsFragment : BaseSettingsFragment() {
         headerIcon("header_video", R.drawable.jian_chrome_sniffer, Tone.Download)
         findPreference<Preference>("header_video")?.isVisible = !privateMode
         headerIcon("header_privacy", R.drawable.jian_chrome_private, Tone.Private)
+        findPreference<Preference>("header_privacy")?.isVisible = !privateMode
         headerAction("header_ad_blocking", R.drawable.jian_chrome_shield, Tone.Extension, !privateMode) {
             JianScriptTools.open(it, JianAddon.BlockAds)
         }

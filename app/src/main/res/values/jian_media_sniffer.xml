@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="jian_browser_sniffer">嗅探资源</string>
-    <string name="jian_video_count">视频资源 · %1$d</string>
+    <string name="jian_video_count">媒体资源 · %1$d</string>
     <string-array name="jian_quality_labels">
         <item>自动</item><item>最高画质</item><item>2160p</item><item>1440p</item><item>1080p</item><item>720p</item><item>480p</item><item>360p</item>
     </string-array>
@@ -38,6 +38,9 @@
     <string name="jian_sniffer_address">资源地址</string>
     <string name="jian_sniffer_copy">复制地址</string>
     <string name="jian_sniffer_copy_only">此资源暂不支持直接下载。</string>
+    <string name="jian_sniffer_dash_copy_only">DASH（MPD）已识别，暂不可独立播放或下载。</string>
+    <string name="jian_sniffer_light_only">轻量检测仅支持当前播放的直链视频；开启完整嗅探可检查其他资源。</string>
+    <string name="jian_sniffer_separate_audio">此 HLS 画质使用独立音轨，暂不能合并下载。</string>
     <string name="jian_sniffer_copied">地址已复制</string>
     <string name="jian_sniffer_copy_failed">无法复制地址，请重试。</string>
     <string name="jian_sniffer_hls_download_hint">在简下载器中勾选「按未加密 M3U8 下载」。</string>

@@ -8,6 +8,8 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
+import android.content.res.ColorStateList
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
@@ -23,9 +25,12 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnNextLayout
@@ -40,6 +45,7 @@ import kotlin.math.max
 internal class JianToolPanel(
     context: Context,
     private val currentTools: () -> List<Tool>,
+    private val currentPageControls: () -> List<Tool>,
     private val isPrivate: () -> Boolean,
     private val onSettings: () -> Unit,
     private val onExit: () -> Unit,
@@ -71,6 +77,8 @@ internal class JianToolPanel(
     private var pages = 1
     private var pageItems: List<List<Tool>> = emptyList()
     private var indicator: LinearLayout? = null
+    private val footerButtons = mutableMapOf<String, ImageButton>()
+    private val footerBound = mutableMapOf<String, Tool>()
     private var geometry = ""
     private var rebuildPending = false
     private var animateOpening = false
@@ -110,6 +118,8 @@ internal class JianToolPanel(
             pageSnap = null
             pager?.adapter = null
             pager = null
+            footerButtons.clear()
+            footerBound.clear()
             publishVisibility()
         }
     }
@@ -130,6 +140,8 @@ internal class JianToolPanel(
         currentPage = 0
         geometry = ""
         sheet.removeAllViews()
+        footerButtons.clear()
+        footerBound.clear()
         window?.apply {
             if (isPrivate()) addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -156,6 +168,7 @@ internal class JianToolPanel(
         val previous = tools
         tools = value
         if (!isShowing) return
+        updateFooter()
         if (isPrivate()) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val layoutChanged = previous.size != value.size || value.indices.any { index ->
             menuToolStructureChanged(previous[index], value[index])
@@ -207,12 +220,14 @@ internal class JianToolPanel(
         val dividerHeight = dp(1).coerceAtLeast(1)
         val pagerIndicatorHeight = dp(12)
         val touchSize = dp(48)
-        val standardFooter = dp(56)
+        val footerColumns = menuFooterColumns(width, touchSize)
+        val footerRows = 4 / footerColumns
+        val standardFooter = dp(56) * footerRows
         val standardPadding = dp(10)
         val standardFixedHeight = standardFooter + standardPadding + pagerIndicatorHeight + dividerHeight
         val needsCompact = preferredCap < normalRow + standardFixedHeight
         val compactRow = max(touchSize, twoLines + dp(4))
-        val compactRows = compactMenuRows(compactRow, touchSize + dividerHeight, preferredCap)
+        val compactRows = compactMenuRows(compactRow, touchSize * footerRows + dividerHeight, preferredCap)
         val maxRows = if (width > available) 2 else 3
         val minimumPanelWidth = touchSize * 3
         val labels = tools.flatMap { listOfNotNull(it.label, it.layoutLabel) }
@@ -241,9 +256,10 @@ internal class JianToolPanel(
         val canGainRow = maxRows == 2 && compactRows == 2 && preferredCap < 2 * normalRow + standardFixedHeight
         val compactColumns = if (needsCompact || canGainRow) columnsThatFit(width, compact = true) else 0
         val compact = needsCompact || compactColumns >= 2
-        val footer = if (compact) touchSize else standardFooter
+        val footerItemHeight = if (compact) touchSize else dp(56)
+        val footer = footerItemHeight * footerRows
         val paddingTop = if (compact) 0 else standardPadding
-        val sidePadding = minOf(paddingTop, ((width - minimumPanelWidth) / 2).coerceAtLeast(0))
+        val sidePadding = minOf(paddingTop, ((width - maxOf(minimumPanelWidth, footerColumns * touchSize)) / 2).coerceAtLeast(0))
         val pagerWidth = width - sidePadding * 2
         val columns = when {
             pagerWidth < touchSize * 5 -> 1
@@ -290,7 +306,7 @@ internal class JianToolPanel(
         val focused = sheet.findFocus()?.takeUnless { it.isInTouchMode }
         val focusedPage = focused?.let { oldPager?.findContainingViewHolder(it) as? Page }
         val focusedKey = focusedPage?.buttons?.entries?.firstOrNull { it.value === focused }?.key
-        val focusedFooter = focused?.tag as? Int
+        val focusedFooter = footerButtons.entries.firstOrNull { it.value === focused }?.key
         val preferredKey = focusedKey?.takeIf { key ->
             tools.any { it.key == key && it.enabled }
         }
@@ -360,18 +376,37 @@ internal class JianToolPanel(
             marginStart = dp(8)
             marginEnd = dp(8)
         })
-        val actions = FrameLayout(context)
-        val targetWidth = (pagerWidth / 5).coerceIn(touchSize, dp(72))
-        fun addFooter(edge: Int, label: Int, drawable: Int, action: () -> Unit) {
-            val button = JianChromeStyle.icon(context, drawable, context.getString(label), iconSize = 26) {
-                dismiss()
-                action()
+        footerButtons.clear()
+        footerBound.clear()
+        val actions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        footerTools().chunked(footerColumns).forEach { row ->
+            val controls = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
             }
-            button.tag = label
-            actions.addView(button, FrameLayout.LayoutParams(targetWidth, footer, edge))
+            val centered = footerColumns == 4
+            val edgeWidth = if (centered) menuFooterEdgeWidth(pagerWidth, touchSize, dp(72)) else 0
+            row.forEachIndexed { index, tool ->
+                // The equal flexible gaps isolate the navigation pair without shrinking touch targets.
+                if (centered && (index == 1 || index == 3)) {
+                    controls.addView(View(context).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(0, footerItemHeight, 1f))
+                }
+                val button = JianChromeStyle.icon(context, tool.icon, tool.label, iconSize = 26) {
+                    clickFooter(tool.key)
+                }
+                button.tag = tool.key
+                footerButtons[tool.key] = button
+                val params = if (centered) {
+                    val buttonWidth = if (index == 0 || index == 3) edgeWidth else touchSize
+                    LinearLayout.LayoutParams(buttonWidth, footerItemHeight)
+                } else LinearLayout.LayoutParams(0, footerItemHeight, 1f)
+                controls.addView(button, params)
+            }
+            actions.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, footerItemHeight))
         }
-        addFooter(Gravity.START, R.string.jian_browser_exit, R.drawable.jian_chrome_exit, onExit)
-        addFooter(Gravity.END, R.string.jian_browser_settings, R.drawable.jian_chrome_settings, onSettings)
+        updateFooter()
         sheet.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, footer))
         val restoredPage = currentPage
         (recycler.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(restoredPage, 0)
@@ -383,15 +418,88 @@ internal class JianToolPanel(
             }
             val page = recycler.findViewHolderForAdapterPosition(restoredPage) as? Page
             val target = when {
-                focusedFooter != null -> actions.findViewWithTag<View>(focusedFooter)
+                focusedFooter != null -> actions.findViewWithTag<View>(focusedFooter)?.takeIf { it.isEnabled }
                 else -> focusedKey?.let { page?.buttons?.get(it) }?.takeIf { it.isEnabled }
             }
             val fallback = pageItems.getOrNull(restoredPage)?.firstNotNullOfOrNull { tool ->
                 page?.buttons?.get(tool.key)?.takeIf { it.isEnabled }
             }
-            (target ?: fallback ?: actions.findViewWithTag<View>(R.string.jian_browser_settings))?.requestFocus()
+            (target ?: fallback ?: actions.findViewWithTag<View>("footer-settings"))?.requestFocus()
         }
         if (!verticalList) updatePageLabel()
+    }
+
+    private fun footerTools(): List<Tool> = listOf(
+        Tool("footer-exit", context.getString(R.string.jian_browser_exit), R.drawable.jian_chrome_exit, action = onExit)
+    ) + currentPageControls() + listOf(
+        Tool("footer-settings", context.getString(R.string.jian_browser_settings), R.drawable.jian_chrome_settings, action = onSettings)
+    )
+
+    private fun updateFooter() {
+        if (footerButtons.isEmpty()) return
+        footerTools().forEach { tool ->
+            val button = footerButtons[tool.key] ?: return@forEach
+            val before = footerBound[tool.key]
+            footerBound[tool.key] = tool
+            button.isEnabled = tool.enabled
+            if (before?.icon != tool.icon) {
+                ContextCompat.getDrawable(context, tool.icon)?.let { source ->
+                    button.setImageDrawable(LayerDrawable(arrayOf(source)).apply {
+                        setLayerSize(0, dp(26), dp(26))
+                        setLayerGravity(0, Gravity.CENTER)
+                    })
+                }
+            }
+            button.imageTintList = if (tool.enabled && tool.selected)
+                ColorStateList.valueOf(context.getColor(R.color.jian_browser_focus))
+            else JianChromeStyle.ink(context)
+            button.contentDescription = tool.label
+            button.tooltipText = tool.label
+            if (before != null && menuToolShouldAnimate(before, tool) && button.isAttachedToWindow &&
+                ValueAnimator.areAnimatorsEnabled()) {
+                button.animate().cancel()
+                button.scaleX = .9f
+                button.scaleY = .9f
+                button.animate().scaleX(1f).scaleY(1f).setDuration(180L).start()
+            }
+            val allowLong = tool.enabled && tool.longAction != null
+            button.setOnLongClickListener(if (allowLong) View.OnLongClickListener {
+                val current = currentFooterTool(tool.key) ?: return@OnLongClickListener true
+                val action = current.longAction ?: return@OnLongClickListener true
+                dismiss()
+                action()
+                true
+            } else null)
+            button.isLongClickable = allowLong
+            val accessibilityAction = AccessibilityActionCompat.ACTION_LONG_CLICK
+            if (allowLong && tool.longActionLabel != null) {
+                ViewCompat.replaceAccessibilityAction(button, accessibilityAction, context.getString(tool.longActionLabel)) { host, _ ->
+                    host.performLongClick()
+                }
+            } else ViewCompat.removeAccessibilityAction(button, accessibilityAction.id)
+        }
+    }
+
+    private fun currentFooterTool(key: String): Tool? {
+        val shown = footerBound[key]
+        val live = footerTools().firstOrNull { it.key == key }
+        if (shown == null || live == null || !menuToolClickStillMatches(shown, live)) {
+            updateFooter()
+            return null
+        }
+        return live
+    }
+
+    private fun clickFooter(key: String) {
+        val tool = currentFooterTool(key) ?: return
+        val keepOpen = menuToolShouldKeepOpen(tool)
+        if (keepOpen) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (menuToolClickWithinTransition(lastKeepOpenClick[key], now)) return
+            lastKeepOpenClick[key] = now
+        } else dismiss()
+        tool.action()
+        if (keepOpen && isShowing) updateTools(currentTools())
     }
 
     private fun updatePageLabel() {
@@ -774,3 +882,9 @@ internal fun compactMenuRows(rowHeight: Int, fixedHeight: Int, preferredHeight: 
 /** The side panel may use the full safe height when that eliminates paging. */
 internal fun wideMenuRows(count: Int, columns: Int, rowHeight: Int, fixedHeight: Int, available: Int): Int? =
     ((count + columns - 1) / columns).takeIf { it > 0 && it * rowHeight + fixedHeight <= available }
+
+internal fun menuFooterColumns(width: Int, touchSize: Int): Int = if (width >= 4 * touchSize) 4 else 2
+
+/** On the four-button row, keep the two navigation targets adjacent at the center. */
+internal fun menuFooterEdgeWidth(width: Int, touchSize: Int, maximum: Int): Int =
+    minOf((width / 5).coerceIn(touchSize, maximum), (width - 2 * touchSize) / 2)

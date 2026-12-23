@@ -60,7 +60,7 @@
                     android:gravity="center"
                     android:text="@string/jian_page_wait_loading"
                     android:textColor="@color/jian_browser_ink"
-                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+                    android:textSize="14sp" />
 
                 <LinearLayout
                     android:id="@+id/pageWaitActions"
@@ -71,20 +71,34 @@
                     android:orientation="horizontal"
                     android:visibility="gone">
 
-                    <androidx.appcompat.widget.AppCompatButton
+                    <TextView
                         android:id="@+id/pageWaitStop"
-                        style="?attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
+                        android:minWidth="64dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="@drawable/jian_page_wait_action"
+                        android:textColor="@color/jian_browser_ink"
+                        android:textSize="14sp"
                         android:text="@string/jian_browser_stop" />
 
-                    <androidx.appcompat.widget.AppCompatButton
+                    <TextView
                         android:id="@+id/pageWaitRetry"
-                        style="?attr/borderlessButtonStyle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="48dp"
+                        android:minWidth="64dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="@drawable/jian_page_wait_action"
+                        android:textColor="@color/jian_browser_ink"
+                        android:textSize="14sp"
                         android:text="@string/jian_page_wait_retry" />
                 </LinearLayout>
             </LinearLayout>
@@ -138,15 +152,6 @@
                 android:inflatedId="@+id/findInPageView"
                 android:layout="@layout/stub_find_in_page" />
 
-            <mozilla.components.feature.readerview.view.ReaderViewControlsBar
-                android:id="@+id/readerViewControlsBar"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom"
-                android:background="?attr/colorSurface"
-                android:elevation="24dp"
-                android:visibility="gone" />
-
         </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
         <mozilla.components.feature.prompts.login.LoginSelectBar
@@ -158,16 +163,6 @@
             app:layout_constraintTop_toBottomOf="@id/browserLayout" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <mozilla.components.feature.readerview.view.ReaderViewControlsBar
-        android:id="@+id/readerViewBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="@color/jian_browser_surface"
-        android:elevation="10dp"
-        android:paddingBottom="55dp"
-        android:visibility="gone" />
-
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/readerViewAppearanceButton"
         android:layout_width="wrap_content"
@@ -176,7 +171,10 @@
         android:layout_marginLeft="16dp"
         android:layout_marginRight="16dp"
         android:layout_marginBottom="72dp"
-        android:src="@drawable/mozac_ic_font"
+        android:src="@drawable/jian_chrome_font"
+        android:contentDescription="@string/jian_reader_settings"
+        app:backgroundTint="@color/jian_browser_surface"
+        app:tint="@color/jian_browser_ink"
         android:visibility="gone" />
 
     <com.cookiejarapps.android.smartcookieweb.browser.FakeTab

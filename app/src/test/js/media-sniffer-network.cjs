@@ -4,6 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const hooks = new Map();
+const notifications = [];
 const events = names => Object.fromEntries(names.map(name => [name, {
   addListener(handler) { hooks.set(name, handler); },
 }]));
@@ -16,8 +17,18 @@ const browser = {
     getAllFrames: async () => { beforeFrames(); return currentFrames; },
   },
   webRequest: events(['onBeforeRequest', 'onBeforeSendHeaders', 'onResponseStarted', 'onErrorOccurred']),
-  tabs: {...events(['onRemoved']), sendMessage: async (tabId, message, {frameId}) => sendToFrame(tabId, frameId, message)},
-  runtime: events(['onMessage']),
+  tabs: {...events(['onRemoved']), query: async () => [],
+    sendMessage: async (tabId, message, {frameId} = {}) => {
+      if (message.kind === "sniffState" || message.kind === "videoChanged") {
+        if (message.kind === "videoChanged") notifications.push(tabId);
+        return undefined;
+      }
+      return sendToFrame(tabId, frameId, message);
+    }},
+  runtime: {...events(['onMessage']), connectNative: () => ({
+    onMessage: {addListener(handler) { hooks.set("control", handler); }},
+    onDisconnect: {addListener() {}},
+  })},
 };
 const asset = path.join(__dirname, '..', '..', 'main', 'assets', 'extensions', 'jian-media-sniffer', 'network.js');
 vm.runInNewContext(fs.readFileSync(asset, 'utf8'), {browser, URL, setTimeout, clearTimeout});
@@ -27,6 +38,9 @@ const sender = {url: page, frameId: 0, tab: {id: 1, incognito: false}};
 const audio = 'https://fixture.invalid/short.mp3';
 const playing = {src: audio, audio: true, playing: true, duration: 15};
 let sequence = 0;
+let scope = "foreground-1";
+const activate = (enabled, token = scope, attachment = "native-tab-1") =>
+  hooks.get("control")({enabled, scope: token, attachment, page});
 
 function request(url, mime, filename) {
   const responseHeaders = [{name: 'Content-Type', value: mime}];
@@ -47,10 +61,27 @@ function populate() {
   }
 }
 
-const snapshot = (samples = [], focusUrl) => hooks.get('onMessage')({kind: 'snapshot', page, samples, focusUrl}, sender);
-const playback = (kind, fields = {}) => hooks.get('onMessage')({kind, page, ...fields}, sender);
+const snapshot = (samples = [], focusUrl) => hooks.get('onMessage')({kind: 'snapshot', page, samples, focusUrl, scope}, sender);
+const playback = (kind, fields = {}) => hooks.get('onMessage')({kind, page, scope, ...fields}, sender);
 
 (async () => {
+  // Native authority binds exactly one foreground tab. No full request collection by default.
+  activate(false);
+  const direct = {src: 'https://fixture.invalid/direct.mp4', ready: true, direct: true, playing: true};
+  await snapshot();
+  request('https://fixture.invalid/network-only.m3u8', 'application/vnd.apple.mpegurl');
+  const light = await snapshot([direct, {...direct, src:'https://fixture.invalid/paused.mp4',playing:false},
+    {...direct, src:'blob:https://fixture.invalid/source',direct:false}, {...direct, audio:true}]);
+  assert.deepEqual(light.media.map(item => item.url).join(), direct.src);
+  assert.equal((await snapshot()).media.length, 0);
+  assert.equal(await playback('controlPlayback', {frameId:'0',playerId:'x',command:'seek'}), undefined);
+  assert.equal((await snapshot([{...direct, encrypted:true}])).protected, true);
+  assert.equal(hooks.get('onMessage')({kind:'snapshot',page,scope,samples:[direct]},
+    {...sender,tab:{id:2,incognito:true}}),undefined);
+  console.log('PASS: lightweight mode has no network pool and exposes only live direct video; private and protected media are excluded');
+
+  activate(true);
+  await snapshot();
   populate();
   const full = await snapshot([playing]);
   assert.equal(full.media.length, 20);
@@ -67,7 +98,7 @@ const playback = (kind, fields = {}) => hooks.get('onMessage')({kind, page, ...f
   request(selectedUrl, 'video/mp4');
   assert.equal((await snapshot([pausedVideo])).media.some(item => item.url === selectedUrl), false);
   assert.equal(JSON.stringify((await snapshot([anotherVideo, pausedVideo], selectedUrl)).media),
-    JSON.stringify([{url: selectedUrl, kind: 'Video', playing: false, contentType: 'video/mp4'}]));
+    JSON.stringify([{url: selectedUrl, kind: 'Video', title: '', playing: false, duration: 15, contentType: 'video/mp4'}]));
   assert.equal((await snapshot([anotherVideo], selectedUrl)).media.length, 0);
   assert.equal((await snapshot([{...pausedVideo, ready: false}], selectedUrl)).media.length, 0);
   assert.equal((await snapshot([{...pausedVideo, audio: true}], selectedUrl)).media.length, 0);
@@ -237,4 +268,28 @@ const playback = (kind, fields = {}) => hooks.get('onMessage')({kind, page, ...f
   assert.equal(fresh.fileName, 'Fresh.mp4');
   assert.equal(fresh.referrerUrl, undefined);
   console.log('PASS: private requests are excluded and absent Referer is not invented or reused');
+
+  populate();
+  const before = notifications.length;
+  request("https://fixture.invalid/stream-0.m3u8", "video/mp4");
+  assert(notifications.length > before, "candidate replacement at fixed pool capacity should notify");
+  const late = {...named, requestId:"late-foreground", url:"https://fixture.invalid/late-old.mp4"};
+  hooks.get('onBeforeRequest')(late);
+  const background = {...named, tabId:7, requestId:"background",url:"https://fixture.invalid/background.mp4"};
+  hooks.get('onBeforeRequest')(background);
+  hooks.get('onResponseStarted')(background);
+  activate(true, "foreground-2");
+  assert.equal(await snapshot(), undefined);
+  scope = "foreground-2";
+  // Same-tab document change retains tab identity, not candidate/pending data.
+  request("https://fixture.invalid/early-new.mp4", "video/mp4");
+  hooks.get('onResponseStarted')(late);
+  assert.equal((await snapshot()).media.map(item => item.url).join(), "https://fixture.invalid/early-new.mp4");
+  activate(true, "foreground-3", "native-tab-2");
+  scope = "foreground-3";
+  request("https://fixture.invalid/background.mp4", "video/mp4");
+  assert.equal((await snapshot()).media.length, 0);
+  activate(true, "");
+  assert.equal(await snapshot(), undefined);
+  console.log('PASS: foreground scope change discards pending responses and prevents old or background tab collection');
 })().catch(error => { console.error(error); process.exitCode = 1; });

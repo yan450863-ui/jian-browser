@@ -2,9 +2,12 @@
 package com.cookiejarapps.android.smartcookieweb.offline
 
 import android.net.Uri
+import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -22,7 +25,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
 
-internal class OfflineCapture(private val scope: CoroutineScope, private val library: OfflineLibrary) {
+internal class OfflineCapture(private val scope: CoroutineScope, private val library: OfflineLibrary, private val context: Context) {
     sealed interface Result {
         data class Saved(val id: Long) : Result
         enum class Failure : Result { NO_ARTICLE, UNAVAILABLE, PAGE_CHANGED, FULL, BUSY }
@@ -33,7 +36,12 @@ internal class OfflineCapture(private val scope: CoroutineScope, private val lib
         val id: String, val url: String, val session: EngineSession, val reply: CompletableDeferred<Payload?>,
     )
 
+    private val siteChanges = MutableStateFlow(0L)
+    val siteState = siteChanges.asStateFlow()
+    internal var siteBridge: OfflineSiteBridge? = null
+        private set
     private var installed: CompletableDeferred<WebExtension?>? = null
+    private val siteReady = CompletableDeferred<WebExtension?>()
     private var pending: Request? = null
     private val attached = Collections.newSetFromMap(WeakHashMap<EngineSession, Boolean>())
     private val messages = object : MessageHandler {
@@ -59,27 +67,49 @@ internal class OfflineCapture(private val scope: CoroutineScope, private val lib
         engine.installBuiltInWebExtension("jian-offline@jianbrowser.app",
             "resource://android/assets/extensions/jian-offline/", { ready.complete(it) }, { ready.complete(null) })
         scope.launch {
-            val extension = ready.await() ?: return@launch
+            val extension = ready.await() ?: run { siteReady.complete(null); return@launch }
+            try {
+                siteBridge = OfflineSiteBridge(context, scope, library, this@OfflineCapture, store, extension) {
+                    siteChanges.value++
+                }.also { it.register() }
+                siteReady.complete(extension)
+                siteChanges.value++
+            } catch (e: kotlinx.coroutines.CancellationException) { siteReady.cancel(e); throw e }
+            catch (_: Exception) { siteReady.complete(null) }
             store.flow().map { state ->
-                state.tabs.filterNot { it.content.private }.mapNotNull { it.engineState.engineSession }
+                state.tabs.filterNot { it.content.private }.mapNotNull { tab ->
+                    tab.engineState.engineSession?.let { it to (tab.contextId == null) }
+                }
             }.distinctUntilChanged().collect { sessions ->
-                sessions.forEach { attach(extension, it) }
+                sessions.forEach { (session, regular) -> attach(extension, session, regular) }
             }
         }
     }
 
-    private fun attach(extension: WebExtension, session: EngineSession) {
-        if (attached.add(session)) extension.registerContentMessageHandler(session, PORT, messages)
+    suspend fun siteUrl(packId: Long?, articleId: Long?): String? {
+        val extension = withTimeoutOrNull(4000) { siteReady.await() } ?: return null
+        return OfflineSiteBridge.viewerUrl(extension, packId, articleId)
     }
 
-    suspend fun save(tab: TabSessionState, current: () -> TabSessionState?): Result {
+    private fun attach(extension: WebExtension, session: EngineSession, regular: Boolean) {
+        if (attached.add(session)) extension.registerContentMessageHandler(session, PORT, messages)
+        if (regular) siteBridge?.attachSession(session)
+    }
+
+    suspend fun save(tab: TabSessionState, packId: Long? = null, automatic: Boolean = false,
+                     refresh: OfflineLibrary.Entry? = null,
+                     current: () -> TabSessionState?): Result {
         if (pending != null) return Result.Failure.BUSY
         if (!canSave(tab)) return Result.Failure.UNAVAILABLE
         val session = tab.engineState.engineSession ?: return Result.Failure.UNAVAILABLE
         val url = tab.content.url
+        if (packId != null && (tab.contextId != null || !OfflinePackUrls.safeForCollection(url))) {
+            return Result.Failure.UNAVAILABLE
+        }
+        if (automatic && packId == null && refresh == null) return Result.Failure.UNAVAILABLE
         fun isCurrent(): Boolean = current()?.let {
             canSave(it) && it.id == tab.id && it.content.url == url && it.engineState.engineSession === session &&
-                it.content.loadRequest == tab.content.loadRequest
+                it.content.loadRequest == tab.content.loadRequest && (packId == null || it.contextId == null)
         } == true
 
         val request = Request(UUID.randomUUID().toString(), url, session, CompletableDeferred())
@@ -87,7 +117,7 @@ internal class OfflineCapture(private val scope: CoroutineScope, private val lib
         try {
             val extension = withTimeoutOrNull(4000) { installed?.await() } ?: return Result.Failure.UNAVAILABLE
             if (!isCurrent()) return Result.Failure.PAGE_CHANGED
-            attach(extension, session)
+            attach(extension, session, tab.contextId == null)
             val port = withTimeoutOrNull(2500) {
                 var connection = extension.getConnectedPort(PORT, session)
                 while (connection == null && isCurrent()) {
@@ -97,15 +127,17 @@ internal class OfflineCapture(private val scope: CoroutineScope, private val lib
                 connection
             } ?: return if (isCurrent()) Result.Failure.UNAVAILABLE else Result.Failure.PAGE_CHANGED
             if (!isCurrent()) return Result.Failure.PAGE_CHANGED
-            port.postMessage(JSONObject().put("action", "capture").put("id", request.id).put("url", url))
+            port.postMessage(JSONObject().put("action", "capture").put("id", request.id)
+                .put("url", url).put("automatic", automatic))
             val reply = withTimeoutOrNull(5500) { request.reply.await() to true }
             if (!isCurrent()) return Result.Failure.PAGE_CHANGED
             if (reply == null) return Result.Failure.UNAVAILABLE
             val data = reply.first ?: return Result.Failure.NO_ARTICLE
-            return when (val saved = library.save(url, data.title.ifBlank { tab.content.title }, data.html)) {
+            return when (val saved = library.save(url, data.title.ifBlank { tab.content.title }, data.html, packId, refresh)) {
                 is OfflineLibrary.Saved.ArticleId -> Result.Saved(saved.id)
                 OfflineLibrary.Saved.Empty -> Result.Failure.NO_ARTICLE
                 OfflineLibrary.Saved.SpaceLimit -> Result.Failure.FULL
+                OfflineLibrary.Saved.PackUnavailable -> Result.Failure.UNAVAILABLE
             }
         } finally {
             pending = null

@@ -10,6 +10,7 @@ class Media {
     this.listeners = new Map();
   }
 
+  closest() { return null; }
   addEventListener(type, listener) { this.listeners.set(type, listener); }
   getRootNode() { return this.root; }
   hasAttribute(name) { return name === 'src' && Object.hasOwn(this, 'src'); }
@@ -44,6 +45,8 @@ for (const media of [playing, closedMedia, ...ordinaryMedia]) media.ownerDocumen
 for (const media of ordinaryMedia) media.root = document;
 playing.root = nestedRoot;
 closedMedia.root = closedHost.inaccessibleRoot;
+document.querySelector = () => null;
+document.hidden = false;
 document.createTreeWalker = source => {
   const elements = source.elements.values();
   return {nextNode: () => elements.next().value ?? null};
@@ -53,7 +56,10 @@ let onMessage;
 const reported = [];
 const browser = {runtime: {
   onMessage: {addListener(listener) { onMessage = listener; }},
-  sendMessage: async message => { reported.push(message); },
+  sendMessage: async message => {
+    if (message.kind === "sniffState") return {observe:true,enabled:true};
+    reported.push(message);
+  },
 }};
 const asset = path.join(__dirname, '..', '..', 'main', 'assets', 'extensions', 'jian-media-sniffer', 'player.js');
 const pageListeners = new Map();
@@ -74,6 +80,8 @@ const control = (player, command, value) => onMessage({kind: 'controlPlayer', pl
 
 (async () => {
   const first = await snapshot();
+  assert.equal(first.samples[0].direct, true);
+  assert.equal(first.samples[0].playing, true);
   assert.equal(first.samples.length, 24);
   assert.equal(first.samples[0].src, playing.currentSrc);
   assert.equal(first.samples[0].playing, true);

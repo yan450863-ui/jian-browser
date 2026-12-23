@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.Engine
@@ -67,10 +68,43 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
         val reply: CompletableDeferred<JSONObject?>,
     )
 
+    // Full request sniffing remains opt-in. The lightweight DOM status path is foreground-only.
     val enabled = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val _foreground = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val foreground = _foreground
+    private var browserStore: BrowserStore? = null
+    private var appForeground = false
+    private var scopeTab: List<Any?>? = null
+    private var attachmentKey: Pair<String, EngineSession>? = null
+    private var attachmentToken = ""
     private var control: Port? = null
+    private data class LightTarget(val source: String, val expiresAt: Long, val pauseRequested: Boolean = false)
+    private val lightTargets = mutableMapOf<Pair<String, String>, LightTarget>()
+
+    private fun syncForeground() {
+        val selected = browserStore?.state?.selectedTab?.takeIf { appForeground && canOpen(it) }
+        val identity = selected?.engineState?.engineSession?.let { selected.id to it }
+        val target = selected?.engineState?.engineSession?.let { listOf(selected.id, it, selected.content.url, selected.content.loadRequest) }
+        if (scopeTab == target) return
+        if (attachmentKey != identity) {
+            attachmentKey = identity
+            attachmentToken = identity?.let { UUID.randomUUID().toString() }.orEmpty()
+        }
+        scopeTab = target
+        _foreground.value = target?.let { UUID.randomUUID().toString() }
+        lightTargets.clear()
+        pending.values.forEach { it.reply.complete(null) }
+        syncControl()
+    }
+
+    fun setAppForeground(value: Boolean) {
+        if (appForeground == value) return
+        appForeground = value
+        syncForeground()
+        if (!value) setActive(false)
+    }
     fun syncControl() {
-        try { control?.postMessage(JSONObject().put("enabled", enabled.value)
+        try { control?.postMessage(JSONObject().put("enabled", enabled.value).put("scope", _foreground.value ?: "").put("attachment", attachmentToken).put("page", scopeTab?.getOrNull(2) as? String ?: "")
             .put("night", com.cookiejarapps.android.smartcookieweb.settings.JianNightMode.dark(context) &&
                 com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences(context).darkenLightPages)
             .put("guardVideo", androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
@@ -78,6 +112,7 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
         catch (_: IllegalStateException) { control = null }
     }
     fun setActive(value: Boolean) {
+        lightTargets.clear()
         enabled.value = value
         syncControl()
         if (!value) pending.values.forEach { it.reply.complete(null) }
@@ -95,7 +130,9 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
                     val session = port.engineSession ?: return@launch
                     val url = data.optString("url")
                     val event = data.optString("event")
-                    if (!enabled.value && event != "toolbox") return@launch
+                    val selected = browserStore?.state?.selectedTab ?: return@launch
+                    if (!appForeground || !canOpen(selected) || selected.engineState.engineSession !== session ||
+                        selected.content.url != url || (!enabled.value && event !in setOf("toolbox", "changed"))) return@launch
                     if (event !in setOf("toolbox", "changed", "preview", "download", "choose") || !isHttp(url) ||
                         !sameOrigin(port.senderUrl(), url)) return@launch
                     videoEvents.tryEmit(VideoEvent(session, url, event, data.optString("playerId").take(64),
@@ -113,19 +150,35 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
     fun start(engine: Engine, store: BrowserStore) {
         if (started) return
         started = true
+        browserStore = store
+        syncForeground()
         engine.installBuiltInWebExtension("jian-media-sniffer@jianbrowser.app",
             "resource://android/assets/extensions/jian-media-sniffer/",
             { installed.complete(it) }, { installed.complete(null) })
         scope.launch {
             val extension = installed.await() ?: return@launch
             extension.registerBackgroundMessageHandler("jianSnifferControl", object : MessageHandler {
-                override fun onPortConnected(port: Port) { control = port; syncControl() }
-                override fun onPortDisconnected(port: Port) { if (control === port) control = null }
+                override fun onPortConnected(port: Port) {
+                    scope.launch {
+                        control = port
+                        // Background process reconnect invalidates its remembered foreground tab.
+                        // Publish a new scope so the current toolbar immediately resamples.
+                        if (scopeTab != null) {
+                            _foreground.value = UUID.randomUUID().toString()
+                            lightTargets.clear()
+                            pending.values.forEach { it.reply.complete(null) }
+                        }
+                        syncControl()
+                    }
+                }
+                override fun onPortDisconnected(port: Port) {
+                    scope.launch { if (control === port) control = null }
+                }
             })
-            store.flow().map { state ->
-                state.tabs.filterNot { it.content.private }.mapNotNull { it.engineState.engineSession }
-            }.distinctUntilChanged().collect { sessions ->
-                sessions.forEach { attach(extension, it) }
+            store.flow().collect { state ->
+                syncForeground()
+                state.tabs.filter { !it.content.private && it.contextId == null }
+                    .mapNotNull { it.engineState.engineSession }.forEach { attach(extension, it) }
             }
         }
     }
@@ -168,6 +221,19 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
         command: String,
         value: Double? = null,
     ): Playback? {
+        val key = player.frameId to player.id
+        val light = !enabled.value
+        lightTargets.entries.removeAll { it.value.expiresAt < android.os.SystemClock.elapsedRealtime() }
+        fun authorization() = lightTargets[key]?.takeIf { it.expiresAt >= android.os.SystemClock.elapsedRealtime() }
+        if (light) {
+            if (!player.video || command !in setOf("downloadSource", "pause", "play")) return null
+            val authorized = authorization()
+            if (command == "pause") {
+                if (!player.playing || authorized == null || authorized.pauseRequested) return null
+                lightTargets[key] = authorized.copy(pauseRequested = true)
+            } else if (command == "play" && authorized?.pauseRequested != true) return null
+            else if (command == "downloadSource" && !player.playing && authorized?.pauseRequested != true) return null
+        }
         val message = JSONObject()
             .put("action", "controlPlayback").put("frameId", player.frameId).put("playerId", player.id)
             .put("command", command).put("value", value)
@@ -180,7 +246,19 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
             if (!sameTarget) return Playback(null, "changed")
         }
         val downloadUrl = result.optString("downloadUrl").takeIf { command == "downloadSource" && updated != null && isHttp(it) }
-        return Playback(updated, result.optString("error").ifEmpty { null }, downloadUrl)
+        val error = result.optString("error").ifEmpty { null }
+        if (light && command == "downloadSource" && error == null && downloadUrl != null) {
+            val existing = authorization()
+            if (updated?.playing == true && existing?.pauseRequested != true) {
+                lightTargets[key] = LightTarget(downloadUrl, android.os.SystemClock.elapsedRealtime() + 15_000)
+            } else if (existing?.source != downloadUrl) return Playback(null, "changed")
+        }
+        if (light && command == "play") lightTargets.remove(key)
+        return Playback(updated, error, downloadUrl)
+    }
+
+    fun releaseHandoffAuthorization(player: Player) {
+        lightTargets.remove(player.frameId to player.id)
     }
 
     suspend fun awaitPlaybackQuality(tab: TabSessionState, current: () -> TabSessionState?, player: Player): Playback {
@@ -216,7 +294,14 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
         request(tab, current, JSONObject().put("action", "markAd"))?.optBoolean("ok") == true
 
     private suspend fun request(tab: TabSessionState, current: () -> TabSessionState?, message: JSONObject): JSONObject? {
-        fun allowed() = (enabled.value || message.optString("action") == "markAd") && matches(tab, current())
+        syncForeground()
+        val token = _foreground.value ?: return null
+        val full = enabled.value
+        val action = message.optString("action")
+        if (!full && action !in setOf("snapshot", "queryPlayback", "controlPlayback", "markAd")) return null
+        if (!full && action == "snapshot") message.put("shortcuts", false)
+        fun allowed() = appForeground && _foreground.value == token && enabled.value == full &&
+            matches(tab, current()) && matches(tab, browserStore?.state?.selectedTab)
         if (!allowed()) return null
         val session = tab.engineState.engineSession ?: return null
         val extension = withTimeoutOrNull(2500) { installed.await() } ?: return null
@@ -236,7 +321,7 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
         pending[requestId] = task
         return try {
             try {
-                port.postMessage(message.put("id", requestId).put("url", task.url))
+                port.postMessage(message.put("id", requestId).put("url", task.url).put("scope", token))
             } catch (_: IllegalStateException) {
                 return null
             }
@@ -278,7 +363,7 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
             return uri.scheme in listOf("https", "http") && !uri.host.isNullOrBlank() && uri.userInfo == null
         }
 
-        fun canOpen(tab: TabSessionState): Boolean = !tab.content.private && !tab.readerState.active &&
+        fun canOpen(tab: TabSessionState): Boolean = !tab.content.private && tab.contextId == null && !tab.engineState.crashed && !tab.readerState.active &&
             tab.engineState.engineSession != null && isHttp(tab.content.url)
 
         fun matches(tab: TabSessionState, current: TabSessionState?): Boolean = current != null &&

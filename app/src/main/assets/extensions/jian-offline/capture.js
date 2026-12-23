@@ -24,14 +24,63 @@
     }
   }
 
-  function capture() {
+  function siteLinks(template) {
+    const seen = new Set([location.href]);
+    for (const current of template.content.querySelectorAll("a[href]")) {
+      try { seen.add(new URL(current.getAttribute("href"), document.baseURI).href); } catch (_) {}
+    }
+    const links = [];
+    const roots = [...document.querySelectorAll("main,article,[role=main],nav,aside")];
+    if (!roots.length) roots.push(document.body);
+    let inspected = 0;
+    for (const root of roots) {
+      for (const a of root.querySelectorAll("a[href]")) {
+        if (++inspected > 1500 || links.length >= 100) return links;
+        let url;
+        try { url = new URL(a.href, document.baseURI); } catch (_) { continue; }
+        const label = (a.textContent || a.getAttribute("aria-label") || "").trim().slice(0, 160);
+        if (!label || url.origin !== location.origin || url.username || url.password ||
+            !["http:", "https:"].includes(url.protocol) || url.href.length > 4096 || seen.has(url.href)) continue;
+        seen.add(url.href);
+        links.push({url: url.href, label});
+      }
+    }
+    return links;
+  }
+
+  function capture(automatic) {
     if (document.contentType !== "text/html" || !document.body ||
         document.getElementsByTagName("*").length > 35000) return null;
-    const article = new Readability(document.cloneNode(true), {maxElemsToParse: 35000}).parse();
-    if (!article || article.length < 80 || article.content.length > MAX_HTML) return null;
+    // Never automatically capture a page currently asking for passwords or payment details.
+    if (automatic && document.querySelector("input[type=password],input[autocomplete=current-password],input[autocomplete=new-password],input[autocomplete=cc-number]")) return null;
+    const copy = document.cloneNode(true);
+    copy.querySelectorAll("form,input,textarea,select,button,iframe").forEach(node => node.remove());
+    let article;
+    try { article = new Readability(copy, {maxElemsToParse: 35000}).parse(); } catch (_) {}
     // A template stays inert. Only the live page's already loaded images are candidates.
     const template = document.createElement("template");
-    template.innerHTML = article.content;
+    if (article && article.length >= 80 && article.content.length <= MAX_HTML) {
+      template.innerHTML = article.content;
+    }
+    // Short documentation indexes are useful too. Preserve an inert, bounded same-site
+    // directory from the DOM that was actually visited; never request the linked pages.
+    const links = siteLinks(template);
+    if (!template.content.hasChildNodes() && links.length < 2) return null;
+    if (links.length) {
+      const section = document.createElement("section");
+      const heading = document.createElement("h3");
+      heading.textContent = "站内链接";
+      const list = document.createElement("ul");
+      for (const link of links) {
+        const li = document.createElement("li"), anchor = document.createElement("a");
+        anchor.href = link.url;
+        anchor.textContent = link.label;
+        li.append(anchor);
+        list.append(li);
+      }
+      section.append(heading, list);
+      template.content.append(section);
+    }
     const loaded = new Map();
     for (const image of document.images) {
       if (image.complete && image.naturalWidth > 0) {
@@ -56,7 +105,9 @@
         item.replaceWith(document.createTextNode(alt));
       }
     }
-    return {title: (article.title || document.title || "").slice(0, 300), html: template.innerHTML};
+    const html = template.innerHTML;
+    if (html.length > 1400000) return null;
+    return {title: (article?.title || document.title || "").slice(0, 300), html};
   }
 
   function connect() {
@@ -72,7 +123,7 @@
         return;
       }
       let article;
-      try { article = capture(); } catch (_) {}
+      try { article = capture(message.automatic === true); } catch (_) {}
       target.postMessage(article ? {id: message.id, url, ok: true, ...article} : {id: message.id, url, ok: false});
     });
   }

@@ -6,7 +6,6 @@ import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.Engine
 import mozilla.components.feature.readerview.ReaderViewFeature
-import mozilla.components.feature.readerview.view.ReaderViewControlsView
 import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.base.feature.LifecycleAwareFeature
 
@@ -15,16 +14,33 @@ class ReaderModeIntegration(
     context: Context,
     engine: Engine,
     private val store: BrowserStore,
-    view: ReaderViewControlsView,
     private val readerViewAppearanceButton: FloatingActionButton
 ) : LifecycleAwareFeature, UserInteractionHandler {
 
+    private var secondaryVisible = false
+    private val view = JianReaderControlsView(context)
     private val feature = ReaderViewFeature(context, engine, store, view) { _, active ->
-        if (active) readerViewAppearanceButton.show() else readerViewAppearanceButton.hide()
+        if (active && !secondaryVisible) readerViewAppearanceButton.show() else readerViewAppearanceButton.hide()
+        if (!active) view.hideControls()
     }
 
     init {
-        readerViewAppearanceButton.setOnClickListener { feature.showControls() }
+        readerViewAppearanceButton.setOnClickListener {
+            store.state.selectedTab?.let { showAppearance(it.id, ReaderAppearanceSection.ALL) }
+        }
+    }
+
+    fun showAppearance(tabId: String, section: ReaderAppearanceSection = ReaderAppearanceSection.ALL) {
+        if (store.state.selectedTab?.let { it.id == tabId && it.readerState.active } != true) return
+        view.selectSection(section)
+        feature.showControls()
+    }
+
+    fun setSecondaryVisible(tabId: String, visible: Boolean) {
+        val tab = store.state.selectedTab?.takeIf { it.id == tabId } ?: return
+        if (secondaryVisible == visible) return
+        secondaryVisible = visible
+        if (tab.readerState.active && !visible) readerViewAppearanceButton.show() else readerViewAppearanceButton.hide()
     }
 
     fun toggle(tabId: String) {
@@ -42,6 +58,7 @@ class ReaderModeIntegration(
     }
 
     override fun stop() {
+        view.hideControls()
         feature.stop()
     }
 

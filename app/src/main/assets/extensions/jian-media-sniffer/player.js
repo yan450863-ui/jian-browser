@@ -3,7 +3,11 @@
   const topFrame = window === window.top;
   let port;
   let sniffing = false;
-  browser.runtime.sendMessage({kind:"sniffState"}).then(value => { sniffing = value === true; }).catch(() => {});
+  let observing = false;
+  browser.runtime.sendMessage({kind:"sniffState"}).then(value => {
+    observing = value?.observe === true;
+    sniffing = value?.enabled === true;
+  }).catch(() => {});
   let active = true;
   let retryTimer;
   let retries = 0;
@@ -21,6 +25,7 @@
     const ready = media.readyState > 0 && !media.error && Boolean(media.currentSrc);
     return {src: (media.currentSrc || media.src || "").slice(0, 4097),
       audio: media.localName === "audio", playing: !media.paused && !media.ended,
+      direct: ready && !media.srcObject && !!publicMediaUrl(media.currentSrc),
       ready, mime: ready ? declaredSourceMime(media) : "",
       duration: Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0,
       height: media.videoHeight || 0,
@@ -51,11 +56,17 @@
     if (!event.isTrusted || !(event.target instanceof HTMLMediaElement)) return;
     if (event.type === "playing") played.set(event.target, Date.now());
     if (event.type === "encrypted") encryptedMedia.add(event.target);
-    if (!sniffing) return;
+    if (!observing || document.hidden) return;
+    if (!sniffing) {
+      // Lightweight mode sends no media URL or metadata in event broadcasts.
+      browser.runtime.sendMessage({kind: "playerSignal", page: location.href}).catch(() => {});
+      return;
+    }
     const current = sample(event.target);
     const key = JSON.stringify(current);
     const now = Date.now();
-    if (!current.encrypted && (key === lastSample || now - lastSent < 120)) return;
+    const changedPlayback = ["playing", "pause", "ended", "emptied", "error"].includes(event.type);
+    if (!current.encrypted && (key === lastSample || (!changedPlayback && now - lastSent < 120))) return;
     lastSample = key;
     lastSent = now;
     browser.runtime.sendMessage({kind: "player", page: location.href, sample: current}).catch(() => {});
@@ -295,7 +306,8 @@
         roots.push(shadow);
         if (!observedRoots.has(shadow)) {
           observedRoots.add(shadow);
-          shadow.addEventListener("encrypted", report, true);
+          for (const event of ["loadedmetadata", "playing", "pause", "ended", "emptied", "error", "encrypted"])
+            shadow.addEventListener(event, report, true);
         }
         yield shadow;
       }
@@ -327,7 +339,8 @@
 
   browser.runtime.onMessage.addListener(message => {
     if (message?.kind === 'sniffState') {
-      sniffing = message.enabled;
+      observing = message.observe === true;
+      sniffing = observing && message.enabled === true;
       lastSample = "";
       if (topFrame) {
         if (!sniffing) shortcuts(false);
@@ -346,7 +359,7 @@
     qualitySwitch = undefined;
     for (const target of players.values()) forgetPlayer(target);
   });
-  for (const event of ["loadedmetadata", "playing", "encrypted"]) addEventListener(event, report, true);
+  for (const event of ["loadedmetadata", "playing", "pause", "ended", "emptied", "error", "encrypted"]) addEventListener(event, report, true);
   if (!topFrame) return;
 
   // Restrict the page gesture to actual empty space, including padding around text.
@@ -452,7 +465,7 @@
       const samples = message.action === "snapshot" ? mediaSamples(message.focusUrl) : [];
       try {
         const result = await browser.runtime.sendMessage({kind: message.action, page: url, samples, focusUrl: message.focusUrl,
-          frameId: message.frameId, playerId: message.playerId, command: message.command, value: message.value});
+          scope: message.scope, frameId: message.frameId, playerId: message.playerId, command: message.command, value: message.value});
         if (port === target && url === location.href) {
           if (result && message.action === 'snapshot') {
             result.pageTitle = (document.querySelector('meta[property="og:title"],meta[name="twitter:title"]')?.content ||

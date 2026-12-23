@@ -19,8 +19,20 @@ final class OfflineArticleHtml {
         .addAttributes("img", "src", "alt").addProtocols("img", "src", "data");
 
     static String sanitize(String html) {
+        return sanitizeInternal(html, null);
+    }
+
+    /** Retain only same-origin navigation as an internal, offline-only link. */
+    static String sanitizeWithLinks(String html, String source) {
+        return sanitizeInternal(html, OfflinePackUrls.origin(source) == null ? null : source);
+    }
+
+    private static String sanitizeInternal(String html, String source) {
         if (html.length() > MAX_BYTES || html.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) return null;
-        Document cleaned = new Cleaner(FORMATTING).clean(Jsoup.parseBodyFragment(html));
+        Safelist format = source == null ? FORMATTING : new Safelist(FORMATTING)
+            .addTags("a").addAttributes("a", "href").addProtocols("a", "href", "http", "https");
+        Document raw = source == null ? Jsoup.parseBodyFragment(html) : Jsoup.parseBodyFragment(html, source);
+        Document cleaned = new Cleaner(format).clean(raw);
         cleaned.outputSettings().prettyPrint(false);
         int count = 0;
         for (var image : cleaned.select("img")) {
@@ -31,7 +43,21 @@ final class OfflineArticleHtml {
                 count++;
             }
         }
-        if (cleaned.body().text().trim().length() < 80) return null;
+        int links = 0;
+        if (source != null) {
+            for (var anchor : cleaned.select("a")) {
+                String internal = links < 200 ? OfflinePackUrls.offlineLink(source, anchor.absUrl("href")) : null;
+                if (internal == null || internal.length() > 6000 || anchor.text().trim().isEmpty()) {
+                    anchor.unwrap();
+                } else {
+                    anchor.attr("href", internal);
+                    links++;
+                }
+            }
+        }
+        int textLength = cleaned.body().text().trim().length();
+        // Also preserve concise documentation indexes with usable local navigation.
+        if (textLength < 80 && !(links >= 2 && textLength >= 20)) return null;
         String result = cleaned.body().html();
         return result.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES ? result : null;
     }
@@ -47,6 +73,7 @@ final class OfflineArticleHtml {
             + "main h1,main h2{font-size:1.25rem}main h3{font-size:1.125rem}main h4,main h5,main h6{font-size:1rem}"
             + "main :is(h1,h2,h3,h4,h5,h6){line-height:1.4;margin:1.25em 0 .4em}main p{margin:.75em 0}"
             + "img{max-width:100%;height:auto}figure{margin:1em 0}pre{white-space:pre-wrap}"
+            + "a{color:#315C8A;text-decoration:underline;text-underline-offset:.12em}"
             + "blockquote{border-inline-start:3px solid #81561C;padding-inline-start:1em;margin-inline:0}"
             + "table{border-collapse:collapse;display:block;overflow:auto}th,td{padding:.4em;border:1px solid #ccc}"
             + "th{background:#FCEFD9;color:#81561C}</style>"

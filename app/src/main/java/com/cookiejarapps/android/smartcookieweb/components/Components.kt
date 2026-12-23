@@ -31,6 +31,7 @@ import com.cookiejarapps.android.smartcookieweb.media.MediaSessionService
 import com.cookiejarapps.android.smartcookieweb.media.MediaSniffer
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineCapture
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineLibrary
+import com.cookiejarapps.android.smartcookieweb.offline.OfflinePackCollector
 import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.state.action.SearchAction
 import mozilla.components.browser.state.engine.middleware.TranslationsMiddleware
@@ -127,7 +128,8 @@ open class Components(private val applicationContext: Context) {
     internal val recentlyClosed by lazy { JianRecentlyClosed.create(applicationContext) }
     internal val siteMode = JianSiteMode(applicationContext)
     internal val offlineLibrary by lazy { OfflineLibrary(applicationContext) }
-    internal val offlineCapture by lazy { OfflineCapture(applicationScope, offlineLibrary) }
+    internal val offlineCapture by lazy { OfflineCapture(applicationScope, offlineLibrary, applicationContext) }
+    internal val offlinePackCollector by lazy { OfflinePackCollector(offlineLibrary, offlineCapture) }
     internal val mediaSniffer by lazy { MediaSniffer(applicationScope, applicationContext) }
     companion object {
         const val BROWSER_PREFERENCES = "browser_preferences"

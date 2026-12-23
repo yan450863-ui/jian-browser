@@ -40,12 +40,20 @@ internal object StreamQuality {
         .distinctBy { it.format.height }.associate { it.format.height to it.url.toString() }
 
     data class Info(val options: Map<Int, String> = emptyMap(), val rates: Map<Int, Long> = emptyMap(),
-        val seconds: Long = 0, val live: Boolean = false)
+        val seconds: Long = 0, val live: Boolean = false, val issue: HlsDownloadIssue? = null,
+        val variantIssues: Map<String, HlsDownloadIssue> = emptyMap()) {
+        fun downloadIssue(variant: String?): HlsDownloadIssue? = issue ?: variant?.let(variantIssues::get)
+    }
 
     suspend fun inspect(item: MediaSniffer.Candidate): Info = withContext(Dispatchers.IO) {
         val rates = mutableMapOf<Int, Long>()
         var duration = 0L
         var live = false
+        var issue: HlsDownloadIssue? = null
+        val variantIssues = mutableMapOf<String, HlsDownloadIssue>()
+        fun mark(url: String, reason: HlsDownloadIssue) {
+            if (url == item.url) issue = reason else variantIssues[url] = reason
+        }
         fun playlist(url: String): Map<Int, String> {
             if (JianDownloadHandoff.publicUrl(url, false) == null || !sameMediaOrigin(item.url, url)) return emptyMap()
             val request = Request.Builder().url(url).apply {
@@ -57,9 +65,17 @@ internal object StreamQuality {
                 if (source.request(256 * 1024L + 1)) return@use emptyMap()
                 val bytes = source.readByteArray()
                 val text = bytes.decodeToString().removePrefix("\uFEFF").trimStart()
-                if (!text.startsWith("#EXTM3U") || "#EXT-X-SESSION-KEY:" in text) return@use emptyMap()
+                if (!text.startsWith("#EXTM3U")) return@use emptyMap()
+                val findings = HlsDownloadPolicy.inspect(text)
+                findings.issue?.let { mark(url, it) }
+                findings.externalAudioPaths.forEach { target ->
+                    variantIssues[androidx.media3.common.util.UriUtil.resolve(url, target)] = HlsDownloadIssue.SEPARATE_AUDIO
+                }
+                if (findings.sessionKey) return@use emptyMap()
                 val master = runCatching { HlsPlaylistParser().parse(Uri.parse(url), bytes.inputStream()) }.getOrNull()
                 if (master is androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist) {
+                    if (!master.hasEndTag && (if (url == item.url) issue else variantIssues[url]) == null)
+                        mark(url, HlsDownloadIssue.INCOMPLETE)
                     live = !master.hasEndTag && master.playlistType != androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist.PLAYLIST_TYPE_VOD
                     if (!live) duration = (master.durationUs + 500000) / 1000000
                     return@use emptyMap()
@@ -91,6 +107,6 @@ internal object StreamQuality {
             catch (_: Exception) { emptyMap<Int, String>() }
         val options = read(item.url)
         options.values.firstOrNull { it != item.url && sameMediaOrigin(item.url, it) }?.let { read(it) }
-        Info(options, rates, duration, live)
+        Info(options, rates, duration, live, issue, variantIssues)
     }
 }

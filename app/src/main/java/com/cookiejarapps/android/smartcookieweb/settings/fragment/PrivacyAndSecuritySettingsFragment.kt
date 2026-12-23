@@ -1,17 +1,11 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
-import android.app.AlertDialog
-import android.content.Context.LAYOUT_INFLATER_SERVICE
 import android.os.Bundle
 import android.text.InputType
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.Spinner
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -37,6 +31,14 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, s: String?) {
         addPreferencesFromResource(R.xml.preferences_privacy_and_security)
+        if ((activity as? com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivity)?.privateMode == true) {
+            preferenceScreen.removeAll()
+            preferenceScreen.addPreference(androidx.preference.Preference(requireContext()).apply {
+                setTitle(R.string.jian_private_global_data_notice)
+                isSelectable = false; isPersistent = false
+            })
+            return
+        }
         val preferences = UserPreferences(requireContext())
         switchPreference("jian_save_site_passwords", preferences.saveSitePasswords) { enabled ->
             preferences.saveSitePasswords = enabled
@@ -83,6 +85,7 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
     private fun clearTabs(){
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(resources.getString(R.string.clear_tabs))
+            .setMessage(R.string.jian_clear_tabs_all_notice)
             .setNegativeButton(resources.getString(R.string.cancel)) { _, _ -> }
             .setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { _, _ ->
                 val components = requireContext().components
@@ -93,65 +96,42 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
             .show()
     }
 
-    private fun clearHistory(){
-        val historyDialog = AlertDialog.Builder(requireContext()).create()
-        val inflater = requireContext().getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater
-        val layout: View =
-            inflater.inflate(R.layout.dialog_clear_history, null)
-
-        val timeArray: Array<Long> = arrayOf(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1),
-            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1),
-            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
-            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7),
-            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30),
-            System.currentTimeMillis() - TimeUnit.DAYS.toMillis(365),
-            0)
-        historyDialog.setView(layout)
-        historyDialog.show()
-
-        val spinner: Spinner = layout.findViewById(R.id.timeSpinner)
-        ArrayAdapter.createFromResource(
-            requireContext(),
-            R.array.history_delete_times,
-            android.R.layout.simple_spinner_item
-        ).also { adapter ->
-            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            spinner.adapter = adapter
-        }
-
-        layout.findViewById<Button>(R.id.clearButton).setOnClickListener {
-            val components = requireContext().components
-            val cutoff = timeArray[spinner.selectedItemPosition]
-            components.recentlyClosed.clearSince(cutoff)
-            com.cookiejarapps.android.smartcookieweb.search.RecentInputs.clearSince(requireContext(), cutoff)
-            com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(requireContext(), cutoff)
-            com.cookiejarapps.android.smartcookieweb.history.HistoryImages.clear()
-            historyDialog.dismiss()
-            val progress = MaterialAlertDialogBuilder(requireContext())
-                .setMessage(R.string.jian_site_data_clearing)
-                .setCancelable(false)
-                .create()
-            progress.show()
-            viewLifecycleOwner.lifecycleScope.launch {
-                val completed = try {
-                    components.historyStorage.deleteVisitsSince(cutoff)
-                    true
-                } catch (_: Exception) {
-                    false
+    private fun clearHistory() {
+        val times = resources.getStringArray(R.array.history_delete_times)
+        val timeDurations = longArrayOf(TimeUnit.HOURS.toMillis(1), TimeUnit.DAYS.toMillis(1),
+            TimeUnit.DAYS.toMillis(2), TimeUnit.DAYS.toMillis(7), TimeUnit.DAYS.toMillis(30),
+            TimeUnit.DAYS.toMillis(365), 0L)
+        var selection = 0
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.clear_history)
+            .setSingleChoiceItems(times, selection) { _, index -> selection = index }
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.mozac_feature_prompts_ok) { _, _ ->
+                val components = requireContext().components
+                val duration = timeDurations.getOrElse(selection) { return@setPositiveButton }
+                val cutoff = if (duration == 0L) 0L else System.currentTimeMillis() - duration
+                components.recentlyClosed.clearSince(cutoff)
+                com.cookiejarapps.android.smartcookieweb.search.RecentInputs.clearSince(requireContext(), cutoff)
+                com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(requireContext(), cutoff)
+                com.cookiejarapps.android.smartcookieweb.history.HistoryImages.clear()
+                val progress = MaterialAlertDialogBuilder(requireContext())
+                    .setMessage(R.string.jian_site_data_clearing)
+                    .setCancelable(false)
+                    .create()
+                progress.show()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val completed = try {
+                        components.historyStorage.deleteVisitsSince(cutoff)
+                        true
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { false }
+                    finally { progress.dismiss() }
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                    Toast.makeText(requireContext(),
+                        if (completed) R.string.history_cleared else R.string.jian_login_data_cleanup_unconfirmed,
+                        Toast.LENGTH_LONG).show()
                 }
-                progress.dismiss()
-                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
-                Toast.makeText(
-                    requireContext(),
-                    if (completed) R.string.history_cleared else R.string.jian_login_data_cleanup_unconfirmed,
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        layout.findViewById<Button>(R.id.cancelButton).setOnClickListener {
-            historyDialog.dismiss()
-        }
+            }.show()
     }
 
     private fun openLoginData() {

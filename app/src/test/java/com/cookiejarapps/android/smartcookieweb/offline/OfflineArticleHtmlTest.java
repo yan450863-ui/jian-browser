@@ -32,6 +32,21 @@ public class OfflineArticleHtmlTest {
         }
     }
 
+    @Test public void linksOnlySameOriginAndAcceptsShortIndex() {
+        String source = "https://docs.example.test/guide/";
+        String html = OfflineArticleHtml.sanitizeWithLinks(
+            "<a href='step1'>First setup chapter</a> <a href='/step2'>Second setup chapter</a>"
+            + "<a href='https://other.test/a'>External</a><a href='/login'>Login</a>"
+            + "<a href='jian-offline://page/fake'>Forged</a>", source);
+        assertNotNull(html);
+        var links = org.jsoup.Jsoup.parseBodyFragment(html).select("a[href]");
+        assertEquals(2, links.size());
+        assertEquals(source + "step1", OfflinePackUrls.decodeOfflineLink(links.get(0).attr("href")));
+        assertEquals("https://docs.example.test/step2", OfflinePackUrls.decodeOfflineLink(links.get(1).attr("href")));
+        assertFalse(html.contains("other.test"));
+        assertFalse(html.contains("page/fake"));
+    }
+
     @Test public void rejectsShortOrOversizeContent() {
         assertNull(OfflineArticleHtml.sanitize("<p>Tiny</p>"));
         assertNull(OfflineArticleHtml.sanitize("字".repeat(OfflineArticleHtml.MAX_BYTES / 2)));

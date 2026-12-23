@@ -46,8 +46,10 @@ import androidx.core.view.updatePaddingRelative
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.BrowserActivity
+import com.cookiejarapps.android.smartcookieweb.BuildConfig
 import com.cookiejarapps.android.smartcookieweb.browser.spaces.showBrowseSpaces
 import com.cookiejarapps.android.smartcookieweb.addons.JianAddon
 import com.cookiejarapps.android.smartcookieweb.addons.JianScriptTools
@@ -59,9 +61,13 @@ import com.cookiejarapps.android.smartcookieweb.browser.shortcuts.ShortcutDataba
 import com.cookiejarapps.android.smartcookieweb.browser.shortcuts.ShortcutEntity
 import com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineCapture
+import com.cookiejarapps.android.smartcookieweb.offline.OfflinePackCollector
+import com.cookiejarapps.android.smartcookieweb.offline.OfflineSiteToolbar
 import com.cookiejarapps.android.smartcookieweb.offline.OfflineLibraryActivity
 import com.cookiejarapps.android.smartcookieweb.offline.offlineCopySource
+import com.cookiejarapps.android.smartcookieweb.offline.messageRes
 import com.cookiejarapps.android.smartcookieweb.ext.components
+import com.cookiejarapps.android.smartcookieweb.integration.ReaderAppearanceSection
 import com.cookiejarapps.android.smartcookieweb.media.MediaSniffer
 import com.cookiejarapps.android.smartcookieweb.media.VideoToolbar
 import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivity
@@ -114,8 +120,15 @@ class JianBrowserChrome(
 ) : LifecycleAwareFeature, DefaultLifecycleObserver {
     private var scope: CoroutineScope? = null
     private var toolbox: OpenToolbox? = null
+    private var advancedPanel: JianAdvancedPanel? = null
+    private var contextualKey: String? = null
+    private var hiddenContextualKey: String? = null
+    private var contextualSignature: List<Any?>? = null
+    private var contextualKind: String? = null
+    private val secondaryBar = JianSecondaryBar(toolbar, ::syncContextOverlays)
+    private val offlineSiteToolbar = OfflineSiteToolbar(toolbar, secondaryBar) { currentSession as? TabSessionState }
     private val video = if (isHomePage || sessionId != null) null else VideoToolbar(toolbar,
-        store.flow().map { it.findCustomTabOrSelectedTab(sessionId) as? TabSessionState }) {
+        store.flow().map { it.findCustomTabOrSelectedTab(sessionId) as? TabSessionState }, secondaryBar, ::showAdvanced) {
         currentSession as? TabSessionState
     }
     private var historyLookup: Job? = null
@@ -132,6 +145,7 @@ class JianBrowserChrome(
         .filterIsInstance<BrowserActivity>().firstOrNull()
     private val panel = JianToolPanel(context,
         currentTools = { tools(store.state) },
+        currentPageControls = ::pageControls,
         isPrivate = { privateMode },
         onVisibilityChanged = { _ -> toolbar.invalidateActions() },
         onSettings = { interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Settings) },
@@ -155,11 +169,310 @@ class JianBrowserChrome(
         hold = { showNavigationHistory(forward = false) }) {
         interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Back(false))
     }
-    private val forward = NavigationAction(R.drawable.jian_chrome_chevron_forward,
-        { R.string.jian_browser_forward }, { currentSession?.content?.canGoForward == true },
-        holdLabel = R.string.jian_tab_history_forward,
-        hold = { showNavigationHistory(forward = true) }) {
-        interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Forward(false))
+    private val advanced = NavigationAction(R.drawable.jian_chrome_advanced,
+        { R.string.jian_advanced_title }, { activity != null && sessionId == null },
+        holdLabel = R.string.jian_advanced_more, hold = ::showAdvanced,
+        active = { when (currentQuickAction()) {
+            AdvancedQuickAction.PANEL -> false
+            else -> true
+        } },
+        dynamicIcon = ::advancedIcon,
+        dynamicDescription = ::advancedDescription,
+        badgeCount = ::advancedBadgeCount,
+        clickSignature = ::advancedClickSignature) { clickAdvanced() }
+
+    private fun canShowToolbox(): Boolean = !isHomePage &&
+        (currentSession as? TabSessionState)?.let {
+            !it.engineState.crashed && JianPageTranslation.isWebPage(it.content.url)
+        } == true
+
+    private fun currentQuickAction(): AdvancedQuickAction {
+        val tab = currentSession as? TabSessionState
+        val regular = sessionId == null && activity != null
+        val normal = regular && !isHomePage && tab != null && !tab.engineState.crashed
+        val playing = normal && !privateMode && (video?.detectionFor(tab)?.playingCount ?: 0) > 0
+        val reading = normal && tab?.readerState?.active == true
+        val readerAvailable = normal && tab?.content?.loading == false && tab.readerState.readerable
+        val collector = context.components.offlinePackCollector
+        val collecting = regular && !privateMode && collector.state.value != null
+        val offlineSite = normal && !privateMode && context.components.offlineCapture.siteBridge?.siteFor(tab) != null
+        return advancedQuickAction(playing, reading, readerAvailable, collecting, offlineSite)
+    }
+
+    private fun advancedBadgeCount(): Int? = if (sessionId == null && activity != null && !privateMode)
+        context.components.offlinePackCollector.state.value?.count else null
+
+    private fun advancedClickSignature(): Any {
+        val tab = currentSession
+        val action = currentQuickAction()
+        return listOf(action, tab?.id, tab?.content?.url, tab?.content?.loadRequest,
+            if (action == AdvancedQuickAction.OFFLINE_STOP && !privateMode)
+                context.components.offlinePackCollector.state.value?.pack?.id else null)
+    }
+
+    private fun advancedIcon(): Int = when (currentQuickAction()) {
+        AdvancedQuickAction.PANEL -> R.drawable.jian_chrome_advanced
+        AdvancedQuickAction.VIDEO -> R.drawable.jian_chrome_advanced_video
+        AdvancedQuickAction.READER_ENTER -> R.drawable.jian_chrome_reader
+        AdvancedQuickAction.READER_EXIT -> R.drawable.jian_chrome_reader_active
+        AdvancedQuickAction.OFFLINE_SITE -> if (context.components.offlineCapture.siteBridge?.siteFor(currentSession as? TabSessionState)?.online == true)
+            R.drawable.jian_chrome_site_online else R.drawable.jian_chrome_site_offline
+        AdvancedQuickAction.OFFLINE_STOP -> R.drawable.jian_chrome_archive
+    }
+
+    private fun advancedDescription(): String {
+        val label = context.getString(when (currentQuickAction()) {
+            AdvancedQuickAction.PANEL -> R.string.jian_advanced_title
+            AdvancedQuickAction.VIDEO -> R.string.jian_advanced_quick_video
+            AdvancedQuickAction.READER_ENTER -> R.string.jian_browser_reader
+            AdvancedQuickAction.READER_EXIT -> R.string.jian_browser_exit_reader
+            AdvancedQuickAction.OFFLINE_SITE -> R.string.jian_offline_site_tools
+            AdvancedQuickAction.OFFLINE_STOP -> R.string.jian_offline_pack_stop
+        })
+        return advancedBadgeCount()?.let { context.getString(R.string.jian_advanced_quick_count, label, it) } ?: label
+    }
+
+    private fun clickAdvanced() {
+        val tab = currentSession as? TabSessionState
+        when (currentQuickAction()) {
+            AdvancedQuickAction.VIDEO -> video?.openPlaying()
+            AdvancedQuickAction.READER_ENTER, AdvancedQuickAction.READER_EXIT ->
+                tab?.let { interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderMode(it.id)) }
+            AdvancedQuickAction.OFFLINE_SITE -> offlineSiteToolbar.toggle()
+            AdvancedQuickAction.OFFLINE_STOP -> activity?.takeUnless { privateMode }?.let {
+                context.components.offlinePackCollector.stop(it)
+            }
+            AdvancedQuickAction.PANEL -> showAdvanced()
+        }
+    }
+
+    private fun advancedRows(): List<JianAdvancedPanel.Row> {
+        val tab = currentSession as? TabSessionState
+        val host = activity
+        val regular = sessionId == null && host != null
+        val normalPage = regular && !isHomePage && tab != null && !tab.engineState.crashed
+        val isPrivate = privateMode
+        val sniffer = video
+        val canVideo = normalPage && !isPrivate && tab != null && sniffer != null && MediaSniffer.canOpen(tab)
+        val detection = if (canVideo) sniffer?.detectionFor(tab) else null
+        val enabled = canVideo && context.components.mediaSniffer.enabled.value
+        val videos = detection?.count ?: 0
+        val videoStatus = when {
+            isPrivate -> context.getString(R.string.jian_advanced_unavailable_private)
+            !canVideo -> context.getString(R.string.jian_advanced_video_unavailable)
+            !enabled && detection?.phase == VideoToolbar.DetectionPhase.PROTECTED ->
+                context.getString(R.string.jian_advanced_video_protected)
+            !enabled && (detection?.playingCount ?: 0) > 0 ->
+                context.getString(R.string.jian_advanced_video_light_playing, detection?.playingCount ?: 0)
+            !enabled -> context.getString(R.string.jian_advanced_video_disabled)
+            detection == null || detection.phase == VideoToolbar.DetectionPhase.SCANNING -> context.getString(R.string.jian_advanced_video_scanning)
+            detection.phase == VideoToolbar.DetectionPhase.PROTECTED -> context.getString(R.string.jian_advanced_video_protected)
+            detection.phase == VideoToolbar.DetectionPhase.UNAVAILABLE -> context.getString(R.string.jian_advanced_video_unavailable)
+            detection.playingCount > 0 -> context.getString(R.string.jian_advanced_video_playing, detection.playingCount)
+            videos > 0 -> context.getString(R.string.jian_advanced_video_found, videos)
+            else -> context.getString(R.string.jian_advanced_video_none)
+        }
+        val videoAction = if (!enabled) JianAdvancedPanel.Action(
+            context.getString(R.string.jian_advanced_video_enable), canVideo, close = false) {
+            if (canVideo && !context.components.mediaSniffer.enabled.value) sniffer?.toggle(showFeedback = false)
+        } else JianAdvancedPanel.Action(context.getString(R.string.jian_advanced_video_open), canVideo) {
+            sniffer?.open()
+        }
+        val videoStop = if (enabled) JianAdvancedPanel.Action(
+            context.getString(R.string.jian_advanced_video_disable), true, close = false) {
+            if (context.components.mediaSniffer.enabled.value) sniffer?.toggle(showFeedback = false)
+        } else null
+
+        val reading = normalPage && tab?.readerState?.active == true
+        val canRead = normalPage && (reading || tab?.readerState?.readerable == true)
+        val readerStatus = context.getString(when {
+            reading -> R.string.jian_advanced_reader_active
+            canRead -> R.string.jian_advanced_reader_available
+            else -> R.string.jian_advanced_reader_unavailable
+        })
+        val readerAction = JianAdvancedPanel.Action(context.getString(
+            if (reading) R.string.jian_browser_exit_reader else R.string.jian_browser_reader), canRead) {
+            if (canRead && tab != null) interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderMode(tab.id))
+        }
+
+        val collector = context.components.offlinePackCollector
+        val collecting = if (regular && !isPrivate) collector.state.value else null
+        val canCollect = regular && !isPrivate && (collecting != null ||
+            normalPage && collector.canStart(tab, offlineCollectionTaskId()))
+        val offlineStatus = when {
+            isPrivate -> context.getString(R.string.jian_advanced_unavailable_private)
+            collecting != null -> context.getString(collecting.phase.messageRes(), collecting.count)
+            canCollect -> context.getString(R.string.jian_advanced_offline_idle)
+            else -> context.getString(R.string.jian_advanced_offline_unavailable)
+        }
+        val offlineAction = JianAdvancedPanel.Action(context.getString(
+            if (collecting == null) R.string.jian_offline_pack_start else R.string.jian_offline_pack_stop), canCollect) {
+            if (host != null && !privateMode) {
+                if (collecting != null) {
+                    if (collector.state.value?.pack?.id == collecting.pack.id) collector.stop(host)
+                } else startOfflinePack(tab, null)
+            }
+        }
+        val offlineSecondary = if (collecting != null) JianAdvancedPanel.Action(
+            context.getString(R.string.jian_offline_pack_open), true) {
+            if (host != null && !privateMode && collector.state.value?.pack?.id == collecting.pack.id)
+                host.startActivity(OfflineLibraryActivity.packIntent(host, collecting.pack.id))
+        } else if (canCollect) JianAdvancedPanel.Action(
+            context.getString(R.string.jian_offline_pack_continue), true) { chooseOfflinePack(tab) } else null
+
+        val site = context.components.offlineCapture.siteBridge?.siteFor(tab)
+        val siteRows = if (normalPage && !isPrivate && site != null) listOf(
+            JianAdvancedPanel.Row("site", context.getString(R.string.jian_offline_site_tools),
+                context.getString(if (site.online) R.string.jian_offline_site_online else R.string.jian_offline_site_local),
+                if (site.online) R.drawable.jian_chrome_site_online else R.drawable.jian_chrome_site_offline,
+                true, JianAdvancedPanel.Action(context.getString(R.string.jian_offline_site_open_bar), true) {
+                    if (!offlineSiteToolbar.isShowing) offlineSiteToolbar.toggle()
+                })
+        ) else emptyList()
+
+        return siteRows + listOf(
+            JianAdvancedPanel.Row("video", context.getString(R.string.jian_advanced_video), videoStatus,
+                R.drawable.jian_chrome_advanced_video, videos > 0, videoAction, videoStop),
+            JianAdvancedPanel.Row("reader", context.getString(R.string.jian_browser_reader), readerStatus,
+                if (reading) R.drawable.jian_chrome_reader_active else R.drawable.jian_chrome_reader,
+                reading, readerAction, if (reading && tab != null) JianAdvancedPanel.Action(
+                    context.getString(R.string.jian_secondary_appearance), true) {
+                    hiddenContextualKey = null
+                    refreshContextualBar()
+                    interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderAppearance(tab.id))
+                } else null),
+            JianAdvancedPanel.Row("offline", context.getString(R.string.jian_advanced_offline), offlineStatus,
+                R.drawable.jian_chrome_archive, collecting != null, offlineAction, offlineSecondary),
+        )
+    }
+
+    private fun showAdvanced() {
+        if (activity == null || sessionId != null || activity.isFinishing || activity.isDestroyed) return
+        if (advancedPanel?.isShowing == true) {
+            advancedPanel?.dismiss()
+            advancedPanel = null
+            return
+        }
+        panel.dismiss()
+        toolbox?.dialog?.dismiss()
+        video?.dismiss()
+        advancedPanel = JianAdvancedPanel(context, { privateMode }, ::advancedRows).also { it.show() }
+    }
+
+    private fun syncContextOverlays() {
+        if (sessionId != null || isHomePage || activity == null) return
+        val visible = secondaryBar.contextualVisible
+        context.components.offlinePackCollector.setSecondaryVisible(this, visible && contextualKind == "collect")
+        (currentSession as? TabSessionState)?.let { tab ->
+            interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderSecondaryVisible(tab.id,
+                visible && contextualKind == "reader"))
+        }
+    }
+
+    /** Reader and collector use the same compact strip as explicit offline-site and video actions. */
+    private fun refreshContextualBar() {
+        val tab = currentSession as? TabSessionState
+        val host = activity
+        val regular = sessionId == null && host != null && !isHomePage && !privateMode && tab != null &&
+            !tab.engineState.crashed
+        val reader = regular && tab?.readerState?.active == true
+        val collector = context.components.offlinePackCollector
+        val collecting = if (regular) collector.state.value else null
+        val key = when {
+            reader -> "reader:" + tab?.id
+            collecting != null -> "collect:" + collecting.pack.id
+            else -> null
+        }
+        if (key != contextualKey) {
+            contextualKey = key
+            hiddenContextualKey = null
+            contextualSignature = null
+        }
+        if (key == null || hiddenContextualKey == key) {
+            contextualKind = null
+            contextualSignature = null
+            secondaryBar.setContextual(null)
+            syncContextOverlays()
+            return
+        }
+        val signature = listOf(key, collecting?.phase, collecting?.count, tab?.id, tab?.content?.url)
+        if (signature == contextualSignature) { syncContextOverlays(); return }
+        contextualSignature = signature
+        fun action(label: Int, icon: Int, accent: Boolean = false, run: () -> Unit) =
+            JianCompactFeatureBar.Action(context.getString(label), icon, accent = accent) {
+                if (contextualSignature == signature && contextualKey == key && !privateMode) run()
+            }
+        val view = if (reader && tab != null) {
+            contextualKind = "reader"
+            fun appearance(section: ReaderAppearanceSection = ReaderAppearanceSection.ALL) {
+                if ((currentSession as? TabSessionState)?.let { it.id == tab.id && it.readerState.active } == true)
+                    interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderAppearance(tab.id, section))
+            }
+            JianCompactFeatureBar.create(context, R.drawable.jian_chrome_reader_active,
+                context.getString(R.string.jian_secondary_reader), context.getString(R.string.jian_secondary_reader_detail),
+                listOf(
+                    action(R.string.jian_secondary_font, R.drawable.jian_chrome_font) { appearance(ReaderAppearanceSection.FONT) },
+                    action(R.string.jian_secondary_theme, R.drawable.jian_chrome_night) { appearance(ReaderAppearanceSection.THEME) },
+                    action(R.string.jian_secondary_exit, R.drawable.jian_chrome_reader, accent = true) {
+                        interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.ReaderMode(tab.id))
+                    }), context.getString(R.string.jian_secondary_close),
+                onStatus = { appearance() }) {
+                    hiddenContextualKey = key; refreshContextualBar()
+                }
+        } else if (collecting != null && host != null) {
+            contextualKind = "collect"
+            val title = when (collecting.phase) {
+                OfflinePackCollector.Phase.WAITING -> R.string.jian_secondary_collect_wait
+                OfflinePackCollector.Phase.SAVING -> R.string.jian_secondary_collect_save
+                OfflinePackCollector.Phase.COLLECTING -> R.string.jian_secondary_collecting
+                OfflinePackCollector.Phase.OUTSIDE -> R.string.jian_secondary_collect_outside
+                OfflinePackCollector.Phase.PAUSED -> R.string.jian_secondary_collect_pause
+                OfflinePackCollector.Phase.FULL -> R.string.jian_secondary_collect_full
+                OfflinePackCollector.Phase.UNAVAILABLE -> R.string.jian_secondary_collect_unavailable
+            }
+            fun openPack() {
+                if (!privateMode && collector.state.value?.pack?.id == collecting.pack.id)
+                    host.startActivity(OfflineLibraryActivity.packIntent(host, collecting.pack.id))
+            }
+            JianCompactFeatureBar.create(context, R.drawable.jian_chrome_archive,
+                context.getString(title), context.getString(R.string.jian_secondary_saved_count, collecting.count),
+                listOf(
+                    action(R.string.jian_secondary_stop, R.drawable.jian_chrome_secondary_stop, accent = true) {
+                        if (collector.state.value?.pack?.id == collecting.pack.id) collector.stop(host)
+                    },
+                    action(R.string.jian_secondary_view, R.drawable.jian_chrome_folder) { openPack() },
+                    action(R.string.jian_secondary_more, R.drawable.jian_chrome_more) { showAdvanced() }),
+                context.getString(R.string.jian_secondary_close),
+                onStatus = { openPack() }) {
+                    hiddenContextualKey = key; refreshContextualBar()
+                }
+        } else null
+        secondaryBar.setContextual(view)
+        syncContextOverlays()
+    }
+
+    private fun refreshAdvanced() {
+        toolbar.invalidateActions()
+        offlineSiteToolbar.refresh()
+        refreshContextualBar()
+        advancedPanel?.let { opened ->
+            if (opened.isShowing) opened.refresh() else advancedPanel = null
+        }
+    }
+
+    private fun pageControls(): List<JianToolPanel.Tool> {
+        val page = currentSession
+        val usable = !isHomePage && page != null && !page.engineState.crashed
+        val canForward = page != null && !page.engineState.crashed && page.content.canGoForward
+        return listOf(
+            JianToolPanel.Tool("forward", context.getString(R.string.jian_browser_forward),
+                R.drawable.jian_chrome_chevron_forward, enabled = canForward,
+                longActionLabel = R.string.jian_tab_history_forward,
+                longAction = { showNavigationHistory(forward = true) }) {
+                interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Forward(false))
+            },
+            reloadTool(usable && page?.content?.loading == true, enabled = usable),
+        )
     }
     private val tabs = object : TabCounterToolbarButton(
         lifecycleOwner = owner,
@@ -254,15 +567,6 @@ class JianBrowserChrome(
     private val home = NavigationAction(R.drawable.ic_home, { R.string.jian_browser_home }, { true }) {
         interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Home)
     }
-    private val reload = NavigationAction(R.drawable.jian_chrome_reload,
-        { R.string.jian_browser_reload }, { true },
-        activeIcon = R.drawable.jian_chrome_stop_active,
-        active = { currentSession?.content?.loading == true },
-        activeLabel = "停止加载") {
-        val action = if (currentSession?.content?.loading == true) ToolbarMenu.Item.Stop
-            else ToolbarMenu.Item.Reload(false)
-        interactor.onBrowserToolbarMenuItemTapped(action)
-    }
     private val shield get() = toolbar.findViewById<android.widget.ImageView>(
         BrowserToolbarResources.id.mozac_browser_toolbar_site_info_indicator)
 
@@ -286,22 +590,16 @@ class JianBrowserChrome(
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private var pageAction: NavigationAction? = null
+    private var wideHomeVisible = false
     private val windowListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePageActions() }
 
     private fun updatePageActions() {
-        val page = currentSession
-        val show = !isHomePage && sessionId == null && page != null && toolbar.resources.getBoolean(R.bool.jian_wide_window) &&
+        val showHome = !isHomePage && sessionId == null && currentSession != null &&
+            toolbar.resources.getBoolean(R.bool.jian_wide_window) &&
             toolbar.width >= JianChromeStyle.dp(context, 560)
-        val next = when {
-            !show -> null
-            else -> reload
-        }
-        if (next === pageAction) return
-        val old = pageAction
-        if (old == null) toolbar.addNavigationAction(home) else toolbar.removeNavigationAction(old)
-        if (next == null) toolbar.removeNavigationAction(home) else toolbar.addNavigationAction(next)
-        pageAction = next
+        if (showHome == wideHomeVisible) return
+        wideHomeVisible = showHome
+        if (showHome) toolbar.addNavigationAction(home) else toolbar.removeNavigationAction(home)
         toolbar.invalidateActions()
     }
 
@@ -309,7 +607,7 @@ class JianBrowserChrome(
         toolbar.display.menuBuilder = null
         toolbar.display.menuController = null
         toolbar.addNavigationAction(back)
-        toolbar.addNavigationAction(forward)
+        toolbar.addNavigationAction(advanced)
         toolbar.addOnLayoutChangeListener(windowListener)
         toolbar.addBrowserAction(tabs)
         toolbar.addBrowserAction(menu)
@@ -400,12 +698,28 @@ class JianBrowserChrome(
                 toolbar.post { updateShield() }
                 if (panel.isShowing) panel.updateTools(tools(store.state))
                 toolbox?.refresh?.invoke()
+                advancedPanel?.refresh()
+                offlineSiteToolbar.refresh()
+                refreshContextualBar()
             }
         }
-        scope?.let { video?.start(it) }
+        scope?.let { video?.start(it); offlineSiteToolbar.start(it) }
+        scope?.launch { context.components.offlineCapture.siteState.collect { refreshAdvanced() } }
+        video?.let { controller ->
+            scope?.launch { controller.detectionState.collect { refreshAdvanced() } }
+        }
+        if (activity != null && sessionId == null) {
+            scope?.launch {
+                context.components.offlinePackCollector.state.collect {
+                    refreshAdvanced()
+                    if (panel.isShowing) panel.updateTools(tools(store.state))
+                }
+            }
+        }
         // The sniffer owns a StateFlow independent of BrowserStore.
         scope?.launch {
             context.components.mediaSniffer.enabled.collect {
+                refreshAdvanced()
                 if (panel.isShowing) panel.updateTools(tools(store.state))
                 toolbox?.refresh?.invoke()
             }
@@ -425,11 +739,18 @@ class JianBrowserChrome(
         scope?.cancel()
         scope = null
         video?.stop()
+        offlineSiteToolbar.stop()
+        contextualKind = null
+        contextualSignature = null
+        secondaryBar.clear()
+        syncContextOverlays()
         dismissMenu()
         translation.detach()
     }
 
     fun dismissMenu() {
+        advancedPanel?.dismiss()
+        advancedPanel = null
         panel.dismiss()
         historyLookup?.cancel()
         historyLookup = null
@@ -447,13 +768,10 @@ class JianBrowserChrome(
         stop()
         addressBackground?.removeOnLayoutChangeListener(addressLayoutListener)
         toolbar.removeOnLayoutChangeListener(windowListener)
-        pageAction?.let {
-            toolbar.removeNavigationAction(it)
-            toolbar.removeNavigationAction(home)
-        }
+        if (wideHomeVisible) toolbar.removeNavigationAction(home)
 
         toolbar.removeNavigationAction(back)
-        toolbar.removeNavigationAction(forward)
+        toolbar.removeNavigationAction(advanced)
         toolbar.removeBrowserAction(tabs)
         toolbar.removeBrowserAction(menu)
         tabCounterView = null
@@ -506,7 +824,6 @@ class JianBrowserChrome(
         val translated = canTranslate && tab?.translationsState?.isTranslated == true
         val autoTranslating = canTranslate && translation.isAutoEnabled
         val translationMode = jianTranslationMenuMode(canTranslate, autoTranslating, translated)
-        val loading = tab?.content?.loading == true
         val desktop = webpage && tab?.content?.desktopMode == true
         val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val adsEnabled = !privateMode && webpage && state.extensions[JianAddon.BlockAds.id]?.enabled == true
@@ -537,7 +854,6 @@ class JianBrowserChrome(
                     }
                 }
             },
-            reloadTool(!isHomePage && loading, enabled = !isHomePage && tab?.engineState?.crashed == false),
             snifferTool(tab, enabled = true, keepOpen = true),
             JianToolPanel.Tool("block-ads", if (adsEnabled) "广告拦截开" else "广告拦截关",
                 if (adsEnabled) R.drawable.jian_chrome_adblock_on else R.drawable.jian_chrome_adblock_off,
@@ -602,6 +918,7 @@ class JianBrowserChrome(
                 layoutLabel = "无痕关") {
                 activity?.toggleJianPrivateMode()
             },
+            offlineCollectionTool(tab),
             JianToolPanel.Tool("offline-library", context.getString(R.string.jian_offline_library),
                 R.drawable.jian_chrome_archive, enabled = !privateMode, page = 1) {
                 if (!privateMode) context.startActivity(Intent(context, OfflineLibraryActivity::class.java))
@@ -617,7 +934,7 @@ class JianBrowserChrome(
                 else JianScriptTools.open(context, JianAddon.Scripts)
             },
             JianToolPanel.Tool("font", context.getString(R.string.jian_web_text_size), R.drawable.jian_chrome_font, page = 1) {
-                SettingsActivity.open(context, SettingsActivity.Section.TextSize)
+                SettingsActivity.open(context, SettingsActivity.Section.TextSize, privateMode)
             },
             JianToolPanel.Tool("full-screen", context.getString(R.string.jian_fullscreen), R.drawable.jian_chrome_fullscreen,
                 enabled = webpage && activity != null && sessionId == null, page = 1) {
@@ -627,20 +944,78 @@ class JianBrowserChrome(
                 if (landscape) R.drawable.jian_chrome_landscape else R.drawable.jian_chrome_portrait,
                 enabled = activity != null && sessionId == null, selected = landscape, toggle = true,
                 layoutLabel = "横屏", page = 1) { activity?.rotateJianScreen() },
-            JianToolPanel.Tool("clean", context.getString(R.string.jian_cleanup), R.drawable.jian_chrome_clean, page = 1) {
-                SettingsActivity.open(context, SettingsActivity.Section.Cleanup)
+            JianToolPanel.Tool("clean", context.getString(R.string.jian_cleanup), R.drawable.jian_chrome_clean,
+                enabled = !privateMode, page = 1) {
+                if (!privateMode) SettingsActivity.open(context, SettingsActivity.Section.Cleanup, false)
             },
         )
         val order = listOf("bookmarks", "history", "night", "web-video",
             "new-bookmark", "downloads", "mark-ad", "block-ads",
-            "desktop", "private", "toolbox", "reload",
-            "safety", "offline-library", "full-screen", "share",
+            "desktop", "private", "toolbox",
+            "safety", "offline-collect", "offline-library", "full-screen", "share",
             "spaces", "scripts", "rotate", "font", "clean", "translate", "find", "home")
         val saved = context.getSharedPreferences("jian_menu", Context.MODE_PRIVATE)
             .getString("order", null)?.split(',').orEmpty()
         val ranks = (saved + order).distinct()
         return entries.sortedBy { ranks.indexOf(it.key).takeIf { rank -> rank >= 0 } ?: Int.MAX_VALUE }
             .mapIndexed { index, tool -> tool.copy(page = index / 12) }
+    }
+
+    private fun offlineCollectionTaskId(): String? =
+        if (BuildConfig.JIAN_ECOSYSTEM) context.components.ecosystemPageRead.taskTab.value else null
+
+    private fun offlineCollectionTool(tab: TabSessionState?): JianToolPanel.Tool {
+        val collector = context.components.offlinePackCollector
+        val collecting = collector.state.value != null
+        val enabled = !privateMode && sessionId == null && activity != null &&
+            (collecting || collector.canStart(tab, offlineCollectionTaskId()))
+        return JianToolPanel.Tool("offline-collect",
+            context.getString(if (collecting) R.string.jian_offline_pack_stop else R.string.jian_offline_pack_start),
+            if (collecting) R.drawable.jian_chrome_stop else R.drawable.jian_chrome_folder_add,
+            enabled = enabled, selected = collecting, toggle = true,
+            layoutLabel = context.getString(R.string.jian_offline_pack_start),
+            longActionLabel = if (!collecting) R.string.jian_offline_pack_continue else null,
+            longAction = if (!collecting && enabled) ({ chooseOfflinePack(tab) }) else null) {
+            val host = activity
+            if (host != null) {
+                if (collector.state.value != null) collector.stop(host)
+                else startOfflinePack(tab, null)
+            }
+        }
+    }
+
+    private fun startOfflinePack(shown: TabSessionState?, packId: Long?) {
+        val host = activity ?: return
+        val live = currentSession as? TabSessionState ?: return
+        val collector = context.components.offlinePackCollector
+        if (shown == null || shown.id != live.id || shown.content.url != live.content.url || privateMode ||
+            !collector.canStart(live, offlineCollectionTaskId())) return
+        host.lifecycleScope.launch {
+            val started = try {
+                collector.start(host, store, live, ::offlineCollectionTaskId, packId)
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            if (!started && !host.isFinishing && !host.isDestroyed) {
+                Snackbar.make(host.binding.root, R.string.jian_offline_pack_start_failed, Snackbar.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun chooseOfflinePack(shown: TabSessionState?) {
+        val host = activity ?: return
+        val tab = shown ?: return
+        host.lifecycleScope.launch {
+            val packs = try { context.components.offlinePackCollector.packsFor(tab.content.url) }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            if (privateMode || host.isFinishing || host.isDestroyed ||
+                currentSession?.id != tab.id || currentSession?.content?.url != tab.content.url) return@launch
+            val titles = listOf(context.getString(R.string.jian_offline_pack_new)) +
+                packs.map { context.getString(R.string.jian_offline_pack_title_count, it.title, it.count) }
+            MaterialAlertDialogBuilder(host).setTitle(R.string.jian_offline_pack_continue)
+                .setItems(titles.toTypedArray()) { _, which ->
+                    startOfflinePack(tab, if (which == 0) null else packs.getOrNull(which - 1)?.id)
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
     }
 
     private fun webpageTools(
@@ -651,7 +1026,6 @@ class JianBrowserChrome(
         scrollController: PanZoomController?,
     ): List<JianToolPanel.Tool> = buildList {
         val loading = tab.content.loading
-        add(reloadTool(loading))
         if (!loading && !tab.readerState.active && !tab.engineState.crashed) {
             add(item("reload-bypass-cache", R.string.jian_browser_reload_bypass_cache, R.drawable.jian_chrome_reload,
                 ToolbarMenu.Item.Reload(bypassCache = true)))
@@ -691,6 +1065,7 @@ class JianBrowserChrome(
             add(JianToolPanel.Tool("read-offline-copy", context.getString(R.string.jian_offline_read_copy),
                 R.drawable.jian_chrome_archive) { openOfflineCopy(tab, savedCopy) })
         }
+        if (!privateMode) add(offlineCollectionTool(tab))
         if (!privateMode && OfflineCapture.canSave(tab)) {
             add(item("save-offline", R.string.jian_offline_save, R.drawable.jian_chrome_save,
                 ToolbarMenu.Item.SaveOffline(tab.id, tab.content.url)))
@@ -725,7 +1100,7 @@ class JianBrowserChrome(
 
     private fun showToolbox() {
         val tab = currentSession as? TabSessionState ?: return
-        if (isHomePage || !JianPageTranslation.isWebPage(tab.content.url)) return
+        if (!canShowToolbox()) return
         toolbox?.dialog?.dismiss()
         val openedEngine = tab.engineState.engineSession
         val openedController = attachedPageController()
@@ -740,7 +1115,7 @@ class JianBrowserChrome(
                 !page.content.loading && !page.readerState.active && attachedPageController() === it
         }
         fun buildRows(page: TabSessionState): List<JianToolPanel.Tool> {
-            val bottomActions = listOf("save-bookmark", "find", "web-video", "share", "reload")
+            val bottomActions = listOf("save-bookmark", "find", "web-video", "share")
             return webpageTools(page, externalAppAvailable, supportsPinning, savedCopy, scrollController(page))
                 .filter { it.enabled }
                 .sortedBy { bottomActions.indexOf(it.key).takeIf { index -> index >= 0 }?.plus(1) ?: 0 }
@@ -1105,16 +1480,39 @@ class JianBrowserChrome(
         private val activeIcon: Int? = null,
         private val active: () -> Boolean = { false },
         private val activeLabel: String? = null,
+        private val dynamicIcon: (() -> Int)? = null,
+        private val dynamicDescription: (() -> String)? = null,
+        private val badgeCount: (() -> Int?)? = null,
+        private val clickSignature: (() -> Any)? = null,
         private val click: () -> Unit) : Toolbar.Action {
         private val renderedIcons = java.util.WeakHashMap<View, Int>()
-        private fun drawableId() = if (active()) activeIcon ?: icon else icon
-        private fun description(context: Context) = if (active()) activeLabel ?: context.getString(label())
-            else context.getString(label())
+        private val renderedBadges = java.util.WeakHashMap<View, JianCountBadge>()
+        private val renderedSignatures = java.util.WeakHashMap<View, Any>()
+        private fun drawableId() = dynamicIcon?.invoke() ?: if (active()) activeIcon ?: icon else icon
+        private fun description(context: Context) = dynamicDescription?.invoke()
+            ?: if (active()) activeLabel ?: context.getString(label()) else context.getString(label())
 
         override fun createView(parent: ViewGroup): View = JianChromeStyle.icon(parent.context, drawableId(),
             description(parent.context), iconSize = ACTION_ICON_SIZE) { if (enabled()) click() }.also { view ->
                 renderedIcons[view] = drawableId()
                 view.background = actionFeedback(view.context)
+                if (badgeCount != null) {
+                    val badge = JianCountBadge(view.context)
+                    renderedBadges[view] = badge
+                    view.overlay.add(badge)
+                    view.addOnLayoutChangeListener { host, _, _, _, _, _, _, _, _ ->
+                        badge.update(host, badgeCount.invoke())
+                    }
+                }
+                if (clickSignature != null) view.setOnClickListener {
+                    if (!enabled()) return@setOnClickListener
+                    // Never execute a newly changed context action while the old icon is still visible.
+                    if (renderedSignatures[view] != clickSignature.invoke()) {
+                        bind(view)
+                        return@setOnClickListener
+                    }
+                    click()
+                }
                 hold?.let { onHold ->
                     view.setOnLongClickListener {
                         if (!enabled() || !canHold()) return@setOnLongClickListener false
@@ -1154,6 +1552,8 @@ class JianBrowserChrome(
                     ColorStateList.valueOf(view.context.getColor(R.color.jian_browser_focus))
                 else JianChromeStyle.ink(view.context)
             }
+            renderedBadges[view]?.update(view, badgeCount?.invoke())
+            clickSignature?.let { renderedSignatures[view] = it() }
             val description = description(view.context)
             if (view.contentDescription != description) {
                 view.contentDescription = description

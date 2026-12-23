@@ -257,6 +257,8 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             findInPageLauncher = { findInPageIntegration.withFeature { it.launch() }; },
             siteInformationLauncher = ::showSiteInformation,
             toggleReaderMode = { tabId -> readerViewFeature.withFeature { it.toggle(tabId) } },
+            showReaderAppearance = { tabId, section -> readerViewFeature.withFeature { it.showAppearance(tabId, section) } },
+            readerSecondaryVisible = { tabId, visible -> readerViewFeature.withFeature { it.setSecondaryVisible(tabId, visible) } },
             browserAnimator = browserAnimator,
             customTabSessionId = customTabSessionId,
             store = store,
@@ -340,7 +342,6 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 requireContext(),
                 components.engine,
                 components.store,
-                binding.readerViewBar,
                 binding.readerViewAppearanceButton
             ),
             owner = this,
@@ -434,7 +435,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             view = view
         )
 
-        val accentHighContrastColor = R.color.secondary_icon
+        val accentHighContrastColor = R.color.jian_browser_focus
 
         sitePermissionsFeature.set(
             feature = SitePermissionsFeature(
@@ -446,7 +447,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                     gravity = getAppropriateLayoutGravity(),
                     shouldWidthMatchParent = true,
                     positiveButtonBackgroundColor = accentHighContrastColor,
-                    positiveButtonTextColor = R.color.photonWhite
+                    positiveButtonTextColor = R.color.jian_browser_surface
                 ),
                 sessionId = customTabSessionId,
                 onNeedToRequestPermissions = { permissions ->
@@ -733,6 +734,18 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             JianChromeStyle.color(ui.pageWaitIndicator.context, R.color.jian_browser_surface),
             12
         )
+        // The actions use plain TextView inflate paths (no unresolved AppCompat button theme);
+        // preserve their button semantics for assistive technology.
+        listOf(ui.pageWaitStop, ui.pageWaitRetry).forEach { action ->
+            androidx.core.view.ViewCompat.setAccessibilityDelegate(action,
+                object : androidx.core.view.AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View,
+                        info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = android.widget.Button::class.java.name
+                    }
+                })
+        }
         fun currentTarget(session: SessionState?, suppressed: Boolean, retry: Int): PageWaitPolicy.Target? =
             session?.let {
                 PageWaitPolicy.target(

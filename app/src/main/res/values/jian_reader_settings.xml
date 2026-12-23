@@ -1,0 +1,24 @@
+<resources>
+    <string name="jian_reader_settings">阅读外观</string>
+    <string name="jian_reader_font_settings">字号与字体</string>
+    <string name="jian_reader_theme_settings">阅读主题</string>
+    <string name="jian_reader_font_size">字号</string>
+    <string name="jian_reader_size_minus">A−</string>
+    <string name="jian_reader_size_plus">A+</string>
+    <string name="jian_reader_size_decrease">减小阅读字号</string>
+    <string name="jian_reader_size_increase">增大阅读字号</string>
+    <string name="jian_reader_size_value">第 %1$d 档</string>
+    <string name="jian_reader_font_family">字体</string>
+    <string name="jian_reader_sans_serif">无衬线</string>
+    <string name="jian_reader_serif">衬线</string>
+    <string name="jian_reader_color_scheme">页面配色</string>
+    <string name="jian_reader_light">浅色</string>
+    <string name="jian_reader_sepia">护眼</string>
+    <string name="jian_reader_dark">深色</string>
+    <string name="jian_reader_selected">已选择</string>
+    <string name="jian_reader_preview">阅读示例：将注意力留给文字，选用适合自己的字号和配色。</string>
+    <string name="jian_reader_done">完成</string>
+    <string name="jian_private_global_data_notice">无痕模式不访问普通浏览数据。请切回普通浏览模式管理保存的账号、历史和网站数据。</string>
+    <string name="jian_clear_tabs_all_notice">将关闭所有普通和无痕标签页。</string>
+    <string name="jian_bookmark_parent_folder">返回上一级</string>
+</resources>

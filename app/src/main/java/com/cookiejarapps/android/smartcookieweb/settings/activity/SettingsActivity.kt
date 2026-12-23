@@ -50,8 +50,8 @@ class SettingsActivity : AppCompatActivity() {
             .putExtra(EXTRA_PAGE_NEW_TAB, newTab || privateMode)
             .putExtra(EXTRA_PAGE_PRIVATE, privateMode)
 
-        internal fun open(context: Context, section: Section) {
-            context.startActivity(Intent(context, SettingsActivity::class.java).putExtra(EXTRA_SECTION, section.name))
+        internal fun open(context: Context, section: Section, privateMode: Boolean = false) {
+            context.startActivity(mainIntent(context, privateMode).putExtra(EXTRA_SECTION, section.name))
         }
     }
 
@@ -89,6 +89,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (privateMode) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(R.layout.activity_settings)
 
         if (savedInstanceState == null) {
