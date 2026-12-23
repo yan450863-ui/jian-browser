@@ -52,6 +52,8 @@ import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivi
 import com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice
 import com.cookiejarapps.android.smartcookieweb.utils.Utils
 import com.cookiejarapps.android.smartcookieweb.updates.BrowserAutoUpdate
+import com.cookiejarapps.android.smartcookieweb.support.GithubSupportReminder
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.first
@@ -356,10 +358,35 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
             recreate()
             return
         }
-        BrowserAutoUpdate.check(this) {
+        BrowserAutoUpdate.check(this, onFinished = ::maybeShowGithubSupport) {
             !isJianPrivateMode && !isInPictureInPictureMode && taskPreview?.isShowing != true &&
                 components.ecosystemPageRead.taskTab.value == null &&
                 supportFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true }
+        }
+        maybeShowGithubSupport()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) maybeShowGithubSupport()
+    }
+
+    private fun maybeShowGithubSupport() {
+        // Count ordinary foreground days, not background launches, private or agent activity.
+        if (!hasWindowFocus() || !::binding.isInitialized || !::browsingModeManager.isInitialized ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || isFinishing ||
+            isInPictureInPictureMode || isJianPrivateMode || browsingModeManager.mode.isPrivate ||
+            components.ecosystemPageRead.taskTab.value != null) return
+        val selected = components.store.state.selectedTab ?: return
+        val destination = navHost.navController.currentDestination?.id
+        if (destination != R.id.homeFragment && destination != R.id.browserFragment) return
+        GithubSupportReminder.recordUseAndMaybeShow(this) {
+            destination == R.id.homeFragment && selected.content.url == "about:homepage" &&
+                !BrowserAutoUpdate.isChecking && !supportFragmentManager.isStateSaved &&
+                !navHost.childFragmentManager.isStateSaved &&
+                taskPreview?.isShowing != true &&
+                supportFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true } &&
+                navHost.childFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true }
         }
     }
 

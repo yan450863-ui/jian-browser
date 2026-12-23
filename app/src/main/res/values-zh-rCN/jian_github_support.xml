@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_github_support_title">喜欢简浏览器吗？</string>
+    <string name="jian_github_support_message">如果简浏览器对你有帮助，欢迎前往 GitHub 给开源项目点个 Star。感谢你的支持！</string>
+    <string name="jian_github_support_open">去 GitHub 支持</string>
+    <string name="jian_github_support_later">稍后提醒</string>
+    <string name="jian_github_support_never">不再提醒</string>
+</resources>

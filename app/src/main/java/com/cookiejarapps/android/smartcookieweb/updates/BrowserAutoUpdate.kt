@@ -21,8 +21,9 @@ internal fun browserUpdateCheckDue(now: Long, lastSuccess: Long, lastAttempt: Lo
 
 internal object BrowserAutoUpdate {
     private val checking = AtomicBoolean(false)
+    internal val isChecking: Boolean get() = checking.get()
 
-    fun check(activity: FragmentActivity, canPrompt: () -> Boolean) {
+    fun check(activity: FragmentActivity, onFinished: () -> Unit = {}, canPrompt: () -> Boolean) {
         if (!canPrompt() || !checking.compareAndSet(false, true)) return
         val preferences = activity.getSharedPreferences("browser-update", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -49,6 +50,9 @@ internal object BrowserAutoUpdate {
             } catch (_: IOException) {
                 // Retain the shorter last-attempt backoff after a failed request.
             }
-        }.invokeOnCompletion { checking.set(false) }
+        }.invokeOnCompletion {
+            checking.set(false)
+            activity.lifecycleScope.launch { onFinished() }
+        }
     }
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_github_support_title">Enjoying Jian Browser?</string>
+    <string name="jian_github_support_message">If Jian Browser has been useful to you, consider giving our open-source project a star on GitHub. Thank you for your support!</string>
+    <string name="jian_github_support_open">Support on GitHub</string>
+    <string name="jian_github_support_later">Later</string>
+    <string name="jian_github_support_never">Don’t ask again</string>
+</resources>
