@@ -27,6 +27,7 @@ import mozilla.components.lib.state.Middleware
 class AppRequestInterceptor(val context: Context) : RequestInterceptor {
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     private val preferences = com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences(context)
+    private val firstPartyAuthFlow = JianFirstPartyAuthFlow()
     internal val popupGuard: Middleware<BrowserState, BrowserAction> = { _, next, action ->
         val popup = (action as? ContentAction.UpdatePromptRequestAction)?.promptRequest as? PromptRequest.Popup
         if (popup != null && (preferences.safetyMode || prefs.getBoolean("jian_block_popups", true))) {
@@ -82,15 +83,22 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
             return InterceptionResponse.Deny
         }
         // Preserve server redirects, explicit navigation and embedded site content.
-        if (web && !isSubframeRequest && !isDirectNavigation && !hasUserGesture && !isRedirect && !isSameDomain &&
-            (safe || prefs.getBoolean("jian_block_cross_site", true))) {
+        val guardCrossSite = web && !isSubframeRequest && !isDirectNavigation && !hasUserGesture &&
+            !isRedirect && !isSameDomain && (safe || prefs.getBoolean("jian_block_cross_site", true))
+        if (!isSubframeRequest && !guardCrossSite) {
+            firstPartyAuthFlow.allows(engineSession, lastUri, uri, hasUserGesture, isDirectNavigation,
+                safe, android.os.SystemClock.elapsedRealtime())
+        }
+        if (guardCrossSite) {
             // The last request can be a denied app link, not the visible document.
             val state = context.components.store.state
             val tab = state.tabs.firstOrNull { it.engineState.engineSession === engineSession }
             val source = tab?.content?.url ?: lastUri
             val nativeReturn = !safe && tab != null &&
                 JianNativeWindowProtection.isReturnNavigation(state, tab.id, uri)
-            if (!nativeReturn && source != null && (source.startsWith("https://") || source.startsWith("http://")) &&
+            val firstPartyAuth = firstPartyAuthFlow.allows(engineSession, source, uri, hasUserGesture,
+                isDirectNavigation, safe, android.os.SystemClock.elapsedRealtime())
+            if (!firstPartyAuth && !nativeReturn && source != null && (source.startsWith("https://") || source.startsWith("http://")) &&
                 !android.net.Uri.parse(source).host.equals(android.net.Uri.parse(uri).host, ignoreCase = true)) {
                 return InterceptionResponse.Deny
             }

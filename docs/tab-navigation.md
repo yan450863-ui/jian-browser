@@ -25,3 +25,7 @@ Additional original-signed APK acceptance:
 7. Check the independent status in both list and grid, including when keep-running is also enabled. Open the tab tray and confirm the small window hides without duplicating or destroying its session; return and verify it reappears.
 8. Rotate, background/resume, switch to private browsing, start a download/permission prompt or sign in from the small window while the main area is on the homepage. Verify sensitive and fullscreen flows expand appropriately and no two GeckoViews bind one session.
 9. Recently accessed tabs should move to the bottom, with normal/private groups independent. Apply a manual reorder, restore automatic order, then search and clear tabs to check the correct IDs are used.
+
+### First-party sign-in handoff
+
+The default automatic cross-site guard can also interrupt a first-party ChatGPT login document when it hands off to its authentication host through JavaScript without a Gecko gesture event. The narrow runtime-only login chain permits the exact HTTPS ChatGPT / OpenAI auth origins only, expires per EngineSession, and is cleared on leaving those origins or entering safety mode. This does not allow arbitrary external identity providers, replay a request, disable popup protection or store login parameters. Native windows, server redirects and explicit gestures remain handled by the engine.
