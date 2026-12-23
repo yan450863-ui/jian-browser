@@ -65,11 +65,15 @@ internal object MediaDownloads {
 
     fun openIntent(context: Context, task: DownloadState, original: Intent): Intent {
         val uri = original.data ?: return original
-        val video = task.contentType?.startsWith("video/", true) == true ||
-            task.fileName?.substringAfterLast('.')?.lowercase() in setOf("mp4", "webm", "mkv", "mov", "m4v")
-        return if (video && !task.private && uri.scheme == "content") HlsPlaybackActivity.localIntent(context, uri)
-            else original
+        return if (useInternalVideoPlayer(task.contentType, task.fileName, task.private, uri.scheme))
+            HlsPlaybackActivity.localIntent(context, uri) else original
     }
+}
+
+internal fun useInternalVideoPlayer(contentType: String?, fileName: String?, privateMode: Boolean, scheme: String?): Boolean {
+    if (privateMode || scheme != "content" || contentType?.startsWith("audio/", true) == true) return false
+    return contentType?.startsWith("video/", true) == true ||
+        fileName?.substringAfterLast('.')?.lowercase() in setOf("mp4", "webm", "mkv", "mov", "m4v", "3gp", "3g2")
 }
 
 /** HLS always reloads the playlist, then matches cached bytes against its exact digest and URI range. */

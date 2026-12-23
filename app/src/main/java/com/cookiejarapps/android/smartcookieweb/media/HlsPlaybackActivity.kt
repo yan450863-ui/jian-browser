@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -74,6 +75,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private var sourceReferrer: String? = null
     private var hls = false
     private var local = false
+    private var localOrientation = LocalVideoOrientationPolicy()
     private lateinit var preview: PreviewSource
     private lateinit var cacheStatus: TextView
     private lateinit var stage: FrameLayout
@@ -209,7 +211,11 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         saveButton.isVisible = downloadAvailable
         val params = stage.layoutParams as LinearLayout.LayoutParams
         val weight = if (full) 1f else 0f
-        val height = if (full) 0 else minOf(resources.displayMetrics.widthPixels * 9 / 16, resources.displayMetrics.heightPixels / 2)
+        val metrics = resources.displayMetrics
+        val height = if (full) 0 else if (local) {
+            localPortraitStageHeight(root.width.takeIf { it > 0 } ?: metrics.widthPixels,
+                root.height.takeIf { it > 0 } ?: metrics.heightPixels, videoAspect())
+        } else minOf(metrics.widthPixels * 9 / 16, metrics.heightPixels / 2)
         if (params.weight != weight || params.height != height) {
             params.weight = weight
             params.height = height
@@ -222,7 +228,33 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (::infoPanel.isInitialized) {
             controls.requestLayout()
             reveal()
+            updateLocalVideoOrientation()
         }
+    }
+
+    // VideoSize already includes the renderer's rotation and pixel-aspect correction.
+    // Never swap dimensions again here, or a phone video recorded at 90/270° rotates the wrong way.
+    private fun updateLocalVideoOrientation() {
+        if (!local || isFinishing || isDestroyed || isInPictureInPictureMode || isInMultiWindowMode) return
+        val choice = localOrientation.resolve(videoAspect()) ?: return
+        val target = when (choice) {
+            LocalVideoOrientation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            LocalVideoOrientation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        if (requestedOrientation != target) requestedOrientation = target
+    }
+
+    private fun chooseManualOrientation(choice: LocalVideoOrientation) {
+        if (local) localOrientation.manual(choice)
+        requestedOrientation = when (choice) {
+            LocalVideoOrientation.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            LocalVideoOrientation.Landscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    override fun onMultiWindowModeChanged(inMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(inMultiWindowMode, newConfig)
+        if (!inMultiWindowMode) updateLocalVideoOrientation()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -235,7 +267,16 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         requestedHeight = savedInstanceState?.getInt("qualityHeight") ?: intent.getIntExtra("qualityHeight", 0)
         sourceReferrer = hlsRequestHeaders(intent.getStringExtra(SOURCE_REFERRER))["Referer"]
         position = savedInstanceState?.getLong(POSITION) ?: intent.getLongExtra(POSITION, 0L)
-        if (!local && savedInstanceState == null && position <= 0) resumePoint = PlaybackResumeStore.find(this, source)
+        if (local) {
+            val restored = savedInstanceState?.getString(LOCAL_ORIENTATION)
+            localOrientation = LocalVideoOrientationPolicy(LocalVideoOrientation.entries.firstOrNull { it.name == restored })
+        } else if (savedInstanceState == null && position <= 0) {
+            resumePoint = PlaybackResumeStore.find(this, source)
+        } else {
+            // Preserve an unanswered resume prompt across activity recreation.
+            resumePoint = savedInstanceState?.getLong(PENDING_RESUME_POSITION, -1L)
+                ?.takeIf { it > 0L }?.let { PlaybackResumeStore.Point(it) }
+        }
         preview = PreviewSource(applicationContext, source, sourceReferrer)
         if (!local) PreviewCache.watch(this)
         playOnStart = savedInstanceState?.getBoolean(PLAY, true) ?: true
@@ -261,6 +302,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             addView(surface, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(subtitles, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
             addView(seekFeedback, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            // A single tap in the letterbox can reveal hidden controls. Seek gestures stay on the video.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { if (!isInPictureInPictureMode && !showingControls) reveal() }
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitVideo() }
         }
         attachVideoSeekGesture()
@@ -400,7 +444,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 saveButton = label("下载视频", getColor(R.color.jian_browser_surface), 15, ::offerDownload).apply { tile(getColor(R.color.jian_browser_focus), 24); symbol(R.drawable.jian_chrome_download) }
                 addView(saveButton, LinearLayout.LayoutParams(0, size, 1f))
                 addView(label("全屏", ink, 14) {
-                    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    chooseManualOrientation(LocalVideoOrientation.Landscape)
                 }.apply { symbol(R.drawable.jian_chrome_fullscreen) })
                 if (!local && sourceReferrer != null) addView(label("分享", ink, 14) {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -439,7 +483,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
         controls.addView(label(if (local) "本地视频" else "视频播放", ink, 16).apply { maxLines = 1; setPadding(0,0,0,0) }, 1, LinearLayout.LayoutParams(0, size, 1f))
         controls.addView(label("竖屏", ink, 14) {
-            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            chooseManualOrientation(LocalVideoOrientation.Portrait)
         }.apply { tag = "rotate" }, size * 2, size)
         speedButton = label("倍速", ink, 14, ::chooseSpeed).apply { isVisible = false }
         controls.addView(speedButton, 2, LinearLayout.LayoutParams(dp(88), size))
@@ -456,13 +500,14 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (!::source.isInitialized) return
+        if (!::source.isInitialized || player != null) return
         downloadAvailable = !local && MediaDownloads.canSave(this)
         controls.requestLayout()
         failure = null
         attemptedLiveRecovery = false
         videoSize = VideoSize.UNKNOWN
         hasVideoFrame = false
+        updateLocalVideoOrientation()
         restoreSpeed = preferredSpeed != 1f
         val stream = preview.stream(hls, local)
         val engine = ExoPlayer.Builder(this)
@@ -496,7 +541,12 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 render()
             }
             override fun onVideoSizeChanged(size: VideoSize) {
+                if (player !== engine) return
                 videoSize = size
+                if (local) {
+                    syncChrome()
+                    updateLocalVideoOrientation()
+                }
                 fitVideo()
                 updatePipButton()
             }
@@ -1344,6 +1394,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             downloadDialog?.dismiss()
         }
         render()
+        if (!isInPictureInPictureMode) updateLocalVideoOrientation()
         ViewCompat.requestApplyInsets(window.decorView)
     }
 
@@ -1374,11 +1425,14 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         dragging = false
         cancelledDrag = true
         player?.let { current ->
-            position = if (current.isCurrentMediaItemLive) 0L else current.currentPosition
-            if (!local && !current.isCurrentMediaItemLive) {
+            val waiting = resumePoint != null
+            val snapshot = hlsPlaybackSnapshot(waiting, position, playOnStart,
+                current.currentPosition, current.playWhenReady && !failed, current.isCurrentMediaItemLive)
+            position = snapshot.position
+            playOnStart = snapshot.playOnStart
+            if (hlsShouldSaveProgress(local, waiting, failed, current.isCurrentMediaItemLive, !current.currentTimeline.isEmpty)) {
                 PlaybackResumeStore.save(this, source, position, current.duration.takeIf { it > 0 } ?: C.TIME_UNSET)
             }
-            playOnStart = current.playWhenReady && !failed
             player = null
             current.release()
         }
@@ -1388,8 +1442,12 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         val current = player
-        outState.putLong(POSITION, if (current?.isCurrentMediaItemLive == true) 0L else current?.currentPosition ?: position)
-        outState.putBoolean(PLAY, current?.playWhenReady ?: playOnStart)
+        val snapshot = hlsPlaybackSnapshot(resumePoint != null, position, playOnStart,
+            current?.currentPosition ?: position, current?.let { it.playWhenReady && !failed } ?: playOnStart, current?.isCurrentMediaItemLive == true)
+        outState.putLong(POSITION, snapshot.position)
+        outState.putBoolean(PLAY, snapshot.playOnStart)
+        resumePoint?.let { outState.putLong(PENDING_RESUME_POSITION, it.positionMs) }
+        if (local) outState.putString(LOCAL_ORIENTATION, localOrientation.choice?.name)
         outState.putFloat(SPEED, preferredSpeed)
         outState.putInt("qualityHeight", requestedHeight)
         outState.putBoolean(MUTED, muted)
@@ -1399,6 +1457,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
 
     companion object {
         private const val POSITION = "hls_position"
+        private const val PENDING_RESUME_POSITION = "hls_pending_resume_position"
+        private const val LOCAL_ORIENTATION = "hls_local_orientation"
         private const val SOURCE_REFERRER = "hls_source_referrer"
         private const val IS_HLS = "preview_hls"
         private const val FILE_NAME = "preview_file"
@@ -1447,6 +1507,45 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
             Intent(context, HlsPlaybackActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }
+
+internal enum class LocalVideoOrientation { Portrait, Landscape }
+
+/** First valid display aspect wins, unless the viewer already chose an orientation. */
+internal class LocalVideoOrientationPolicy(initial: LocalVideoOrientation? = null) {
+    var choice: LocalVideoOrientation? = initial
+        private set
+
+    fun resolve(displayAspect: Double?): LocalVideoOrientation? {
+        if (choice != null) return choice
+        if (displayAspect == null || !displayAspect.isFinite() || displayAspect <= 0.0) return null
+        choice = if (displayAspect > 1.0) LocalVideoOrientation.Landscape else LocalVideoOrientation.Portrait
+        return choice
+    }
+
+    fun manual(orientation: LocalVideoOrientation) {
+        choice = orientation
+    }
+}
+
+/** Recalculate the local portrait player stage but leave at least a third for controls and information. */
+internal fun localPortraitStageHeight(width: Int, height: Int, displayAspect: Double?): Int {
+    if (width <= 0 || height <= 0) return 0
+    if (displayAspect == null || !displayAspect.isFinite() || displayAspect <= 0.0) {
+        return minOf((width * 9.0 / 16.0).toInt(), height / 2)
+    }
+    return minOf(width / displayAspect, height * 2.0 / 3.0).toInt().coerceAtLeast(1)
+}
+
+internal data class HlsPlaybackSnapshot(val position: Long, val playOnStart: Boolean)
+
+/** Waiting for the resume choice is not a user-enacted pause or seek to zero. */
+internal fun hlsPlaybackSnapshot(waiting: Boolean, storedPosition: Long, storedPlayOnStart: Boolean,
+    playerPosition: Long, playerPlayWhenReady: Boolean, live: Boolean): HlsPlaybackSnapshot =
+    if (waiting) HlsPlaybackSnapshot(storedPosition, storedPlayOnStart)
+    else HlsPlaybackSnapshot(if (live) 0L else playerPosition, playerPlayWhenReady)
+
+internal fun hlsShouldSaveProgress(local: Boolean, waiting: Boolean, failed: Boolean, live: Boolean, timelineKnown: Boolean) =
+    !local && !waiting && !failed && !live && timelineKnown
 
 internal fun hlsDoubleTapForward(width: Int, firstX: Float, secondX: Float, releaseX: Float): Boolean? {
     val rightEdge = width.toFloat()

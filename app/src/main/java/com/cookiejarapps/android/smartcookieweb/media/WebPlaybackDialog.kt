@@ -322,15 +322,34 @@ internal object WebPlaybackDialog {
                             }
                             val checked = media.playback(tab, ::currentPage, target, "downloadSource")
                             if (!dialog.isShowing || !MediaSniffer.matches(tab, currentPage())) return@launch
-                            if (item == null || checked?.downloadUrl != source || checked.error != null) {
+                            val checkedPlayer = checked?.player
+                            if (item == null || checked == null || checked.downloadUrl != source || checked.error != null ||
+                                checkedPlayer == null || !target.sameTarget(checkedPlayer)) {
                                 status.setText(R.string.jian_playback_download_missing)
                                 status.isVisible = true
                                 return@launch
                             }
-                            if (checked.player?.playing == true) media.playback(tab, ::currentPage, target, "pause")
-                            val at = checked.player?.position?.takeIf { it < (checked.player.duration ?: 0.0) } ?: 0.0
-                            if (dialog.isShowing && MediaSniffer.matches(tab, currentPage()) &&
-                                HlsPlaybackActivity.open(context, item, tab.content.title, (at * 1000).toLong())) dialog.dismiss()
+                            // Do not start another player until the source player is confirmed paused.
+                            val wasPlaying = checkedPlayer.playing
+                            val pauseResult = if (wasPlaying) media.playback(tab, ::currentPage, checkedPlayer, "pause") else checked
+                            if (!dialog.isShowing || !MediaSniffer.matches(tab, currentPage())) return@launch
+                            if (!webPreviewPauseConfirmed(checkedPlayer, pauseResult)) {
+                                showResult(MediaSniffer.Playback(pauseResult?.player,
+                                    pauseResult?.error ?: "unsupported"), samePage = true)
+                                return@launch
+                            }
+                            val paused = requireNotNull(pauseResult?.player)
+                            val at = paused.position?.takeIf { it < (paused.duration ?: 0.0) } ?: 0.0
+                            if (HlsPlaybackActivity.open(context, item, tab.content.title, (at * 1000).toLong())) {
+                                dialog.dismiss()
+                            } else {
+                                // The original player was paused only for this handoff. Restore it on a failed launch.
+                                val restored = if (wasPlaying) media.playback(tab, ::currentPage, paused, "play") else pauseResult
+                                if (!dialog.isShowing || !MediaSniffer.matches(tab, currentPage())) return@launch
+                                showResult(restored, samePage = true)
+                                status.setText(R.string.jian_playback_unavailable)
+                                status.isVisible = true
+                            }
                             return@launch
                         }
                         chooser = MediaSnifferDialog.show(context, scope, media, tab,
@@ -464,3 +483,7 @@ internal object WebPlaybackDialog {
         return dialog
     }
 }
+
+/** A handoff must never intentionally start playback beside an unconfirmed source player. */
+internal fun webPreviewPauseConfirmed(target: MediaSniffer.Player, result: MediaSniffer.Playback?): Boolean =
+    result?.error == null && result?.player?.let { target.sameTarget(it) && !it.playing } == true
