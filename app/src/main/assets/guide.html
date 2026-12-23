@@ -9,6 +9,11 @@
 :root{color-scheme:light dark;--bg:#fff;--ink:#222528;--gray:#606871;--line:#e5e7eb;--paper:#f5f6f7;--accent:#47698e;--blue:#6483a5;--wash:#e4edf7}
 @media(prefers-color-scheme:dark){:root{--bg:#141516;--ink:#edf0f3;--gray:#a8b0b9;--line:#35383b;--paper:#202225;--accent:#b1ceeb;--wash:#293b50}}
 *{box-sizing:border-box}body{margin:auto;max-width:640px;padding:22px clamp(14px,5vw,30px) 42px;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;min-height:44px;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button:active{background:var(--wash)}:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none}header,.line,.bar,.search,.foot,.row,.status,.topic,.prompt,.tile,.pages,.brand{display:flex;align-items:center}header,.line,.status{justify-content:space-between}.brand{font-size:15px;font-weight:600;gap:9px}.brand svg{width:32px;height:32px;background:#6483a5;border-radius:10px;color:white;stroke-width:4.5}header small,.muted,footer,p{color:var(--gray)}header small{font-size:13px}h1,h2,p{margin:0}h1{font-size:clamp(22px,6vw,28px);line-height:1.35;margin:24px 0 6px}h2{font-size:18px}p{font-size:14px}#lesson{margin-top:18px}.status{font-size:13px;color:var(--accent);gap:10px}.status button{color:var(--gray);min-width:48px}#dots{display:flex;gap:4px;flex:1}#dots i{height:4px;width:22px;border-radius:10px;background:var(--line)}#dots .on{background:var(--blue)}.prompt{gap:10px;margin:0 0 12px;min-height:48px}.verb{font-weight:600;font-size:14px;background:var(--wash);color:var(--accent);border-radius:9px;padding:7px 11px;flex:none}.prompt strong{font-size:16px;line-height:1.45}.practice{border:1px solid var(--line);border-radius:19px;background:var(--paper);overflow:hidden;user-select:none;-webkit-user-select:none;box-shadow:0 4px 14px #00000006}.scene{display:grid;align-items:center;min-height:161px}.article{padding:18px 20px;position:relative}.article svg{display:block;width:100%;height:73px;stroke:none}.article b{font-size:15px;display:block;margin-bottom:6px}.article i{display:block;width:85%;height:4px;background:var(--line);border-radius:8px;margin-top:7px}.article i:last-child{width:63%}.bar,.foot{justify-content:space-between;padding:6px;background:var(--bg);border-top:1px solid var(--line);gap:2px}.bar button,.foot button,.pages button{display:flex;align-items:center;justify-content:center;min-width:44px;border-radius:10px;position:relative}.bar .search{flex:1;background:var(--paper);font-size:13px;gap:4px;min-width:0}.search svg{width:18px}.number{border:1.8px solid;border-radius:5px;width:20px;line-height:17px;font-size:12px;font-weight:600}.target{box-shadow:inset 0 0 0 2px var(--blue);background:var(--wash)!important;color:var(--accent)}.holding{background:var(--blue)!important;color:white!important;transform:scale(.96)}.tile{flex-direction:column;justify-content:center;gap:5px;min-height:62px;font-size:12px;line-height:1.4;border-radius:10px;padding:5px 1px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:var(--bg);padding:9px 6px 0;touch-action:pan-y}.panel{background:var(--bg);padding:10px}.row{width:100%;gap:10px;padding:10px 8px;font-size:14px;text-align:left;border-radius:10px;min-height:52px}.row span:last-child:not(:first-child){margin-left:auto;color:var(--accent);font-size:13px}.pages{background:var(--bg);justify-content:center;gap:12px;color:var(--gray);font-size:13px}.foot{padding:3px 12px}.foot button{flex:1}.deck{display:grid;gap:10px;grid-template-columns:1fr 1fr;padding:12px}.deck button{background:var(--bg);border:1px solid var(--line);border-radius:10px;height:88px;font-size:14px}.deck b{display:block;color:var(--accent);font-size:12px}.result{padding:22px;text-align:center}.result svg{width:32px;height:32px;color:var(--accent)}.result b{display:block;margin:4px 0 6px}.result p{max-width:32em;margin:auto}.help{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 1px 0;min-height:58px}.help p{font-size:13px}.help button{flex:none;color:var(--accent);font-size:14px;padding:0 9px;border-radius:10px}.help button.next{background:var(--accent);color:var(--bg);padding:0 15px}.line{margin-top:24px}.line button{font-size:14px;color:var(--accent)}.lookup{display:flex;align-items:center;gap:9px;margin:8px 0;background:var(--paper);padding:0 13px;border-radius:13px;color:var(--gray)}.lookup svg{width:20px}.lookup input{border:none;color:var(--ink);background:none;min-width:0;width:100%;height:45px}.topic{width:100%;gap:12px;border-bottom:1px solid var(--line);min-height:58px;font-size:15px;text-align:left}.topic span{margin-left:auto;font-size:13px;color:var(--gray)}.topic svg:last-child{width:16px;color:var(--gray)}.topic[aria-current=true]{color:var(--accent);font-weight:600}footer{margin-top:22px;font-size:13px}summary{cursor:pointer;padding:12px 0}details p{padding-bottom:10px}[hidden]{display:none!important}@media(max-width:350px){.bar button{min-width:40px}.bar .search svg{display:none}.tile{font-size:11px}.topic span{display:none}}@media(min-width:550px){.bar{gap:10px}.bar button{min-width:58px}.tile{font-size:14px;min-height:72px}}
+/* Only the selected topic owns the practice surface. */
+html{overflow-anchor:none}#lesson>p{margin-bottom:16px}.topic[aria-expanded=true]{color:var(--accent);border:0;font-weight:600}.topic[aria-expanded=true] svg:last-child{transform:rotate(90deg)}.topic[aria-expanded=true] span{color:var(--accent)}
+#exercise{padding:0 0 14px;border-bottom:1px solid var(--line)}.status{border-top:1px solid var(--line)}.prompt{min-height:0;margin:3px 0 14px}.prompt strong{font-size:15px}.diagram{position:relative;isolation:isolate}.target{box-shadow:none;background:var(--wash)!important}.target.holding{background:var(--blue)!important}.holding{transform:none}
+#arrows,#caption,#finger{position:absolute;pointer-events:none}#arrows{inset:0;width:100%;height:100%;color:var(--accent);overflow:visible;stroke-width:2.2}#caption{font-size:14px;line-height:1.45;font-weight:600;max-width:67%;padding:7px 12px;border-radius:11px;color:var(--accent);background:var(--bg);box-shadow:0 2px 12px #1a324522,0 0 0 1px var(--blue);text-align:center}
+#finger{width:24px;height:24px;border-radius:50%;background:var(--blue);border:3px solid var(--bg);box-shadow:0 0 0 6px #6483a555;transform:translate(-50%,-50%)}.controls{display:flex;align-items:center;gap:8px}.controls button{color:var(--accent);font-size:14px;padding:0 10px;border-radius:10px}.controls button:last-child{margin-left:auto;background:var(--accent);color:var(--bg);min-width:90px}.controls button:disabled{opacity:.55}.controls button[hidden]{display:none}#hint{margin:12px 0;min-height:22px;font-size:14px}.line{margin:0}#lesson h1{margin:20px 0 6px}.tipCount{font-size:13px;color:var(--gray)}.grid{touch-action:pan-y}.practice{touch-action:pan-y}#practice .article{padding:12px 16px}.status button{min-width:44px}
 </style>
 </head>
 <body>
@@ -48,14 +53,17 @@
 <header><div class="brand"><svg viewBox="9 9 90 90" aria-hidden="true"><path d="M26.4 66.4A30.25 30.25 0 0 1 66.4 26.4M81.6 41.6A30.25 30.25 0 0 1 41.6 81.6"/><circle cx="54" cy="54" r="9.5"/><circle cx="75.3" cy="32.6" r="6.8"/><circle cx="32.7" cy="75.4" r="6.8"/></svg>简浏览器</div><small>离线新手教程</small></header>
 <main>
 <div id="lesson" hidden>
-<h1 id="title"></h1><p>在下图跟着蓝框练习，不会更改真实设置。</p>
+<h1>功能在哪里？</h1><p>选一项，跟着箭头练习。操作只在图中生效。</p>
+<label class="lookup"><svg viewBox="0 0 24 24"><use href="#search"/></svg><input type="search" id="query" placeholder="搜功能，例如翻译、长按、下载" aria-label="搜索教程"></label>
+<div class="line"><span id="count" class="tipCount"></span><button id="all" hidden>清除搜索</button></div>
+<div id="topics"></div>
+<section id="exercise" hidden>
 <div class="status"><span id="step"></span><div id="dots"></div><button id="restart">重练</button></div>
 <div class="prompt" aria-live="polite"><span class="verb" id="verb"></span><strong id="instruction"></strong></div>
-<div class="practice" id="practice"></div>
-<div class="help"><p id="hint" role="status"></p><button id="assist"></button></div>
-<div class="line"><h2>功能在哪里？</h2><button id="all">全部练习</button></div>
-<label class="lookup"><svg viewBox="0 0 24 24"><use href="#search"/></svg><input type="search" id="query" placeholder="搜功能，例如翻译、长按、下载" aria-label="搜索教程"></label>
-<div id="topics"></div></div>
+<div class="diagram" id="diagram"><div class="practice" id="practice"></div><svg id="arrows" aria-hidden="true"></svg><span id="caption" aria-hidden="true"></span><span id="finger" hidden></span></div>
+<p id="hint" role="status"></p>
+<div class="controls"><button id="previous">上一步</button><button id="assist">看演示</button><button id="forward">下一步</button></div>
+</section></div>
 <section id="fallback"><h1>按键怎么用？</h1><p>点击下方标题，查看轻点和长按的区别。</p></section>
 <details><summary>底栏按键速查</summary><p><b>返回</b>　轻点退一页，长按查看当前标签的历史。没有可退页面时，按两次系统返回键退出。</p><p><b>第二个图标</b>　轻点使用当前网页推荐的功能，长按打开网页工具。</p><p><b>地址栏</b>　轻点输入内容，展开后在左侧换搜索引擎。</p><p><b>标签数字</b>　轻点切换标签，长按直接新建。</p><p><b>三条横线</b>　轻点展开菜单，左右滑动翻页。长按图标并拖动可以排序。</p></details>
 <details><summary>菜单里哪些按钮能长按？</summary><p>夜间、广告拦截、网页翻译和手机网页都能轻点切换，长按进入相关设置。视频嗅探开启后，长按图标查看资源。长按安全模式可查看说明。</p></details>
@@ -109,42 +117,122 @@ function paint(view){
  const panels={tools:['网页工具',row('sniffer_off','视频嗅探','开启完整嗅探')+row('reader','阅读模式','阅读模式')+row('archive','离线收集','开始收集')],past:['当前标签的历史',row('old','山间小径')+row('history','旅行笔记','当前网页')],files:['下载',row('file','山间小径.mp4','已完成')+row('download','路线图.pdf','已完成')]};
  const [title,body]=panels[view];return `<div class="panel"><b>${title}</b>${body}</div>`;
 }
-function show(){
- const [id,title,,note,steps,preview]=lessons[current],s=steps[index],done=!s;
- $('title').textContent=title;$('step').textContent=done?'练习完成':`第 ${index+1} 步 / 共 ${steps.length} 步`;
- $('dots').innerHTML=steps.map((_,i)=>`<i class="${i<=index?'on':''}"></i>`).join('');
- $('verb').textContent=done?'完成':s.verb;$('instruction').textContent=done?(preview==='new'?'标签数从 2 变成了 3':preview==='tools'?'网页工具已展开':'你找到了正确的入口'):s.what;
- $('practice').innerHTML=done?(preview?paint(preview):`<div class="result">${icon(id)}<b>${title}</b><p>${note}</p></div>`):paint(s.view);
- if(!done)$('practice').querySelector(`[data-key="${s.key}"]`).classList.add('target');
- $('hint').textContent=done?(preview?note:'这里只是模拟练习，未执行真实操作。'):s.verb==='长按'?'按住蓝框约半秒，再松手。':s.verb==='左滑'?'向左滑动菜单，找到第二页。':'轻点蓝框里的按钮。';
- $('assist').className=done?'next':'';$('assist').textContent=done?'下一项':'演示这步';
- if(done){completed.add(current);topics()}
-}
-function start(i){current=i;index=0;show();topics();window.scrollTo(0,0)}
-function topics(){const q=$('query').value.trim().toLowerCase();$('topics').innerHTML=lessons.map(([id,title,keys,note,steps],i)=>{
- const verb=steps.some(s=>s.verb==='长按')?'长按':'轻点';if(!(title+keys+verb+note).toLowerCase().includes(q))return '';
- return `<button class="topic" data-topic="${i}" aria-current="${i===current}">${icon(id)}${title}<span>${completed.has(i)?'已练习':verb}</span>${icon('chevron_forward')}</button>`
- }).join('')||'<p>没有找到，试试「长按」或「视频」。</p>'}
-const stage=$('practice');
+const stage=$('practice'),exercise=$('exercise');
+let selected=null,ready=false,animation=null;
 function step(){return lessons[current][4][index]}
-function attempt(key,verb){const s=step();if(!s){$('hint').textContent='这一项已完成，点「重练」或「下一项」。';return}
- if(key!==s.key){$('hint').textContent=`试试蓝框里的位置。${s.verb}${s.what}。`;return}
- if(s.verb!==verb&&s.verb!=='左滑'){$('hint').textContent=s.verb==='长按'?'刚才是轻点。按住蓝框，变蓝后再松开。':'这一步轻点一下就好。';return}
- index++;show()}
+function stopDemo(){
+ animation?.cancel();animation=null;$('finger').hidden=true;$('assist').disabled=false;
+}
+function captionFor(s){
+ if(s.verb==='左滑')return '从右往左滑';
+ const names={advanced:'网页工具',menu:'菜单',tabs:'标签数字',chevron_back:'返回键',address:'地址栏',engine:'搜索引擎',blank:'网页空白处',card:'山间小径',file:'下载任务',old:'历史记录',settings:'设置',reader:'阅读模式',sniffer_off:'视频嗅探'};
+ return s.verb+(names[s.key]||menu.find(m=>m[0]===s.key)?.[1].replace(/[开关]$/,'')||'这里');
+}
+function annotate(){
+ const target=stage.querySelector('.target'),a=$('arrows'),label=$('caption');
+ a.replaceChildren();label.hidden=!target;if(!target||exercise.hidden)return;
+ label.textContent=ready?'这一步完成了':captionFor(step());
+ const spacer=stage.querySelector('.annotation-space');
+ if(spacer)spacer.style.height=(label.offsetHeight+42)+'px';
+ const frame=stage.getBoundingClientRect(),r=target.getBoundingClientRect();
+ const w=frame.width,h=frame.height,x=r.left-frame.left+r.width/2,y=r.top-frame.top+r.height/2;
+ const rx=r.width/2+2,ry=r.height/2+2,above=spacer?true:y>h/2;
+ const lw=label.offsetWidth,lh=label.offsetHeight;
+ const left=Math.min(w-lw-9,Math.max(9,x+(x<w/2?42:-42-lw)));
+ const top=spacer?y-ry-33-lh:above?Math.max(8,y-ry-44-lh):Math.min(h-lh-8,y+ry+44);
+ label.style.left=left+'px';label.style.top=top+'px';
+ const startX=left+lw/2,startY=above?top+lh:top;
+ const dir=above?-1:1,endY=y+dir*(ry+5),endX=x;
+ const midY=(startY+endY)/2;
+ const outline=r.width<r.height*1.75?'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'"/>':'<rect x="'+(x-rx+3)+'" y="'+(y-ry)+'" width="'+(2*rx-6)+'" height="'+(2*ry)+'" rx="17"/>';
+ const path='M'+startX+' '+startY+' C'+startX+' '+midY+' '+endX+' '+midY+' '+endX+' '+endY+' m-5 '+(dir*8)+' l5 '+(-dir*8)+' 5 '+(dir*8);
+ const lines=outline+'<path d="'+path+'"/>';
+ a.innerHTML='<g stroke="var(--bg)" stroke-width="5">'+lines+'</g>'+lines;
+}
+function reveal(){
+ const r=exercise.getBoundingClientRect(),row=selected.getBoundingClientRect();
+ const delta=Math.min(row.top-10,Math.max(0,r.bottom-innerHeight+12));
+ if(Math.abs(delta)>2)window.scrollBy({top:delta,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
+function show(){
+ cancel();stopDemo();ready=false;
+ const [id,title,,note,steps,preview]=lessons[current],s=step(),done=!s;
+ $('step').textContent=done?'练习完成':'第 '+(index+1)+' 步 / 共 '+steps.length+' 步';
+ $('dots').innerHTML=steps.map((_,i)=>'<i class="'+(i<=index?'on':'')+'"></i>').join('');
+ $('verb').textContent=done?'完成':s.verb;
+ $('instruction').textContent=done?(preview==='new'?'标签数从 2 变成了 3':preview==='tools'?'网页工具已展开':'你找到了正确的入口'):s.what;
+ stage.innerHTML=done?(preview?paint(preview):'<div class="result">'+icon(id)+'<b>'+title+'</b><p>'+note+'</p></div>'):paint(s.view);
+ if(!done){
+  const target=stage.querySelector('[data-key="'+s.key+'"]');target.classList.add('target');
+  const grid=target.closest('.grid');
+  if(grid || target.matches('.row') || target.closest('.pages,.foot')){
+   const space=document.createElement('div');space.className='annotation-space';space.style.gridColumn='1/-1';
+   const before=grid?grid.children[Math.floor([...grid.children].indexOf(target)/4)*4]:target.closest('.pages,.foot')||target;
+   before.before(space);
+  }
+ }
+ $('hint').textContent=done?(preview?note:'这是模拟练习，没有更改真实设置。'):s.verb==='长按'?'按住圈里的位置，看到提示再松手。':s.verb==='左滑'?'在菜单里向左滑动，也可以轻点圈出的右箭头。':'轻点圈里的位置，松手后查看提示。';
+ $('previous').hidden=index===0;$('assist').hidden=done;$('assist').textContent='看演示';
+ $('forward').textContent=done?'收起':index+1===steps.length?'看结果':'下一步';
+ if(done)completed.add(current);
+ annotate();
+}
+function closeLesson(){
+ cancel();stopDemo();exercise.hidden=true;
+ if(selected){selected.setAttribute('aria-expanded','false');selected.querySelector('span').textContent=completed.has(current)?'已练习':selected.dataset.verb}
+ selected=null;$('lesson').append(exercise);
+}
+function start(b){
+ const old=b.getBoundingClientRect().top,again=b===selected;
+ closeLesson();
+ if(!again){
+  selected=b;current=+b.dataset.topic;index=0;b.setAttribute('aria-expanded','true');b.querySelector('span').textContent='收起';
+  b.after(exercise);exercise.hidden=false;show();
+  window.scrollBy(0,b.getBoundingClientRect().top-old);reveal();
+ }
+}
+function topics(){
+ closeLesson();const q=$('query').value.trim().toLowerCase();$('all').hidden=!q;
+ $('topics').innerHTML=lessons.map(([id,title,keys,note,steps],i)=>{
+ const verb=steps.some(s=>s.verb==='长按')?'长按':'轻点';if(!(title+keys+verb+note).toLowerCase().includes(q))return '';
+ return '<button class="topic" data-topic="'+i+'" data-verb="'+verb+'" aria-controls="exercise" aria-expanded="false">'+icon(id)+title+'<span>'+(completed.has(i)?'已练习':verb)+'</span>'+icon('chevron_forward')+'</button>'
+ }).join('')||'<p>没有找到，试试「长按」或「视频」。</p>';
+ $('count').textContent=$('topics').childElementCount+' 项练习';if(!$('topics').querySelector('button'))$('count').textContent='没有匹配的练习';
+}
+function attempt(key,verb){
+ const s=step();if(!s||ready)return;stopDemo();
+ if(key!==s.key){$('hint').textContent='再看一下箭头指向的位置。'+s.verb+s.what+'。';return}
+ if(s.verb!==verb&&s.verb!=='左滑'){$('hint').textContent=s.verb==='长按'?'刚才是轻点。按住圆圈，等提示出现再松开。':'这一步轻点一下就好。';return}
+ ready=true;annotate();$('hint').textContent='操作正确。看清这个位置后，点「'+$('forward').textContent+'」继续。';
+}
 function cancel(){if(gesture){clearTimeout(gesture.timer);gesture.button?.classList.remove('holding');gesture=null}}
 stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{cancel();if(!e.isPrimary||e.button!==0)return;const button=e.target.closest('button');const g=gesture={x:e.clientX,y:e.clientY,button,id:e.pointerId};stage.setPointerCapture(e.pointerId);
- if(button)g.timer=setTimeout(()=>{g.long=true;button.classList.add('holding');if(step()?.verb==='长按')$('hint').textContent='现在松手。'},480)});
+ if(button)g.timer=setTimeout(()=>{g.long=true;button.classList.add('holding');if(step()?.verb==='长按'&&button.dataset.key===step().key){$('caption').textContent='现在松手';$('hint').textContent='现在松手。'}},480)});
 stage.addEventListener('pointermove',e=>{const g=gesture;if(g&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>15){g.moved=true;clearTimeout(g.timer)}});
-stage.addEventListener('pointercancel',cancel);window.addEventListener('blur',cancel);
-stage.addEventListener('pointerup',e=>{const g=gesture;cancel();if(!g||g.id!==e.pointerId)return;
+stage.addEventListener('pointercancel',()=>{cancel();annotate()});window.addEventListener('blur',cancel);
+stage.addEventListener('pointerup',e=>{const g=gesture;cancel();if(!g||g.id!==e.pointerId)return;annotate();
  if(g.x-e.clientX>44&&Math.abs(g.y-e.clientY)<Math.abs(g.x-e.clientX)&&step()?.key==='more')attempt('more','左滑');
  else if(g.button&&!g.moved)attempt(g.button.dataset.key,g.long?'长按':'轻点')});
 stage.addEventListener('click',e=>{const b=e.target.closest('button');if(e.detail===0&&b)attempt(b.dataset.key,step()?.verb)});
-$('topics').onclick=e=>{const b=e.target.closest('button');if(b)start(+b.dataset.topic)};
-$('assist').onclick=()=>{if(!step())return start((current+1)%lessons.length);const s=step();const b=stage.querySelector('.target');b.classList.add('holding');$('hint').textContent=s.verb+s.what;setTimeout(()=>{if(step()===s){index++;show()}},s.verb==='长按'?850:460)};
-$('restart').onclick=()=>start(current);$('query').oninput=topics;$('all').onclick=()=>{$('query').value='';topics();$('query').scrollIntoView({block:'start'})};
-show();topics();$('fallback').hidden=true;$('lesson').hidden=false;
+$('topics').onclick=e=>{const b=e.target.closest('[data-topic]');if(b)start(b)};
+$('assist').onclick=()=>{
+ const s=step();if(!s)return;stopDemo();ready=false;annotate();
+ const frame=stage.getBoundingClientRect(),b=stage.querySelector('.target').getBoundingClientRect();
+ const swipe=s.verb==='左滑',finger=$('finger'),duration=swipe?2400:s.verb==='长按'?2800:1900;
+ finger.hidden=false;finger.style.left=(swipe?frame.width*.8:b.left-frame.left+b.width/2)+'px';
+ finger.style.top=(swipe?frame.height*.34:b.top-frame.top+b.height/2)+'px';
+ $('assist').disabled=true;$('hint').textContent=swipe?'看圆点从右边滑到左边。':s.verb==='长按'?'看圆点按住这个位置，停一会儿再松开。':'看圆点轻触圈中的按钮。';
+ const pos='translate(-50%,-50%)',end=swipe?pos+' translateX(-'+frame.width*.6+'px)':pos+' scale(.68)';
+ animation=finger.animate([{transform:pos,opacity:0},{transform:pos,opacity:1,offset:.2},{transform:end,offset:swipe?.78:.38},{transform:end,offset:.84},{transform:swipe?end:pos,opacity:0}],{duration,easing:'ease-in-out'});
+ animation.onfinish=()=>{stopDemo();$('assist').textContent='再示范';$('hint').textContent='可以自己试一次，或点「'+$('forward').textContent+'」继续。'};
+};
+$('forward').onclick=()=>{if(!step()){selected.focus({preventScroll:true});closeLesson();return}index++;show();reveal()};
+$('previous').onclick=()=>{if(index>0){index--;show();reveal()}};
+$('restart').onclick=()=>{index=0;show();reveal()};$('query').oninput=topics;
+$('all').onclick=()=>{$('query').value='';topics()};
+new ResizeObserver(annotate).observe(stage);
+topics();$('fallback').hidden=true;$('lesson').hidden=false;
 </script>
 </body>
 </html>
