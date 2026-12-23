@@ -67,6 +67,13 @@ class UserPreferences(appContext: Context): PreferencesHolder {
         set(value) {
             if (wideWindow) tabletGrid = value else phoneGrid = value
         }
+    private var normalManualTabOrder by booleanPreference("jian_normal_manual_tab_order", false)
+    private var privateManualTabOrder by booleanPreference("jian_private_manual_tab_order", false)
+    fun manualTabOrder(privateGroup: Boolean): Boolean =
+        if (privateGroup) privateManualTabOrder else normalManualTabOrder
+    fun setManualTabOrder(privateGroup: Boolean, manual: Boolean) {
+        if (privateGroup) privateManualTabOrder = manual else normalManualTabOrder = manual
+    }
     var backgroundTabSleep by booleanPreference("jian_background_tab_sleep", false)
     internal var keepAliveTabIds: Set<String>
         get() = preferences.getStringSet("jian_keep_alive_tab_ids", null)?.toSet().orEmpty()

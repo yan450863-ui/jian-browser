@@ -29,6 +29,7 @@ internal class TabListAdapter(
     private var taskTabId: String? = null
     private var suspendedTabIds: Set<String> = emptySet()
     private var keepAliveTabIds: Set<String> = emptySet()
+    private var floatingTabId: String? = null
     private var query = TabSearchQuery("")
     private var homeTitle = ""
     private var privateGroup = false
@@ -36,6 +37,7 @@ internal class TabListAdapter(
     var showsGrid = showGrid
         private set
 
+    private var manualOrder = false
     var onVisibleCountChanged: (Int) -> Unit = {}
 
     fun setPrivateGroup(isPrivate: Boolean) {
@@ -63,6 +65,12 @@ internal class TabListAdapter(
         render()
     }
 
+    fun setFloatingTab(id: String?) {
+        if (floatingTabId == id) return
+        floatingTabId = id
+        render()
+    }
+
     fun search(text: String, localizedHomeTitle: String) {
         query = TabSearchQuery(text)
         homeTitle = localizedHomeTitle
@@ -74,6 +82,12 @@ internal class TabListAdapter(
 
     fun confirmedSingleSearchResult(liveTabs: List<TabSessionState>): TabSessionState? =
         query.confirmedSingleResult(currentList.singleOrNull()?.tab, liveTabs, privateGroup, homeTitle)
+
+    fun setManualOrder(manual: Boolean) {
+        if (manualOrder == manual) return
+        manualOrder = manual
+        render()
+    }
 
     fun setGridMode(enabled: Boolean) {
         if (showsGrid == enabled) return
@@ -95,10 +109,12 @@ internal class TabListAdapter(
             is TabGridViewHolder -> holder.keepAlive = row.keepAlive
         }
         holder.bind(row.tab, row.selected, styling, delegate)
-        holder.itemView.bindTabDetail(row.site, row.task, row.suspended)
-        ViewCompat.setStateDescription(holder.itemView, if (row.keepAlive) {
-            holder.itemView.context.getString(R.string.jian_tab_keep_alive_enable)
-        } else null)
+        holder.itemView.bindTabDetail(row.site, row.task, row.suspended, row.floating)
+        val context = holder.itemView.context
+        ViewCompat.setStateDescription(holder.itemView, listOfNotNull(
+            context.getString(R.string.jian_tab_keep_alive_enable).takeIf { row.keepAlive },
+            context.getString(R.string.jian_floating_tab_active).takeIf { row.floating },
+        ).joinToString(" · ").takeIf { it.isNotBlank() })
         holder.itemView.bindTabActions(row.tab)
     }
 
@@ -153,11 +169,12 @@ internal class TabListAdapter(
     }
 
     private fun render(reportUnchanged: Boolean = false) {
-        val visible = tabs.filter(::matchesCurrentFilter)
+        val visible = tabsInDisplayOrder(tabs.filter(::matchesCurrentFilter), manualOrder)
         val sites = tabSiteLabels(visible)
         val rows = visible.map { tab ->
             Row(tab, tab.id == selectedTabId, sites[tab.id], tab.id == taskTabId,
-                !tab.content.private && tab.id in suspendedTabIds, !tab.content.private && tab.id in keepAliveTabIds)
+                !tab.content.private && tab.id in suspendedTabIds, !tab.content.private && tab.id in keepAliveTabIds,
+                !tab.content.private && tab.id == floatingTabId)
         }
         val previous = submittedRows
         if (previous != null && previous.size == rows.size && rows.indices.all { index ->
@@ -173,7 +190,7 @@ internal class TabListAdapter(
     }
 
     data class Row(val tab: TabSessionState, val selected: Boolean, val site: String?, val task: Boolean,
-        val suspended: Boolean, val keepAlive: Boolean)
+        val suspended: Boolean, val keepAlive: Boolean, val floating: Boolean)
 
     private object SelectionChanged
     private object ActionsChanged
@@ -192,7 +209,8 @@ internal class TabListAdapter(
             val new = newItem.tab.content
             return old.title == new.title && old.url == new.url && old.icon === new.icon && oldItem.site == newItem.site &&
                 oldItem.task == newItem.task && oldItem.suspended == newItem.suspended &&
-                oldItem.keepAlive == newItem.keepAlive && oldItem.tab.contextId == newItem.tab.contextId
+                oldItem.keepAlive == newItem.keepAlive && oldItem.floating == newItem.floating &&
+                oldItem.tab.contextId == newItem.tab.contextId
         }
     }
 }

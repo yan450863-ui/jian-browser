@@ -17,6 +17,7 @@ interface SearchController {
     fun handleEditingCancelled()
     fun handleTextChanged(text: String)
     fun handleUrlTapped(url: String)
+    fun handleBookmarkTapped(url: String)
     fun handleSearchTermsTapped(searchTerms: String, searchEngine: SearchEngine)
     fun handleExistingSessionSelected(tabId: String)
 }
@@ -76,6 +77,18 @@ class SearchDialogController(
             searchTermOrURL = url,
             newTab = false,
             from = BrowserDirection.FromSearchDialog
+        )
+    }
+
+    override fun handleBookmarkTapped(url: String) {
+        val search = fragmentStore.state
+        if (search.isPrivate || activity.isPrivateSearch(search.tabId)) return
+        remember(url)
+        clearToolbarFocus()
+        activity.openToBrowserAndLoad(
+            searchTermOrURL = url,
+            newTab = true,
+            from = BrowserDirection.FromSearchDialog,
         )
     }
 

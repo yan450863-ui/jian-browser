@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_floating_tab_open">小窗模式</string>
+    <string name="jian_floating_tab_expand">恢复为标签页</string>
+    <string name="jian_floating_tab_close">关闭小窗</string>
+    <string name="jian_floating_tab_active">小窗中</string>
+    <string name="jian_floating_tab_active_site">小窗中 · %1$s</string>
+    <string name="jian_floating_tab_failed">无法打开此标签页的小窗。</string>
+    <string name="jian_floating_tab_loading">正在打开标签页…</string>
+</resources>

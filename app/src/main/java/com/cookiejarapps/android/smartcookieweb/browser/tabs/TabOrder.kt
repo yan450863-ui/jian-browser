@@ -3,11 +3,23 @@ package com.cookiejarapps.android.smartcookieweb.browser.tabs
 
 import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.store.BrowserStore
+import mozilla.components.browser.state.state.TabSessionState
 
-internal class TabOrder(private val initial: List<String>) {
+/** Presentation only: use the latest selection/creation timestamp, keeping the store order on ties. */
+internal fun tabsInDisplayOrder(tabs: List<TabSessionState>, manualOrder: Boolean): List<TabSessionState> =
+    if (manualOrder) tabs else tabs.sortedBy { maxOf(it.lastAccess, it.createdAt) }
+
+internal class TabOrder(
+    private val initial: List<String>,
+    displayed: List<String> = initial,
+) {
     internal data class Move(val id: String, val target: String, val placeAfter: Boolean)
 
-    private val ids = initial.toMutableList()
+    init {
+        require(displayed.size == initial.size && initial.toSet().size == initial.size &&
+            displayed.toSet() == initial.toSet())
+    }
+    private val ids = displayed.toMutableList()
     val changed get() = ids != initial
 
     fun move(from: Int, to: Int): Boolean {

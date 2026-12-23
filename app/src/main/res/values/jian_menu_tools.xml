@@ -57,5 +57,5 @@
     <string name="jian_addon_error">暂时无法完成操作，请重试。</string>
     <string name="jian_addon_retry">重试</string>
     <string name="jian_desktop_mode">桌面模式</string>
-    <string name="jian_guard_video">播放时拦截弹窗，同站链接在当前页打开</string>
+    <string name="jian_guard_video">普通链接在当前页打开（登录和网页授权窗口除外）</string>
 </resources>

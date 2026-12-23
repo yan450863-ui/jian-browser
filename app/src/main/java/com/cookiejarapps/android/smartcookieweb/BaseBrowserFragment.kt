@@ -407,7 +407,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 requireContext().components.store,
                 requireContext().components.sessionUseCases.goBack,
                 requireContext().components.sessionUseCases.goForward,
-                binding.engineView,
+                if (customTabSessionId == null) activity.floatingAwareEngineView(binding.engineView) else binding.engineView,
                 customTabSessionId
             ),
             owner = this,
@@ -1060,6 +1060,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     }
 
     private fun applyFullscreen(inFullScreen: Boolean) {
+        (activity as? BrowserActivity)?.setFloatingTabFullscreen(inFullScreen)
         pageWaitSuppressed.value = inFullScreen || requireActivity().isInPictureInPictureMode
         tabletTabs?.setFullscreen(inFullScreen || requireActivity().isInPictureInPictureMode)
         if (inFullScreen) {

@@ -96,6 +96,9 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
 
     lateinit var browsingModeManager: BrowsingModeManager
     lateinit private var currentTheme: BrowsingMode
+    private var jianFloatingTab: com.cookiejarapps.android.smartcookieweb.browser.tabs.JianFloatingTabController? = null
+    private var jianFullscreenForFloating = false
+
     private var jianTabChangeInProgress = false
     private var taskPreview: androidx.appcompat.app.AlertDialog? = null
     private var jianHomeReturn: HomeReturn? = null
@@ -307,8 +310,23 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         val view = binding.root
+        jianFloatingTab = com.cookiejarapps.android.smartcookieweb.browser.tabs.JianFloatingTabController(
+            this, view, components.store, components.engine,
+            taskTabId = { if (BuildConfig.JIAN_ECOSYSTEM) components.ecosystemPageRead.taskTab.value else null },
+            displayAllowed = {
+                !jianFullscreenForFloating && !isFinishing && !isInPictureInPictureMode &&
+                    !isJianPrivateMode && !browsingModeManager.mode.isPrivate && hasWindowFocus() &&
+                    navHost.navController.currentDestination?.id in setOf(R.id.homeFragment, R.id.browserFragment)
+            },
+            expandTab = ::showJianTab,
+        )
 
         setContentView(view)
+        jianFloatingTab?.restore(savedInstanceState?.getString("jian_floating_tab_id"))
+        navHost.navController.addOnDestinationChangedListener { _, destination, _ ->
+            if (destination.id == R.id.homeFragment) jianFullscreenForFloating = false
+            jianFloatingTab?.refresh()
+        }
         if (BuildConfig.JIAN_ECOSYSTEM) bindSpaceTaskBar(navHost.navController, ::showJianTab)
 
         if(UserPreferences(this).firstLaunch){
@@ -342,6 +360,14 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         components.appRequestInterceptor.setNavController(navHost.navController)
 
         lifecycle.addObserver(webExtensionPopupFeature)
+        // Keep native window handling alive on the homepage too: a live floating
+        // page may start login while the main browser fragment is not attached.
+        lifecycle.addObserver(com.cookiejarapps.android.smartcookieweb.browser.tabs.JianWindowFeature(
+            components.store, components.tabsUseCases,
+            onForegroundWindowOpened = { tabId ->
+                if (navHost.navController.currentDestination?.id == R.id.homeFragment) showJianTab(tabId)
+            },
+        ))
 
         components.notificationsDelegate.bindToActivity(this)
     }
@@ -366,8 +392,30 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         maybeShowGithubSupport()
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        jianFloatingTab?.resume()
+    }
+
+    override fun onPause() {
+        jianFloatingTab?.pause()
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (!isJianPrivateMode) jianFloatingTab?.tabId?.let { outState.putString("jian_floating_tab_id", it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        jianFloatingTab?.close()
+        jianFloatingTab = null
+        super.onDestroy()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        jianFloatingTab?.refresh()
         if (hasFocus) maybeShowGithubSupport()
     }
 
@@ -433,7 +481,10 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     // never clear protection on the next private page, including across recreation.
     private fun updateWindowPrivacy(mode: BrowsingMode) {
         val secure = mode.isPrivate || components.store.state.selectedTab?.content?.private == true
-        if (secure) window.addFlags(FLAG_SECURE) else window.clearFlags(FLAG_SECURE)
+        if (secure) {
+            jianFloatingTab?.close()
+            window.addFlags(FLAG_SECURE)
+        } else window.clearFlags(FLAG_SECURE)
     }
 
     protected open fun createBrowsingModeManager(initialMode: BrowsingMode): BrowsingModeManager {
@@ -490,7 +541,53 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         }
     }
 
+    /** Only the regular selected-tab presenter uses this wrapper. It synchronously releases a
+     * floating binding before Gecko attaches the same session to the main view. */
+    internal fun floatingAwareEngineView(view: EngineView): EngineView =
+        jianFloatingTab?.guardMainView(view) ?: view
+
+    internal fun setFloatingTabFullscreen(enabled: Boolean) {
+        jianFullscreenForFloating = enabled
+        jianFloatingTab?.refresh()
+    }
+
+    @MainThread
+    internal fun openJianFloatingTab(tabId: String): Boolean {
+        val controller = jianFloatingTab ?: return false
+        val app = components
+        val state = app.store.state
+        val selected = state.selectedTab ?: return false
+        val tab = state.findTab(tabId) ?: return false
+        val taskId = if (BuildConfig.JIAN_ECOSYSTEM) app.ecosystemPageRead.taskTab.value else null
+        if (jianTabChangeInProgress || isFinishing || supportFragmentManager.isStateSaved ||
+            isJianPrivateMode || isInPictureInPictureMode || !state.restoreComplete ||
+            !com.cookiejarapps.android.smartcookieweb.browser.tabs.FloatingTabPolicy.canFloat(tab, taskId)) return false
+        if (controller.tabId == tabId) {
+            controller.expand()
+            return true
+        }
+        if (selected.id != tabId) {
+            controller.open(tabId, movingFromMain = false)
+            return true
+        }
+        // Move the selected web page into the window without leaving an empty main browser.
+        // Choose the most recent ordinary tab; otherwise use a new built-in homepage.
+        controller.open(tabId, movingFromMain = true)
+        changeJianTab(onOpened = { controller.finishMoveFromMain() }) {
+            val current = app.store.state
+            val next = current.tabs.filter {
+                it.id != tabId && it.id != taskId && !it.content.private && it.contextId == null
+            }.maxByOrNull { maxOf(it.lastAccess, it.lastVisibleAt, it.createdAt) }
+            if (next != null) {
+                app.tabsUseCases.selectTab(next.id)
+                next.id
+            } else app.tabsUseCases.addTab("about:homepage", selectTab = true, startLoading = false)
+        }
+        return true
+    }
+
     internal fun showJianTab(tabId: String) {
+        if (jianFloatingTab?.tabId == tabId) jianFloatingTab?.close()
         if (BuildConfig.JIAN_ECOSYSTEM && components.ecosystemPageRead.taskTab.value == tabId) {
             if (taskPreview?.isShowing != true) taskPreview = showTaskPreview(tabId) { showJianTab(tabId) }
             return
@@ -634,6 +731,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     }
 
     final override fun onBackPressed() {
+        if (jianFloatingTab?.closeIfPresent() == true) return
         if (handleJianHomeBack()) return
         supportFragmentManager.primaryNavigationFragment?.childFragmentManager?.fragments?.forEach {
             if (it is UserInteractionHandler && it.onBackPressed()) {

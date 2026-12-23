@@ -20,7 +20,13 @@
         app:showAsAction="never" />
     <item
         android:id="@+id/sortTabs"
-        android:title="@string/jian_tabs_sort"
+        android:title="@string/jian_tabs_sort_manual"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/recentOrderTabs"
+        android:title="@string/jian_tabs_sort_recent_bottom"
+        android:checkable="true"
+        android:checked="true"
         app:showAsAction="never" />
     <item
         android:id="@+id/recentlyClosedTabs"

@@ -91,18 +91,24 @@ internal fun AppCompatImageButton.labelForTab(title: String) {
     tooltipText = label
 }
 
-internal fun View.bindTabDetail(siteName: String?, task: Boolean, suspended: Boolean) {
+internal fun View.bindTabDetail(siteName: String?, task: Boolean, suspended: Boolean, floating: Boolean = false) {
     val site = findViewById<TextView>(R.id.jian_tab_site) ?: return
     val title = findViewById<TextView>(R.id.mozac_browser_tabstray_title)
     val detail = when {
         task -> context.getString(R.string.jian_ecosystem_task_active)
+        floating && siteName != null -> context.getString(R.string.jian_floating_tab_active_site, siteName)
+        floating -> context.getString(R.string.jian_floating_tab_active)
         suspended && siteName != null -> context.getString(R.string.jian_tabs_suspended_site, siteName)
         suspended -> context.getString(R.string.jian_tabs_suspended)
         else -> siteName
     }
     site.text = detail
-    site.ellipsize = if (suspended && !task) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MIDDLE
-    site.setTextColor(context.getColor(if (task) R.color.jian_browser_system_ink else R.color.jian_browser_muted))
+    site.ellipsize = if ((suspended || floating) && !task) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MIDDLE
+    site.setTextColor(context.getColor(when {
+        floating -> R.color.jian_browser_focus
+        task -> R.color.jian_browser_system_ink
+        else -> R.color.jian_browser_muted
+    }))
     site.isVisible = detail != null
     title.maxLines = if (detail == null) 2 else 1
     val description = detail?.let { context.getString(R.string.jian_tabs_title_with_site, title.text, it) }

@@ -121,6 +121,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
                 R.id.dismissTabs -> closeTabsTray()
                 R.id.changeTabLayout -> toggleTabLayout()
                 R.id.sortTabs -> openTabOrder()
+                R.id.recentOrderTabs -> setManualTabOrder(false)
                 R.id.selectTabsToClose -> selectTabsToClose()
                 R.id.removeTabs -> {
                     removeTabsDialog()
@@ -162,7 +163,9 @@ class TabsTrayFragment : BrowserBottomSheet() {
                         val position = rows.indexOfFirst { it.tab.id == target }
                             .takeIf { it >= 0 } ?: rows.indexOfFirst { it.selected }
                         revealSelectedTab = false
-                        current.tabsTray.scrollToPosition(position.coerceAtLeast(0))
+                        // If this group has no selected tab, show its recent end in auto mode.
+                        val fallback = if (UserPreferences(current.root.context).manualTabOrder(privateGroup)) 0 else rows.lastIndex
+                        current.tabsTray.scrollToPosition(if (position >= 0) position else fallback.coerceAtLeast(0))
                     }
                 }
             }
@@ -219,6 +222,11 @@ class TabsTrayFragment : BrowserBottomSheet() {
         owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) { keepAliveTabs.collect(tabsAdapter::setKeepAliveTabs) }
         }
+        val floatingTab = JianFloatingTabProtection.changes
+        tabsAdapter.setFloatingTab(floatingTab.value)
+        owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) { floatingTab.collect(tabsAdapter::setFloatingTab) }
+        }
         if (BuildConfig.JIAN_ECOSYSTEM) {
             val taskTab = components.ecosystemPageRead.taskTab
             tabsAdapter.setTaskTab(taskTab.value)
@@ -264,6 +272,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
             closeSearch()
         }
         val activeGroup = configuration
+        listAdapter?.setManualOrder(UserPreferences(requireContext()).manualTabOrder(isPrivate))
         styleGroup(isPrivate)
         tabsFeature.get()?.filterTabs { it.filterFromConfig(activeGroup) }
         binding.toolbar.menu.findItem(R.id.recentlyClosedTabs).isVisible = !isPrivate
@@ -400,6 +409,8 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val tabs = state.tabs
         val groupSize = tabs.count { it.filterFromConfig(configuration) }
         ui.toolbar.menu.findItem(R.id.sortTabs).isEnabled = groupSize > 1
+        ui.toolbar.menu.findItem(R.id.recentOrderTabs).isChecked =
+            !UserPreferences(requireContext()).manualTabOrder(privateGroup)
         ui.toolbar.menu.findItem(R.id.removeTabs).isEnabled = groupSize > 0
         ui.clearGroup.isEnabled = groupSize > 0
         ui.clearGroup.alpha = if (groupSize > 0) 1f else 0.35f
@@ -411,8 +422,11 @@ class TabsTrayFragment : BrowserBottomSheet() {
         return !privateGroup && tab.id != activeTaskTabId() && components.tabKeepAlive.canChoose(tab)
     }
 
+    private fun canShowFloatingTab(tab: TabSessionState): Boolean =
+        !privateGroup && FloatingTabPolicy.canFloat(tab, activeTaskTabId())
+
     private fun canShowTabActions(tab: TabSessionState): Boolean =
-        tab.canDuplicateTab(activeTaskTabId()) || canShowTabKeepAlive(tab)
+        tab.canDuplicateTab(activeTaskTabId()) || canShowTabKeepAlive(tab) || canShowFloatingTab(tab)
 
     private fun openTabActions(anchor: View, shown: TabSessionState): Boolean {
         val ui = _binding ?: return false
@@ -423,7 +437,8 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val live = state.findTab(shown.id) ?: return false
         val canDuplicate = live.canDuplicateTab(activeTaskTabId())
         val canKeepAlive = canShowTabKeepAlive(live)
-        if (!canDuplicate && !canKeepAlive) return false
+        val canFloat = canShowFloatingTab(live)
+        if (!canDuplicate && !canKeepAlive && !canFloat) return false
 
         val enable = live.id !in app.tabKeepAlive.ids
         val keepAliveAction = if (enable) R.string.jian_tab_keep_alive_enable else R.string.jian_tab_keep_alive_disable
@@ -431,11 +446,18 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val popup = PopupMenu(ui.root.context, anchor, Gravity.END)
         if (canDuplicate) popup.menu.add(Menu.NONE, R.string.jian_tab_duplicate, Menu.NONE, R.string.jian_tab_duplicate)
         if (canKeepAlive) popup.menu.add(Menu.NONE, keepAliveAction, Menu.NONE, keepAliveAction)
+        val floatingAction = if (JianFloatingTabProtection.changes.value == live.id) R.string.jian_floating_tab_expand else R.string.jian_floating_tab_open
+        if (canFloat) popup.menu.add(Menu.NONE, floatingAction, Menu.NONE, floatingAction)
         popup.setOnMenuItemClickListener { item ->
             if (_binding !== ui || !canActOnTab(shown)) return@setOnMenuItemClickListener true
             val current = app.store.state.findTab(live.id) ?: return@setOnMenuItemClickListener true
             when (item.itemId) {
                 R.string.jian_tab_duplicate -> duplicateTab(ui, live, current)
+                floatingAction -> if (canShowFloatingTab(current)) {
+                    val browser = requireActivity() as BrowserActivity
+                    if (browser.openJianFloatingTab(current.id)) closeTabsTray()
+                    else Toast.makeText(ui.root.context, R.string.jian_floating_tab_failed, Toast.LENGTH_SHORT).show()
+                }
                 keepAliveAction -> if (canShowTabKeepAlive(current) && app.tabKeepAlive.setProtected(app.store, current.id, enable)) {
                     listAdapter?.refreshTabActions(current.id)
                     updateTabMenuAvailability()
@@ -474,6 +496,14 @@ class TabsTrayFragment : BrowserBottomSheet() {
         }
     }
 
+    private fun setManualTabOrder(manual: Boolean) {
+        val ui = _binding ?: return
+        if (ui.tabSearchRow.isVisible) return
+        UserPreferences(requireContext()).setManualTabOrder(privateGroup, manual)
+        listAdapter?.setManualOrder(manual)
+        updateTabMenuAvailability()
+    }
+
     private fun openTabOrder() {
         val ui = _binding ?: return
         if (ui.tabSearchRow.isVisible || orderDialog?.isShowing == true) return
@@ -483,12 +513,21 @@ class TabsTrayFragment : BrowserBottomSheet() {
         if (tabs.size < 2) return
         val privateGroup = group.browserTabType == BrowserTabType.PRIVATE
         val context = requireContext().applicationContext
-        orderDialog = showTabOrderDialog(requireContext(), tabs) { order ->
+        val manual = UserPreferences(requireContext()).manualTabOrder(privateGroup)
+        val displayed = tabsInDisplayOrder(tabs, manual)
+        orderDialog = showTabOrderDialog(
+            requireContext(), displayed,
+            initialStoreOrder = tabs.map { it.id },
+            allowUnchangedApply = !manual,
+        ) { order ->
             if (_binding !== ui || configuration != group || !order.applyTo(app.store, privateGroup)) {
                 Toast.makeText(context, R.string.jian_tabs_sort_changed, Toast.LENGTH_SHORT).show()
-            } else if (!privateGroup) {
-                app.checkpointSessions {
-                    if (_binding === ui) Toast.makeText(context, R.string.jian_tabs_sort_save_failed, Toast.LENGTH_SHORT).show()
+            } else {
+                setManualTabOrder(true)
+                if (!privateGroup) {
+                    app.checkpointSessions {
+                        if (_binding === ui) Toast.makeText(context, R.string.jian_tabs_sort_save_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -824,6 +863,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
             onOpenTabActions = ::openTabActions,
         )
         adapter.setPrivateGroup(configuration.browserTabType == BrowserTabType.PRIVATE)
+        adapter.setManualOrder(preferences.manualTabOrder(privateGroup))
 
         val tray = binding.tabsTray
         tray.adapter = adapter
@@ -872,7 +912,9 @@ class TabsTrayFragment : BrowserBottomSheet() {
 
     private fun applyTabLayout(tray: RecyclerView, showGrid: Boolean, stackFromBottom: Boolean) {
         tray.layoutManager = if (showGrid) {
-            GridLayoutManager(tray.context, tabGridColumns(tray)).apply { reverseLayout = stackFromBottom }
+            // Adapter order is already oldest to newest (or explicitly manual). Reverse layout
+            // would put the newest card at the top; GridLayoutManager cannot stack from end.
+            GridLayoutManager(tray.context, tabGridColumns(tray))
         } else {
             LinearLayoutManager(tray.context).apply { stackFromEnd = stackFromBottom }
         }

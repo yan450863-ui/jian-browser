@@ -384,7 +384,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         if (ownerOf(item) == null) return
         when (item) {
             is BookmarkSiteItem -> {
-                sendUrl(item.url, OpenTarget.Current)
+                sendUrl(item.url, OpenTarget.New)
             }
             is BookmarkFolderItem -> {
                 setList(item)

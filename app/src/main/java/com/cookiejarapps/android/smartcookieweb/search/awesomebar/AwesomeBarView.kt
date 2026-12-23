@@ -73,6 +73,17 @@ class AwesomeBarView(
         }
     }
 
+    private val openBookmarkUseCase = object : SessionUseCases.LoadUrlUseCase {
+        override fun invoke(
+            url: String,
+            flags: EngineSession.LoadUrlFlags,
+            additionalHeaders: Map<String, String>?,
+            originalInput: String?
+        ) {
+            interactor.onBookmarkTapped(url)
+        }
+    }
+
     private val selectTabUseCase = object : TabsUseCases.SelectTabUseCase {
         override fun invoke(tabId: String) {
             interactor.onExistingSessionSelected(tabId)
@@ -104,7 +115,7 @@ class AwesomeBarView(
         bookmarksStorageSuggestionProvider =
             BookmarksStorageSuggestionProvider(
                 bookmarksStorage = CustomBookmarksStorage(activity),
-                loadUrlUseCase = loadUrlUseCase,
+                loadUrlUseCase = openBookmarkUseCase,
                 icons = components.icons,
                 engine = engineForSpeculativeConnects
             )

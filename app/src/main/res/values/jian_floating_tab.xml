@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jian_floating_tab_open">Floating window</string>
+    <string name="jian_floating_tab_expand">Restore as tab</string>
+    <string name="jian_floating_tab_close">Close floating window</string>
+    <string name="jian_floating_tab_active">Floating</string>
+    <string name="jian_floating_tab_active_site">Floating · %1$s</string>
+    <string name="jian_floating_tab_failed">Could not open this tab in a floating window.</string>
+    <string name="jian_floating_tab_loading">Opening tab…</string>
+</resources>

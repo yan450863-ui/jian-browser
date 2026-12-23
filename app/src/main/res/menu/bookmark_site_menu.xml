@@ -2,12 +2,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item
-        android:id="@+id/open"
-        android:title="@string/open" />
-
-    <item
         android:id="@+id/openNew"
         android:title="@string/open_new" />
+
+    <item
+        android:id="@+id/open"
+        android:title="@string/jian_bookmark_open_current" />
 
     <item
         android:id="@+id/openBg"

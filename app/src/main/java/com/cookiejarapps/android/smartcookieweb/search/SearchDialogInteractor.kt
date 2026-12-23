@@ -29,6 +29,10 @@ class SearchDialogInteractor(
         searchController.handleUrlTapped(url)
     }
 
+    override fun onBookmarkTapped(url: String) {
+        searchController.handleBookmarkTapped(url)
+    }
+
     override fun onSearchTermsTapped(searchTerms: String, searchEngine: SearchEngine) {
         searchController.handleSearchTermsTapped(searchTerms, searchEngine)
     }

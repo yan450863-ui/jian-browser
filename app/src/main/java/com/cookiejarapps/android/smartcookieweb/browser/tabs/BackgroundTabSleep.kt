@@ -124,7 +124,8 @@ internal class BackgroundTabSleep(
         }
     }
 
-    private fun protectedIds(): Set<String> = keepAlive.ids + listOfNotNull(taskTabId())
+    private fun protectedIds(): Set<String> = keepAlive.ids + listOfNotNull(taskTabId()) +
+        JianNativeWindowProtection.ids(store.state) + JianFloatingTabProtection.ids
 
     private fun skip(reason: String): Boolean {
         trace(reason)

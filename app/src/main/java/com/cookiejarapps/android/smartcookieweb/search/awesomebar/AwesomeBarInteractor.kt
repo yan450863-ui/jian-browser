@@ -5,6 +5,7 @@ import mozilla.components.browser.state.search.SearchEngine
 interface AwesomeBarInteractor {
 
     fun onUrlTapped(url: String)
+    fun onBookmarkTapped(url: String)
 
     fun onSearchTermsTapped(searchTerms: String, searchEngine: SearchEngine)
 

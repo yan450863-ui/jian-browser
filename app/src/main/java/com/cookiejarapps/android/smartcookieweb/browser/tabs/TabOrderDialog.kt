@@ -23,9 +23,11 @@ import mozilla.components.browser.state.state.TabSessionState
 internal fun showTabOrderDialog(
     context: Context,
     tabs: List<TabSessionState>,
+    initialStoreOrder: List<String> = tabs.map { it.id },
+    allowUnchangedApply: Boolean = false,
     onApply: (TabOrder) -> Unit,
 ): AlertDialog {
-    val order = TabOrder(tabs.map { it.id })
+    val order = TabOrder(initialStoreOrder, tabs.map { it.id })
     val sites = tabSiteLabels(tabs)
     val items = tabs.mapIndexed { index, tab ->
         val title = if (tab.content.url == "about:homepage") context.getString(R.string.homepage_title)
@@ -49,16 +51,18 @@ internal fun showTabOrderDialog(
         .setTitle(R.string.jian_tabs_sort)
         .setView(list)
         .setNegativeButton(android.R.string.cancel, null)
-        .setPositiveButton(R.string.jian_tabs_sort_apply) { _, _ -> if (order.changed) onApply(order) }
+        .setPositiveButton(R.string.jian_tabs_sort_apply) { _, _ ->
+            if (allowUnchangedApply || order.changed) onApply(order)
+        }
         .create()
     rows = OrderRows(items, order, helper) {
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = order.changed
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = allowUnchangedApply || order.changed
     }
     list.adapter = rows
     helper.attachToRecyclerView(list)
     dialog.setOnDismissListener { helper.attachToRecyclerView(null) }
     dialog.show()
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = allowUnchangedApply || order.changed
     return dialog
 }
 

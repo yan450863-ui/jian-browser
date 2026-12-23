@@ -11,7 +11,6 @@ import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.thumbnails.BrowserThumbnails
-import mozilla.components.feature.tabs.WindowFeature
 import mozilla.components.support.base.feature.UserInteractionHandler
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 
@@ -24,7 +23,6 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
 
     private var _binding: FragmentBrowserBinding? = null
 
-    private val windowFeature = ViewBoundFeatureWrapper<WindowFeature>()
     private val webExtToolbarFeature = ViewBoundFeatureWrapper<WebExtensionToolbarFeature>()
 
     @Suppress("LongMethod")
@@ -60,13 +58,5 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
 
         // Extension actions live in JianBrowserChrome's paged panel; keep five toolbar areas.
 
-        windowFeature.set(
-            feature = WindowFeature(
-                store = components.store,
-                tabsUseCases = components.tabsUseCases
-            ),
-            owner = this,
-            view = view
-        )
     }
 }
