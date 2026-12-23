@@ -890,7 +890,17 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 fullScreenFeature.onBackPressed() ||
                 promptsFeature.onBackPressed() ||
                 sessionFeature.onBackPressed() ||
-                removeSessionIfNeeded()
+                returnToOfflineHub() || removeSessionIfNeeded()
+    }
+
+    private fun returnToOfflineHub(): Boolean {
+        if (customTabSessionId != null) return false
+        val app = requireContext().components
+        val section = app.offlineCapture.siteBridge?.takeHub(app.store.state.selectedTab) ?: return false
+        startActivity(android.content.Intent(requireContext(),
+            com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity::class.java)
+            .putExtra("section", section))
+        return true
     }
 
     /**

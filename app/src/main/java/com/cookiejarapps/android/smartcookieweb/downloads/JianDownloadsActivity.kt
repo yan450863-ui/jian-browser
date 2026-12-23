@@ -4,6 +4,9 @@ import com.cookiejarapps.android.smartcookieweb.media.tile
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import com.cookiejarapps.android.smartcookieweb.offline.OfflineLibraryActivity
+import kotlinx.coroutines.flow.collectLatest
+import androidx.lifecycle.repeatOnLifecycle
 import android.content.res.ColorStateList
 import android.app.DownloadManager.EXTRA_DOWNLOAD_ID
 import android.graphics.Typeface
@@ -72,6 +75,10 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     private val pendingRequests = MutableStateFlow<Map<String, TransferRequest>>(emptyMap())
     private val renamingIds = MutableStateFlow<Set<String>>(emptySet())
     private val searchState = MutableStateFlow(DownloadSearch())
+    private var section = MutableStateFlow(0)
+    private lateinit var downloadContent: View
+    private lateinit var offline: android.widget.ListView
+    private lateinit var filters: View
     private var restoredScroll: Parcelable? = null
     private var shownQuery = ""
     private var scope: CoroutineScope? = null
@@ -87,10 +94,13 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         val tone = if (privateMode) JianChromeStyle.Tone.Private else JianChromeStyle.Tone.Download
         val savedQuery = if (privateMode) null else savedInstanceState?.getString(SEARCH_QUERY)
         root.addView(createHeading(tone, savedQuery))
-        addFilters(listOf("全部", "下载中", "已完成"), false)
-        addFilters(listOf("视频", "音频", "文档", "图片"), true)
+        if (!privateMode) section.value = (savedInstanceState?.getInt("section") ?: intent.getIntExtra("section", 0)).coerceIn(0, 2)
+        if (!privateMode) addFilters(listOf("下载", "离线网页", "离线网站"))
+        filters = filterBar()
+        root.addView(filters)
 
         val content = FrameLayout(this)
+        downloadContent = content
         rows = DownloadRows()
         list = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(context)
@@ -112,6 +122,22 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         }
         content.addView(empty, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        offline = android.widget.ListView(this).apply {
+            divider = null
+            isVisible = false
+        }
+        root.addView(offline, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!privateMode) lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                kotlinx.coroutines.flow.combine(section, searchState) { index, state -> index to state.query.trim() }
+                    .distinctUntilChanged().collectLatest { (index, query) ->
+                        downloadContent.isVisible = index == 0
+                        filters.isVisible = index == 0
+                        offline.isVisible = index != 0
+                        if (index != 0) loadOffline(index, query)
+                    }
+            }
+        }
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, root).apply {
@@ -136,17 +162,89 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     }
 
 
-    private fun addFilters(labels: List<String>, types: Boolean) {
+    private data class SavedRow(val title: String, val detail: String, val target: Intent?)
+    private suspend fun loadOffline(index: Int, query: String) {
+        offline.adapter = null
+        offline.onItemClickListener = null
+        val library = components.offlineLibrary
+        val entries = try {
+            if (index == 1) library.entries(query, unpackedOnly = true).map {
+                SavedRow(it.title.ifBlank { it.url }, it.url, OfflineLibraryActivity.readIntent(this, it.id))
+            } else library.packs(query).map {
+                SavedRow(it.title.ifBlank { it.origin }, "${it.count} 页  ·  ${it.origin}", OfflineLibraryActivity.packIntent(this, it.id))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { listOf(SavedRow("读取失败", "请重新打开离线资料库", null)) }
+        val visible = entries.ifEmpty { listOf(SavedRow(when {
+            query.isNotBlank() -> "没有匹配的资料"
+            index == 1 -> "暂无单独保存的网页"
+            else -> "暂无离线网站"
+        }, "打开离线资料库", null)) } + if (entries.isEmpty()) emptyList() else
+            listOf(SavedRow("管理离线资料", "查看目录、更新或移除副本", null))
+        offline.adapter = object : android.widget.ArrayAdapter<SavedRow>(this, android.R.layout.simple_list_item_2, visible) {
+            override fun getView(position: Int, recycled: View?, parent: ViewGroup): View {
+                val item = visible[position]
+                val row = recycled as? LinearLayout ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(14), dp(20), dp(14))
+                    addView(label(16, R.color.jian_browser_ink).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    addView(label(13, R.color.jian_browser_muted).apply {
+                        setPadding(0, dp(4), 0, 0)
+                        setSingleLine()
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
+                (row.getChildAt(0) as TextView).text = item.title
+                (row.getChildAt(1) as TextView).text = item.detail
+                return row
+            }
+        }
+        offline.setOnItemClickListener { _, _, position, _ ->
+            startActivity((visible[position].target ?: Intent(this, OfflineLibraryActivity::class.java))
+                .putExtra("hubSection", index))
+        }
+    }
+
+    private fun filterBar() = LinearLayout(this).apply {
+        setPadding(dp(14), dp(4), dp(14), dp(4))
+        fun filter(names: List<String>, type: Boolean) {
+            addView(label(14, R.color.jian_browser_ink).apply {
+                gravity = Gravity.CENTER
+                text = names.first()
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0,0,R.drawable.jian_chrome_down,0)
+                compoundDrawableTintList = textColors
+                setPadding(dp(10),0,dp(10),0)
+                background = JianChromeStyle.shape(context, getColor(R.color.jian_browser_address), 24)
+                setOnClickListener { anchor ->
+                    PopupMenu(context, anchor).apply {
+                        names.forEachIndexed { i, name -> menu.add(0, i, i, name) }
+                        setOnMenuItemClickListener {
+                            val value = it.itemId
+                            text = names[value]
+                            val old = searchState.value
+                            searchState.value = if (type) old.copy(type=value) else old.copy(tab=value)
+                            list.scrollToPosition(0)
+                            true
+                        }
+                        show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(5),0,dp(5),0) })
+        }
+        filter(listOf("全部状态","下载中","已完成"), false)
+        filter(listOf("全部类型","视频","音频","文档","图片"), true)
+    }
+
+    private fun addFilters(labels: List<String>) {
         val bar = LinearLayout(this)
         fun select(value: Int) {
             for (i in labels.indices) {
-                val index = if (types) i + 1 else i
+                val index = i
                 val button = bar.getChildAt(i) as TextView
                 button.isSelected = index == value
                 button.setTextColor(if (button.isSelected) getColor(R.color.jian_browser_focus) else getColor(R.color.jian_browser_muted))
                 button.setTypeface(null, if (button.isSelected) Typeface.BOLD else Typeface.NORMAL)
-                if (types) button.tile(if (button.isSelected) getColor(R.color.jian_browser_selected) else 0, 20)
-                else button.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                button.background = android.graphics.drawable.LayerDrawable(arrayOf(
                     android.graphics.drawable.ColorDrawable(if (button.isSelected) getColor(R.color.jian_browser_focus) else getColor(R.color.jian_browser_menu_divider))
                 )).apply {
                     setLayerHeight(0, dp(if (button.isSelected) 2 else 1))
@@ -159,15 +257,12 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 text = title
                 gravity = Gravity.CENTER
                 setOnClickListener {
-                    val old = searchState.value
-                    val value = if (!types) i else if (old.type == i + 1) 0 else i + 1
-                    select(value)
-                    searchState.value = if (types) old.copy(type = value) else old.copy(tab = value)
-                    list.scrollToPosition(0)
+                    select(i)
+                    section.value = i
                 }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
         }
-        select(0)
+        select(section.value)
         root.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(13), dp(6), dp(13), 0) })
     }
 
@@ -178,7 +273,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             setPaddingRelative(dp(4), dp(4), dp(8), dp(4))
         }
         val title = label(18, R.color.jian_browser_ink).apply {
-            setText(if (privateMode) R.string.jian_downloads_private else R.string.jian_browser_downloads)
+            text = if (privateMode) getString(R.string.jian_downloads_private) else "文件与离线"
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             val icon = if (privateMode) Icons.drawable.mozac_ic_private_mode_24 else R.drawable.jian_chrome_download
             setCompoundDrawablesRelative(JianChromeStyle.badge(context, icon, tone, true, true), null, null, null)
@@ -190,7 +285,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine(true)
             minimumHeight = dp(48)
-            hint = getString(if (privateMode) R.string.jian_downloads_private_search_hint else R.string.jian_downloads_search_hint)
+            hint = if (privateMode) getString(R.string.jian_downloads_private_search_hint) else "搜索当前列表"
             textSize = 16f
             setTextColor(getColor(R.color.jian_browser_ink))
             setHintTextColor(getColor(R.color.jian_browser_muted))
@@ -263,6 +358,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (!privateMode) outState.putInt("section", section.value)
         val search = searchState.value
         if (search.active && !privateMode) outState.putString(SEARCH_QUERY, search.query)
     }

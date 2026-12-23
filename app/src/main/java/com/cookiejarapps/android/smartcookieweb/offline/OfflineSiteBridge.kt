@@ -32,7 +32,7 @@ internal class OfflineSiteBridge(
     private data class Route(val packId: Long?, val articleId: Long?)
     data class Site(val packId: Long?, val articleId: Long?, val online: Boolean)
     private data class Binding(val packId: Long?, val articleId: Long?, val origin: String)
-    data class Page(val id: Long, val title: String, val detail: String)
+    data class Page(val id: Long, val title: String, val detail: String, val path: String)
     private val bindingPrefs = context.getSharedPreferences("jian_offline_site_tabs", Context.MODE_PRIVATE)
     private val bindings = mutableMapOf<String, Binding>().apply {
         try {
@@ -58,6 +58,19 @@ internal class OfflineSiteBridge(
         changed()
     }
     private val saving = mutableSetOf<String>()
+
+    private var returnTarget: Pair<String, Int>? = null
+
+    fun rememberHub(tabId: String, section: Int) {
+        if (section in 1..2) returnTarget = tabId to section
+    }
+
+    fun takeHub(tab: TabSessionState?): Int? {
+        val target = returnTarget ?: return null
+        if (tab == null || tab.id != target.first || tab.content.private || tab.contextId != null) return null
+        returnTarget = null
+        return target.second.takeIf { siteFor(tab)?.online == false }
+    }
 
     fun siteFor(tab: TabSessionState?): Site? {
         if (tab == null || tab.content.private || tab.contextId != null || tab.engineState.crashed) return null
@@ -148,11 +161,11 @@ internal class OfflineSiteBridge(
         val entries = library.entries("", site.packId).filter {
             site.packId != null || (origin != null && OfflinePackUrls.origin(it.url) == origin)
         }
-        if (!history) return entries.map { Page(it.id, it.title, it.packPath ?: it.url) }
+        if (!history) return entries.map { Page(it.id, it.title, it.url, it.packPath ?: OfflinePackUrls.directoryGroup(it.url)) }
         val allowed = entries.associateBy { it.id }
         return library.visits(site.packId).mapNotNull {
             allowed[it.id]?.let { entry ->
-                Page(entry.id, entry.title, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.visited)))
+                Page(entry.id, entry.title, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.visited)), entry.packPath ?: OfflinePackUrls.directoryGroup(entry.url))
             }
         }
     }
