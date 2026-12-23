@@ -10,6 +10,21 @@ class TabCloseSelectionTest {
     private fun tab(id: String, private: Boolean = false) =
         TabSessionState(id = id, content = ContentState("https://example.test/$id", private = private), createdAt = 0)
 
+    @Test fun closingAChildReturnsToItsLiveParentBeforeAdjacentTabs() {
+        val opener = tab("opener")
+        val selected = tab("auth").copy(parentId = opener.id)
+        val tabs = listOf(opener, selected, tab("next"))
+        assertEquals("opener", tabAfterClosingSelection(tabs, selected, setOf(selected.id)))
+        assertEquals("next", tabAfterClosingSelection(tabs, selected, setOf(selected.id, opener.id)))
+    }
+
+    @Test fun aParentFromAnotherPrivacyGroupIsNeverSelectedAsTheReturnTarget() {
+        val opener = tab("opener", true)
+        val selected = tab("auth").copy(parentId = opener.id)
+        val tabs = listOf(opener, selected, tab("next"))
+        assertEquals("next", tabAfterClosingSelection(tabs, selected, setOf(selected.id)))
+    }
+
     @Test fun selectsTheNextTabInTheSameGroupRatherThanJumpingToTheEnd() {
         val selected = tab("selected")
         val tabs = listOf(tab("previous"), selected, tab("private", true), tab("next"), tab("last"))

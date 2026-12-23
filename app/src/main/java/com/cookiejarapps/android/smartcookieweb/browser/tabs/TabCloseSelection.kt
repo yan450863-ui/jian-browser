@@ -45,6 +45,9 @@ internal fun tabAfterClosingSelection(
     fun isSameGroupSurvivor(tab: TabSessionState) =
         tab.content.private == selected.content.private && tab.id !in closingIds
 
+    tabs.firstOrNull { it.id == selected.parentId && isSameGroupSurvivor(it) &&
+        it.contextId == selected.contextId }?.let { return it.id }
+
     if (selectedPosition >= 0) {
         val next = tabs.subList(selectedPosition + 1, tabs.size).firstOrNull(::isSameGroupSurvivor)
         val adjacent = next ?: tabs.subList(0, selectedPosition).lastOrNull(::isSameGroupSurvivor)

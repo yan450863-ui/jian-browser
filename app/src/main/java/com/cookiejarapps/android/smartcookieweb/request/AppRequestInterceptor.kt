@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.navigation.NavController
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.browser.home.HomeFragmentDirections
+import com.cookiejarapps.android.smartcookieweb.browser.tabs.JianNativeWindowProtection
 import com.cookiejarapps.android.smartcookieweb.ecosystem.BLANK_TASK_URL
 import com.cookiejarapps.android.smartcookieweb.ecosystem.backgroundOrigin
 import com.cookiejarapps.android.smartcookieweb.ext.components
@@ -26,6 +27,7 @@ import mozilla.components.lib.state.Middleware
 class AppRequestInterceptor(val context: Context) : RequestInterceptor {
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     private val preferences = com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences(context)
+    private val firstPartyAuthFlow = JianFirstPartyAuthFlow()
     internal val popupGuard: Middleware<BrowserState, BrowserAction> = { _, next, action ->
         val popup = (action as? ContentAction.UpdatePromptRequestAction)?.promptRequest as? PromptRequest.Popup
         if (popup != null && (preferences.safetyMode || prefs.getBoolean("jian_block_popups", true))) {
@@ -33,18 +35,17 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
         } else next(action)
     }
 
-    /** Keep page initiated windows in the current tab. Explicit long press actions create tabs directly. */
-    internal val windowGuard: Middleware<BrowserState, BrowserAction> = { store, next, action ->
+    /** Never replay a native window request as a URL load: it can lose its opener, method and auth state. */
+    internal val windowGuard: Middleware<BrowserState, BrowserAction> = { _, next, action ->
         val request = (action as? ContentAction.UpdateWindowRequestAction)
             ?.takeIf { it.windowRequest.type == WindowRequest.Type.OPEN }
-        val session = request?.let { store.state.tabs.firstOrNull { tab -> tab.id == it.sessionId } }
-        val engine = session?.engineState?.engineSession
-        if (request != null && engine != null && (preferences.safetyMode || request.windowRequest.url.isNotBlank())) {
-            if (!preferences.safetyMode) engine.loadUrl(request.windowRequest.url)
+        if (request != null && (preferences.safetyMode ||
+                context.components.ecosystemPageRead.taskTab.value == request.sessionId)) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 request.windowRequest.prepare()?.close()
             }
         } else {
+            // Regular popups reach the native window feature; Popup prompts are still guarded above.
             next(action)
         }
     }
@@ -82,13 +83,22 @@ class AppRequestInterceptor(val context: Context) : RequestInterceptor {
             return InterceptionResponse.Deny
         }
         // Preserve server redirects, explicit navigation and embedded site content.
-        if (web && !isSubframeRequest && !isDirectNavigation && !hasUserGesture && !isRedirect && !isSameDomain &&
-            (safe || prefs.getBoolean("jian_block_cross_site", true))) {
+        val guardCrossSite = web && !isSubframeRequest && !isDirectNavigation && !hasUserGesture &&
+            !isRedirect && !isSameDomain && (safe || prefs.getBoolean("jian_block_cross_site", true))
+        if (!isSubframeRequest && !guardCrossSite) {
+            firstPartyAuthFlow.allows(engineSession, lastUri, uri, hasUserGesture, isDirectNavigation,
+                safe, android.os.SystemClock.elapsedRealtime())
+        }
+        if (guardCrossSite) {
             // The last request can be a denied app link, not the visible document.
-            val source = context.components.store.state.tabs.firstOrNull {
-                it.engineState.engineSession === engineSession
-            }?.content?.url ?: lastUri
-            if (source != null && (source.startsWith("https://") || source.startsWith("http://")) &&
+            val state = context.components.store.state
+            val tab = state.tabs.firstOrNull { it.engineState.engineSession === engineSession }
+            val source = tab?.content?.url ?: lastUri
+            val nativeReturn = !safe && tab != null &&
+                JianNativeWindowProtection.isReturnNavigation(state, tab.id, uri)
+            val firstPartyAuth = firstPartyAuthFlow.allows(engineSession, source, uri, hasUserGesture,
+                isDirectNavigation, safe, android.os.SystemClock.elapsedRealtime())
+            if (!firstPartyAuth && !nativeReturn && source != null && (source.startsWith("https://") || source.startsWith("http://")) &&
                 !android.net.Uri.parse(source).host.equals(android.net.Uri.parse(uri).host, ignoreCase = true)) {
                 return InterceptionResponse.Deny
             }
