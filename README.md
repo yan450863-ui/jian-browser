@@ -1,93 +1,105 @@
-# 简浏览器 · Jian Browser
+<p align="center">
+  <img src="docs/brand/jian-browser-mark.svg" width="84" alt="简浏览器轨道图标">
+</p>
+<h1 align="center">简浏览器 · Jian Browser</h1>
+<p align="center"><strong>在网页里查词，独立播放视频，把想读的页面留到离线时。</strong></p>
+<p align="center">
+  <a href="https://github.com/yan450863-ui/jian-browser/releases/latest"><img alt="最新正式版" src="https://img.shields.io/github/v/release/yan450863-ui/jian-browser?label=Release&color=6483A5&style=flat-square"></a>
+  <img alt="Android 8.0 及以上" src="https://img.shields.io/badge/Android-8.0%2B-6483A5?style=flat-square">
+  <a href="https://mozilla.github.io/geckoview/"><img alt="Mozilla GeckoView" src="https://img.shields.io/static/v1?label=Mozilla&amp;message=GeckoView&amp;color=6483A5&amp;style=flat-square"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/yan450863-ui/jian-browser/releases/latest"><strong>下载正式版 APK</strong></a>　·　<a href="#快速上手">快速上手</a>　·　<a href="#安装与更新">安装与更新</a>　·　<a href="https://github.com/yan450863-ui/jian-browser/issues">反馈问题</a>　·　<a href="#english">English</a>
+</p>
 
-<p align="center"><img src="docs/jian-orbit.svg" width="84" alt="简浏览器图标"></p>
-<p align="center"><strong>面向日常使用、独立开发和维护的 Android 浏览器</strong></p>
-<p align="center"><a href="https://github.com/yan450863-ui/jian-browser/releases/latest">下载正式版</a> · <a href="#快速上手">快速上手</a> · <a href="#真机截图">真机截图</a> · <a href="https://github.com/yan450863-ui/jian-browser/issues">反馈问题</a></p>
+简浏览器是一款独立维护的 Android 浏览器，使用 Mozilla GeckoView 渲染网页。地址栏、标签和网页工具都在屏幕底部，单手就能切换。安装后可独立使用，无需另装简应用。
 
-简浏览器有独立的 Android 应用、源代码仓库、发布记录和更新渠道。日常使用无需安装简应用。简浏览器团队维护界面、标签导航、下载管理、播放器、离线资料和交互教程，并使用 Mozilla GeckoView 渲染网页。部分代码源自 SmartCookieWeb Preview，可选的简应用联动需要兼容版本与用户授权。
+> **版本提示**　[正式版 2.51](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.51) 与下方展示的开发版有差异。新版选词翻译、网页工具和横屏播放器等改动已进入 `main`，尚未随 APK 发布。
 
-> **版本说明**　[Releases](https://github.com/yan450863-ui/jian-browser/releases) 提供正式安装包。目前正式版为 **2.51**。本文截图和功能说明对应 `main` 上的 **2.51 开发源码**，包括网页工具、新播放器、下载管理和离线教程等签名测试包功能。公开安装包和自动更新清单尚未同步这些改动。
+## 从一篇游记到一段短片
 
-## 真机截图
-
-以下截图在 Redmi K70 上用当前签名测试包拍摄。菜单和网页工具使用公开示例页，播放器使用本地测试片段。
-
-| 底部菜单 | 网页工具 | 离线新手教程 |
+| 选词翻译 | 网页工具 | 视频资源 |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/2.51-dev/menu.jpg" width="260" alt="简浏览器底部菜单"> | <img src="docs/screenshots/2.51-dev/tools.jpg" width="260" alt="网页工具里的视频嗅探、阅读模式和离线收集"> | <img src="docs/screenshots/2.51-dev/guide.jpg" width="260" alt="教程用箭头和圆圈指向需要长按的网页翻译按钮"> |
+| <a href="docs/screenshots/2.51-preview/translation.jpg"><img src="docs/screenshots/2.51-preview/translation.jpg" width="270" alt="在游记上方的翻译小窗中，Bing 将 Ridgeline 译为山脊，可切换到 Google"></a> | <a href="docs/screenshots/2.51-preview/web-tools.jpg"><img src="docs/screenshots/2.51-preview/web-tools.jpg" width="270" alt="网页工具显示一个可独立播放的视频，并提供离线收集入口"></a> | <a href="docs/screenshots/2.51-preview/video-resource.jpg"><img src="docs/screenshots/2.51-preview/video-resource.jpg" width="270" alt="资源面板列出山脊之上，MP4、720p、20 秒，可下载或播放"></a> |
+| 长按 Ridgeline，在原页查到「山脊」 | 开启视频嗅探，发现一段短片 | 看清画质和时长，选择播放或下载 |
 
-<p align="center"><img src="docs/screenshots/2.51-dev/player.jpg" width="780" alt="独立播放器横屏，倍速列表从底栏按钮向上展开"><br><sub>独立播放器 · 横屏与倍速选择</sub></p>
+<p align="center">
+  <a href="docs/screenshots/2.51-preview/player.jpg"><img src="docs/screenshots/2.51-preview/player.jpg" width="890" alt="山脊之上播放到第 6 秒，横屏菜单完整显示 0.5 到 3 倍速的七个选项"></a><br>
+  <strong>横屏播放</strong>　点击右下角的倍速，七档速度同时可见。
+</p>
 
-[查看正常浏览界面](docs/screenshots/2.51-dev/browse.jpg)
+<sub>以上为开发版在 Android 模拟器上的实际操作截图。游记《山脊之上》和短片为演示制作。点击图片可查看大图。</sub>
 
 ## 快速上手
 
-| 想做什么 | 在哪里操作 |
+| 操作 | 方法 |
 | --- | --- |
-| 搜网页、换搜索引擎 | 轻点底部地址栏。搜索框展开后，点左侧引擎图标切换。 |
-| 管理标签 | 轻点底栏右侧数字，打开双列标签预览。长按数字可直接新建标签。 |
-| 打开网页工具 | 长按底栏左起第二个图标，查看视频嗅探、阅读模式和离线收集。图标会随当前网页变化。 |
-| 找下载和离线资料 | 点右下角菜单。文件在「下载」，保存的网页和网站在「离线资料」。菜单可左右滑动翻页。 |
-| 调整常用菜单 | 长按图标并拖动可调整位置。有独立设置的图标可长按进入设置，例如夜间模式、翻译和广告拦截。 |
-| 练习轻点、长按和滑动 | 进入「设置 → 关于 → 新手教程」。18 项练习可搜索，点开后在原处展开，箭头和圆圈标出按钮。演示可重播，进度由用户控制。教程可离线使用。 |
+| 搜索或换引擎 | 点底部地址栏，展开后点左侧的搜索引擎图标。 |
+| 切换或新建标签 | 点底栏数字查看双列预览，长按数字新建标签。 |
+| 翻译选中文字 | 长按选词，点「翻译」。可在小窗切换 Google 或 Bing，也可直接复制译文。 |
+| 打开网页工具 | 长按底栏左起第二个图标。图标随页面变化，可用的工具包括阅读模式、视频嗅探和离线收集。 |
+| 找回保存的内容 | 点右下角菜单，在「下载」找文件，在「离线资料」找网页和站点。 |
+| 整理菜单 | 左右滑动翻页，长按图标并拖动排序。部分图标可长按进入设置。 |
+| 学习手势 | 进入「设置 → 关于 → 新手教程」，按关键词找练习，跟着箭头分步操作。教程可离线重播。 |
 
-网页能后退时，返回键照常后退。在浏览器根页面，第一次返回提示「再按一次返回退出」，两秒内再按一次退出到桌面。
+## 功能一览
 
-## 功能详解
+### 浏览与阅读
 
-### 浏览、标签和阅读
+- 长按链接可在新标签或后台打开。书签支持文件夹、网页预览、网站图标和 HTML 导入导出。[了解标签导航规则](docs/tab-navigation.md)
+- 在支持的网页上开启阅读模式，自选字号、字体和主题。浏览器支持日间、夜间和跟随系统。
+- 选词翻译需要联网，所选文字会发送给翻译服务。首次请求 Google 失败或超时时，会尝试 Bing。
 
-- GeckoView 提供网页渲染。浏览器提供移动和桌面显示模式、默认浏览器设置以及页内查找。
-- 网页请求新开窗口时，通常沿用当前标签，减少干扰。长按链接可以主动选择新标签或后台打开。详见[标签导航规则](docs/tab-navigation.md)。
-- 书签支持文件夹、站点预览和 HTML 导入导出。历史按网站聚合，同一网站的连续访问可以展开查看。
-- 支持日间、夜间和跟随系统。支持阅读模式的页面可在网页工具中进入阅读模式，并调整字号、字体和主题。
+### 视频与下载
 
-### 视频、播放器和下载
+- 完整视频嗅探默认关闭。开启后，可查看站点提供的画质、时长和大小。受 DRM 或访问权限保护的视频仍需按网站提供的方式播放。
+- 从视频资源或下载列表打开独立播放器。双击中间暂停或继续，横滑定位，长按左侧快退、右侧临时加速，双指缩放画面。
+- 下载列表支持搜索、筛选、排序和长按多选。移除记录会保留文件。Android 10 及以上可在普通模式下更改新任务的保存目录。
 
-- 普通页面可轻量识别正在播放的视频，完整资源嗅探默认关闭。开启后可查看资源，以及网站或媒体清单提供的名称、画质、时长和大小。
-- 独立播放器可从视频资源或下载列表打开。支持双击播放或暂停、左右双击跳转、横滑定位、长按快退及临时加速、左右竖滑调亮度和音量、双指缩放，以及滚动选择倍速。是否能切换画质和使用部分手势取决于资源类型及当前播放状态。
-- 试看缓存与保存文件分开。试看缓存上限 2 GiB，通过菜单主动退出应用时清理。下载页可查找、筛选和排序，活动任务在数据可用时显示进度、速度和预估剩余时间。
-- 下载任务支持长按多选。移除记录会保留文件，实际删除仅对可核实归属的下载文件提供。Android 10 及以上的普通模式可选择新任务的保存目录。
-- HLS 有可用的分段时可显示资源进度。当前普通 HTTP 下载使用单流，HLS 按顺序获取分段。分段显示本身不会加速。受 DRM 或访问权限保护的资源仍需使用网站提供的播放方式。
+### 离线资料与隐私
 
-### 离线、隐私和站点控制
-
-- 「离线资料」集中管理已保存的网页和站点。资料包支持边浏览边收集，目录按路径分组，可搜索目录和历史，也可切换联网浏览。[查看离线资料操作说明](docs/offline-web-packs.md)。
-- 提供广告拦截、手动标记广告、跟踪保护和外部应用唤起控制。地址栏盾牌显示连接状态。安全模式可限制脚本和唤起行为，开启后可能影响登录或视频。
-- 无痕标签与普通标签分开管理。访问的网站仍能收到连接所需信息。无痕模式无法让用户对网站或网络服务匿名。
-- 在支持的普通 HTTPS 登录页，手动选择账号并通过设备验证后，可以填入本机保存的同源凭据。填充不会自动提交表单。无痕和隔离页面禁用此功能。
+- 可以只保存当前网页，也可以边浏览边收集多个页面。打开资料包后，按路径查目录，或在访问历史中搜索。[查看离线资料指南](docs/offline-web-packs.md)
+- 支持广告拦截、跟踪保护和外部应用唤起控制。无痕与普通标签分开管理，网站和网络服务仍可看到连接信息。
+- 在支持的 HTTPS 登录页，选择账号并通过设备验证后才会填写同源凭据，提交由你确认。无痕和隔离页面禁用填充。
 
 ## 安装与更新
 
-- [获取正式版 APK 和校验文件](https://github.com/yan450863-ui/jian-browser/releases/latest)。当前正式安装包适用于 **Android 8.0 及以上的 ARM64 手机**。
-- 应用内进入「设置 → 关于 → 检查更新」可手动检查。更新来源为[独立仓库的更新清单](updates/browser.json)，安装由用户确认。
-- 如需覆盖安装，请使用同一签名的公开版本。自己构建的调试包签名不同，无法直接覆盖正式包。
+1. 在 [GitHub Releases](https://github.com/yan450863-ui/jian-browser/releases/latest) 下载适用于 **Android 8.0 及以上 ARM64 手机** 的 APK。可用同页的 SHA-256 文件核对下载内容。
+2. 安装后，可在「设置 → 关于 → 检查更新」查看新版本。应用读取[正式版更新清单](updates/browser.json)，由你确认安装。
+3. 覆盖安装需要相同签名。自行构建的调试包签名不同，无法直接覆盖正式版。
 
-## 构建与目录
+[提交问题](https://github.com/yan450863-ui/jian-browser/issues)时，请附上浏览器版本、设备型号、Android 版本和复现步骤。分享截图前请遮盖账号和私人浏览记录。
 
-使用 JDK 17 或更新版本、Android SDK 37.2 和 Build-Tools 37.0.0。Gradle Wrapper 使用 9.6.0。媒体源码和预置依赖放在 `media/`，无需另外检出简应用仓库。
+## 开发与构建
+
+<details>
+<summary><strong>构建调试包与查找源码</strong></summary>
+
+准备 JDK 17 或更高版本、Android SDK 37.2 和 Build-Tools 37.0.0。项目自带 Gradle Wrapper 9.6.0，媒体源码和依赖已包含在仓库中。
 
 ```sh
 ./gradlew :app:assembleDebug
 ```
 
-Windows 可用 `gradlew.bat :app:assembleDebug`。公开发布时请配置自己的签名材料，并将其保存在仓库之外。
+Windows 使用 `gradlew.bat :app:assembleDebug`。发布签名材料请保存在仓库外。
 
-| 目录 | 用途 |
+| 目录 | 内容 |
 | --- | --- |
-| [`app/`](app/) | Android 应用、网页扩展、用户界面和离线教程 |
-| [`browser-core/`](browser-core/) | GeckoView 宿主、会话恢复和通用浏览策略 |
-| [`media/`](media/) | 播放手势、HLS 处理和媒体依赖 |
-| [`docs/`](docs/) | 截图、离线资料、导航和[底座集成说明](docs/browser-core-integration.md) |
-| [`tools/`](tools/) | 本地检查和工程维护工具 |
-| [`updates/`](updates/) | 正式版的应用内更新清单 |
+| [app/](app/) | Android 应用、网页扩展、界面和离线教程 |
+| [browser-core/](browser-core/) | GeckoView 宿主、会话恢复和浏览策略 |
+| [media/](media/) | 播放手势、HLS 处理和媒体依赖 |
+| [docs/](docs/) | 截图、使用指南和[底座集成说明](docs/browser-core-integration.md) |
+| [tools/](tools/) | 本地检查和维护工具 |
+| [updates/](updates/) | 正式版更新清单 |
 
-依赖版本与对应源码入口见[依赖说明](DEPENDENCIES.md)，安装包组成见 [APK 体积审计](docs/apk-size-audit.md)。反馈问题时可附上浏览器版本、设备与 Android 版本、复现步骤和公开复现网址。请先遮盖账号、浏览记录等私人信息。
+[依赖与源码](DEPENDENCIES.md) · [APK 体积审计](docs/apk-size-audit.md) · [开发记录](PROJECT.md)
+
+</details>
 
 ## 开源许可
 
-项目基于 [SmartCookieWeb Preview](https://github.com/CookieJarApps/SmartCookieWeb-Preview) 开发，网页引擎为 [Mozilla GeckoView](https://mozilla.github.io/geckoview/)。上游文件及其修改沿用 [MPL-2.0](LICENSE)，独立编写的简浏览器代码使用 [Apache-2.0](LICENSE-APACHE-2.0.txt)。第三方组件保留各自许可，见[第三方组件说明](THIRD_PARTY.md)。
+项目基于 [SmartCookieWeb Preview](https://github.com/CookieJarApps/SmartCookieWeb-Preview) 开发，使用 [Mozilla GeckoView](https://mozilla.github.io/geckoview/)。上游文件及其修改沿用 [MPL-2.0](LICENSE)，独立编写的简浏览器代码使用 [Apache-2.0](LICENSE-APACHE-2.0.txt)。[第三方组件](THIRD_PARTY.md)保留各自许可。
 
 ## English
 
-**Jian Browser** is an independently maintained Android browser built on Mozilla GeckoView and based on SmartCookieWeb Preview. It includes a configurable bottom menu, a standalone media player, download management, offline site collections and an interactive offline tutorial. It runs as a standalone app. See [Releases](https://github.com/yan450863-ui/jian-browser/releases) for signed APKs. The screenshots above show the current development build.
+**Jian Browser** is an independently maintained Android browser built on Mozilla GeckoView. Translate selected text in place, open web videos in a dedicated player, and save pages for offline reading. The screenshots show the development build. [Download the signed release for Android 8.0+ (ARM64)](https://github.com/yan450863-ui/jian-browser/releases/latest).

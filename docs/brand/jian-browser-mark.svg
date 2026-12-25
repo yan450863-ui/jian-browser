@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="12" fill="#1f5e9c"/>
-  <rect x="6" y="8" width="36" height="32" rx="5" fill="#f7f8fa"/>
-  <path d="M11 8h26a5 5 0 0 1 5 5v4H6v-4a5 5 0 0 1 5-5Z" fill="#dce9f4"/>
-  <circle cx="11" cy="13" r="1.5" fill="#e88955"/>
-  <circle cx="16" cy="13" r="1.5" fill="#7296b4"/>
-  <circle cx="21" cy="13" r="1.5" fill="#7296b4"/>
-  <rect x="10" y="21" width="12" height="13" rx="2" fill="#1f5e9c"/>
-  <path d="M12 30l3-4 2 2 2-3v7h-7Z" fill="#f7f8fa"/>
-  <circle cx="14" cy="24" r="1" fill="#e88955"/>
-  <rect x="26" y="22" width="12" height="2.5" rx="1.25" fill="#193e63"/>
-  <rect x="26" y="27" width="10" height="2" rx="1" fill="#8ba5ba"/>
-  <rect x="26" y="31" width="8" height="2" rx="1" fill="#8ba5ba"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path d="M28,0H80Q108,0 108,28V80Q108,108 80,108H28Q0,108 0,80V28Q0,0 28,0Z" fill="#6483A5"/><path d="M26.4,66.4 A30.25,30.25 0,0 1,66.4 26.4 M81.6,41.6 A30.25,30.25 0,0 1,41.6 81.6" fill="none" stroke="white" stroke-linecap="round" stroke-width="4.6"/><path d="M44.5,54a9.5,9.5 0,1 0,19 0a9.5,9.5 0,1 0,-19 0 M68.5,32.6a6.8,6.8 0,1 0,13.6 0a6.8,6.8 0,1 0,-13.6 0 M25.9,75.4a6.8,6.8 0,1 0,13.6 0a6.8,6.8 0,1 0,-13.6 0" fill="none" stroke="white" stroke-linecap="round" stroke-width="4.6"/></svg>
