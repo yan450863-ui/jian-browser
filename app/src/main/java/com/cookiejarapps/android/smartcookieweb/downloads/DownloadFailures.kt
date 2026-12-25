@@ -2,6 +2,7 @@
 package com.cookiejarapps.android.smartcookieweb.downloads
 
 import android.content.Context
+import cn.jianapp.downloader.core.HlsVod
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.media.UnsupportedMediaException
 import com.cookiejarapps.android.smartcookieweb.media.MediaExportException
@@ -26,6 +27,11 @@ internal enum class DownloadFailureReason(val label: Int) {
     Storage(R.string.jian_download_failure_storage),
     Incomplete(R.string.jian_download_failure_incomplete),
     UnsupportedMedia(R.string.jian_media_unsupported_download),
+    Playlist(R.string.jian_download_failure_playlist),
+    PlaylistLimit(R.string.jian_download_failure_playlist_limit),
+    PlaylistExpired(R.string.jian_download_failure_playlist_expired),
+    Segment(R.string.jian_download_failure_segment),
+    SegmentExpired(R.string.jian_download_failure_segment_expired),
     MediaExport(R.string.jian_media_export_failed),
     Other(R.string.jian_downloads_failed);
 }
@@ -38,6 +44,14 @@ internal fun downloadFailureReason(error: Throwable, saving: Boolean = false): D
     if (causes.any { it is SecurityException }) return DownloadFailureReason.Permission
     if (causes.any { it is UnsupportedMediaException }) return DownloadFailureReason.UnsupportedMedia
     if (causes.any { it is MediaExportException }) return DownloadFailureReason.MediaExport
+    causes.filterIsInstance<HlsVod.TransferException>().firstOrNull()?.let { failure ->
+        val unavailable = failure.status in setOf(401, 403, 404, 410)
+        return when (failure.phase) {
+            HlsVod.Phase.PLAYLIST_LIMIT -> DownloadFailureReason.PlaylistLimit
+            HlsVod.Phase.SEGMENT -> if (unavailable) DownloadFailureReason.SegmentExpired else DownloadFailureReason.Segment
+            HlsVod.Phase.PLAYLIST -> if (unavailable) DownloadFailureReason.PlaylistExpired else DownloadFailureReason.Playlist
+        }
+    }
     causes.filterIsInstance<DownloadHttpException>().firstOrNull()?.let {
         return when (it.status) {
             401, 403 -> DownloadFailureReason.Access

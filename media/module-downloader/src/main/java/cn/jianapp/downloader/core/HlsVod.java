@@ -191,26 +191,42 @@ public final class HlsVod {
     private PlaylistFetch fetchPlaylist(
             URI target,
             Control control) throws IOException {
-        check(control);
+        for (int attempt = 1; ; attempt++) {
+            check(control);
+            try {
+                return fetchPlaylistOnce(target, control);
+            } catch (TransferException failure) {
+                check(control);
+                if (!failure.retryable() || attempt >= MAX_ATTEMPTS) throw failure;
+                waitBeforeRetry(attempt, control);
+            }
+        }
+    }
+
+    private PlaylistFetch fetchPlaylistOnce(URI target, Control control) throws IOException {
         try (Response response = transport.open(target, 0, -1, true)) {
             if (response.status() != 200) {
-                throw new IOException("无法读取 HLS 清单（HTTP " + response.status() + "）。");
+                throw new TransferException(Phase.PLAYLIST, response.status());
             }
             long declared = parseNonNegativeLong(response.header("Content-Length"));
             if (declared > MAX_PLAYLIST_BYTES) {
-                throw new IOException("M3U8 清单超过 2 MB，暂不支持。");
+                throw new TransferException(Phase.PLAYLIST_LIMIT, 0);
             }
             byte[] bytes = readLimited(response.body(), MAX_PLAYLIST_BYTES, control);
-            if (declared >= 0 && bytes.length != declared) {
-                throw new IOException("M3U8 清单下载不完整。");
+            if (bytes.length == 0 || (declared >= 0 && bytes.length != declared)) {
+                throw new TransferException(Phase.PLAYLIST, 0);
             }
             URI finalUri = response.uri();
             return new PlaylistFetch(bytes, finalUri == null ? target : finalUri);
+        } catch (TransferException e) {
+            throw e;
+        } catch (java.net.SocketTimeoutException e) {
+            throw new TransferException(Phase.PLAYLIST, 408);
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
             // Do not retain a transport exception that might include a sensitive URL.
-            throw new IOException("读取 HLS 清单失败。");
+            throw new TransferException(Phase.PLAYLIST, 0);
         }
     }
 
@@ -222,28 +238,22 @@ public final class HlsVod {
             Progress progress,
             ResumeState state,
             long reportedTotal) throws IOException {
-        IOException last = null;
-        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        for (int attempt = 1; ; attempt++) {
             check(control);
             try {
                 return fetchResourceOnce(
                         resource, hlsDir, partial,
                         control, progress, state, reportedTotal);
-            } catch (java.net.SocketTimeoutException timeout) {
-                check(control);
-                last = new IOException("HLS 资源读取超时。", timeout);
             } catch (InterruptedIOException e) {
                 deleteQuietly(partial);
                 throw e;
-            } catch (RetryableHttpException e) {
-                last = new IOException("HLS 资源暂时无法下载（HTTP " + e.status + "）。");
-            } catch (IOException e) {
-                last = new IOException("HLS 资源下载失败。");
+            } catch (TransferException failure) {
+                deleteQuietly(partial);
+                check(control);
+                if (!failure.retryable() || attempt >= MAX_ATTEMPTS) throw failure;
+                waitBeforeRetry(attempt, control);
             }
-            deleteQuietly(partial);
-            if (attempt < MAX_ATTEMPTS) waitBeforeRetry(attempt, control);
         }
-        throw last == null ? new IOException("HLS 资源下载失败。") : last;
     }
 
     private DownloadResult fetchResourceOnce(
@@ -257,8 +267,8 @@ public final class HlsVod {
         try (Response response = transport.open(resource.uri,
                 resource.hasRange() ? resource.offset : 0, resource.length, false)) {
             int status = response.status();
-            if (status >= 500 || status == 408 || status == 429) {
-                throw new RetryableHttpException(status);
+            if (status >= 400) {
+                throw new TransferException(Phase.SEGMENT, status);
             }
             if (resource.hasRange()) {
                 if (status != 206) {
@@ -313,12 +323,15 @@ public final class HlsVod {
                 throw new IOException("HLS 资源下载不完整。");
             }
             return new DownloadResult(length, hex(hash.digest()));
+        } catch (TransferException e) {
+            throw e;
+        } catch (java.net.SocketTimeoutException e) {
+            throw new TransferException(Phase.SEGMENT, 408);
         } catch (InterruptedIOException e) {
             throw e;
         } catch (IOException e) {
-            if (e instanceof RetryableHttpException) throw e;
             // Never propagate a transport message that can contain a URL.
-            throw new IOException("HLS 资源下载失败。");
+            throw new TransferException(Phase.SEGMENT, 0);
         }
     }
 
@@ -762,7 +775,7 @@ public final class HlsVod {
         while ((count = input.read(buffer)) != -1) {
             check(control);
             if (count == 0) continue;
-            if (output.size() > limit - count) throw new IOException("清单超过大小限制。");
+            if (output.size() > limit - count) throw new TransferException(Phase.PLAYLIST_LIMIT, 0);
             output.write(buffer, 0, count);
         }
         return output.toByteArray();
@@ -1077,12 +1090,23 @@ public final class HlsVod {
         }
     }
 
-    private static final class RetryableHttpException extends IOException {
-        private static final long serialVersionUID = 1L;
-        final int status;
+    public enum Phase { PLAYLIST, PLAYLIST_LIMIT, SEGMENT }
 
-        RetryableHttpException(int status) {
+    /** Only retain the stage and status, never the transport's URL or headers. */
+    public static final class TransferException extends IOException {
+        private static final long serialVersionUID = 1L;
+        public final Phase phase;
+        public final int status;
+
+        private TransferException(Phase phase, int status) {
+            super(phase.name() + " (" + status + ")");
+            this.phase = phase;
             this.status = status;
+        }
+
+        private boolean retryable() {
+            return phase != Phase.PLAYLIST_LIMIT && (status == 0 || status == 408 || status == 429
+                    || (status >= 500 && status <= 599));
         }
     }
 }

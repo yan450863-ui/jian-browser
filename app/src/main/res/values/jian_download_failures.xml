@@ -9,4 +9,9 @@
     <string name="jian_download_failure_permission">无文件访问权限</string>
     <string name="jian_download_failure_storage">文件保存失败</string>
     <string name="jian_download_failure_incomplete">文件不完整，可重试</string>
+    <string name="jian_download_failure_playlist">视频清单读取失败，可重试</string>
+    <string name="jian_download_failure_playlist_limit">视频清单超过 2 MB，暂不支持</string>
+    <string name="jian_download_failure_playlist_expired">无法访问视频清单，请回原网页重新获取</string>
+    <string name="jian_download_failure_segment">视频分片下载失败，可重试</string>
+    <string name="jian_download_failure_segment_expired">无法访问视频分片，请回原网页重新获取</string>
 </resources>
