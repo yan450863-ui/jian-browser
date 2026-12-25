@@ -343,7 +343,15 @@ class JianBrowserChrome(
                 } else null),
             JianAdvancedPanel.Row("offline", context.getString(R.string.jian_advanced_offline), offlineStatus,
                 R.drawable.jian_chrome_archive, collecting != null, offlineAction, offlineSecondary),
-        )
+        ).filter { it.key != "reader" || canRead }.sortedBy { row ->
+            when {
+                row.key == "reader" && reading -> 0
+                row.key == "offline" && collecting != null -> 1
+                row.key == "video" && videos > 0 -> 2
+                row.key == "reader" -> 3
+                else -> 4
+            }
+        }
     }
 
     private fun showAdvanced() {

@@ -1366,7 +1366,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val rowHeight = maxOf(dp(42), (resources.displayMetrics.scaledDensity * 24).roundToInt())
         val above = point[1] > windowView.height / 2
         val available = if (above) point[1] else windowView.height - point[1] - anchor.height
-        val visibleRows = minOf(rowHeight * labels.size, rowHeight * 9 / 2)
+        val visibleRows = minOf(rowHeight * labels.size, rowHeight * 5)
         val height = minOf(visibleRows + dp(8), available - dp(16)).coerceAtLeast(rowHeight)
         val left = (point[0] + (anchor.width - width) / 2).coerceIn(0, windowView.width - width)
         val top = if (above) point[1] - height - dp(4) else point[1] + anchor.height + dp(4)
@@ -1377,6 +1377,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val scroll = android.widget.ScrollView(this).apply {
             tile(0xf21d2025.toInt(), 10)
             addView(column)
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val popup = android.widget.PopupWindow(scroll, width, height, true).apply {
@@ -1411,7 +1414,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         scroll.alpha = 0f
         popup.showAtLocation(windowView, Gravity.TOP or Gravity.LEFT, left, top)
         scroll.post {
-            scroll.scrollTo(0, (active * rowHeight - (height - rowHeight) / 2).coerceAtLeast(0))
+            val first = if (labels.size > 5 && active == 2) 1 else (active - height / rowHeight / 2).coerceAtLeast(0)
+            scroll.scrollTo(0, first * rowHeight)
             scroll.animate().scaleY(1f).alpha(1f).setDuration(130).start()
         }
     }
@@ -1684,8 +1688,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         updatePipButton()
         toggle.isEnabled = current != null
         val control = playbackControl(current)
-        val label = getString(control.label)
-        toggle.setImageResource(control.icon)
+        val replay = current?.playbackState == Player.STATE_ENDED && control == PlaybackControl.Play
+        val label = if (replay) "重新播放" else getString(control.label)
+        toggle.setImageResource(if (replay) R.drawable.jian_chrome_reload else control.icon)
         toggle.contentDescription = label
         toggle.tooltipText = label
         if (inPip && current != null) pipActions?.update(current)

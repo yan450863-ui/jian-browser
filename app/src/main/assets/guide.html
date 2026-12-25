@@ -14,7 +14,7 @@ html{overflow-anchor:none}#lesson>p{margin-bottom:16px}.topic[aria-expanded=true
 #exercise{padding:0 0 14px;border-bottom:1px solid var(--line)}.status{border-top:1px solid var(--line)}.prompt{min-height:0;margin:3px 0 14px}.prompt strong{font-size:15px}.diagram{position:relative;isolation:isolate}.target{box-shadow:none;background:var(--wash)!important}.target.holding{background:var(--blue)!important}.holding{transform:none}
 #arrows,#caption,#finger{position:absolute;pointer-events:none}#arrows{inset:0;width:100%;height:100%;color:var(--accent);overflow:visible;stroke-width:2.2}#caption{font-size:14px;line-height:1.45;font-weight:600;max-width:67%;padding:7px 12px;border-radius:11px;color:var(--accent);background:var(--bg);box-shadow:0 2px 12px #1a324522,0 0 0 1px var(--blue);text-align:center}
 #finger{width:24px;height:24px;border-radius:50%;background:var(--blue);border:3px solid var(--bg);box-shadow:0 0 0 6px #6483a555;transform:translate(-50%,-50%)}.controls{display:flex;align-items:center;gap:8px}.controls button{color:var(--accent);font-size:14px;padding:0 10px;border-radius:10px}.controls button:last-child{margin-left:auto;background:var(--accent);color:var(--bg);min-width:90px}.controls button:disabled{opacity:.55}.controls button[hidden]{display:none}#hint{margin:12px 0;min-height:22px;font-size:14px}.line{margin:0}#lesson h1{margin:20px 0 6px}.tipCount{font-size:13px;color:var(--gray)}.grid{touch-action:pan-y}.practice{touch-action:pan-y}#practice .article{padding:12px 16px}.status button{min-width:44px}
-</style>
+.topicGroup{font-size:14px;color:var(--muted);margin:20px 0 4px}.tile.enabled{color:#6483a5;font-weight:700}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -74,7 +74,7 @@ html{overflow-anchor:none}#lesson>p{margin-bottom:16px}.topic[aria-expanded=true
 'use strict';
 const $=id=>document.getElementById(id);
 const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#${id}"/></svg>`;
-const menu=[['bookmark','书签'],['history','历史'],['sun','夜间关'],['sniffer_off','视频嗅探关'],['bookmark_add','新建书签'],['download','下载'],['mark','标记广告'],['adblock_off','广告拦截关'],['mobile','手机网页'],['private_off','无痕关'],['toolbox','工具箱'],['safety_off','安全模式关'],['archive','开始收集'],['library','离线资料'],['fullscreen','全屏'],['share','分享'],['spaces','空间'],['script','油猴管理'],['portrait','竖屏'],['font','网页字号'],['clean','清理'],['translate','网页翻译'],['search','页内查找'],['home','首页']];
+const menu=[['bookmark','书签'],['history','历史'],['sun','夜间模式'],['sniffer_off','视频嗅探'],['bookmark_add','收藏书签'],['download','下载'],['mark','标记广告'],['adblock_off','广告拦截'],['mobile','手机网页'],['private_off','无痕浏览'],['toolbox','工具箱'],['safety_off','安全模式'],['archive','开始收集'],['library','离线资料'],['fullscreen','全屏'],['share','分享'],['spaces','空间'],['script','油猴管理'],['portrait','竖屏'],['font','网页字号'],['clean','清理'],['translate','网页翻译'],['search','页内查找'],['home','首页']];
 const press=(view,key,what,verb='轻点')=>({view,key,what,verb});
 const hold=(view,key,what)=>press(view,key,what,'长按');
 const openMenu=press('web','menu','右下角的三条横线');
@@ -82,22 +82,22 @@ const tools=hold('web','advanced','底栏左起第二个图标');
 const turn=press('menu','more','在菜单上向左滑，或点右箭头','左滑');
 const pick=(id,long=false)=>{let i=menu.findIndex(m=>m[0]===id);return [openMenu,...(i>=12?[turn]:[]),(long?hold:press)(i>=12?'second':'menu',id,'菜单里的「'+menu[i][1]+'」')]};
 const lessons=[
-['advanced','打开网页工具','视频 阅读 高级功能','在网页上长按这个位置，即使图标变成播放器或书本，也能打开完整工具。',[tools],'tools'],
-['sniffer_off','查看视频资源','嗅探 下载 独立播放','在视频网页先播放一段，再查看嗅探结果。受保护的视频可能只能在原网页播放。',[...pick('sniffer_off'),hold('active','sniffer_off','刚刚开启的「视频嗅探开」')]],
+['advanced','打开网页工具','视频 阅读 高级功能','轻点使用当前推荐功能。长按总能打开完整工具，即使图标变成播放器或书本。',[tools],'tools'],
+['sniffer_off','查看视频资源','嗅探 下载 独立播放','在视频网页先播放一段，再查看嗅探结果。受保护的视频可能只能在原网页播放。',[...pick('sniffer_off'),hold('active','sniffer_off','已点亮的「视频嗅探」')]],
 ['tabs','快速新建标签页','数字 多窗口 加号','长按数字可以直接新建。想看所有标签时，轻点数字就可以。',[hold('web','tabs','地址栏右边的数字')],'new'],
 ['history','返回之前的网页','后退 历史 跳转','长按返回键可以查看当前标签的访问记录。想看所有标签的记录，用菜单里的「历史」。',[hold('web','chevron_back','最左边的返回箭头'),press('past','old','想回去的「山间小径」')]],
 ['download','多选下载任务','删除 暂停 清理 文件','进入多选后可以继续点选任务。「移除记录」保留文件，「删除文件」会删除实际文件。',[...pick('download'),hold('files','file','下载列表里的「山间小径.mp4」')]],
 ['translate','设置网页翻译','语言 翻译 设置','长按可以设置目标语言等选项。只想翻译当前网页时，轻点翻译图标即可。',pick('translate',true)],
 ['adblock_off','设置广告拦截','屏蔽 过滤 插件','轻点切换广告拦截，长按进入拦截设置。请在普通网页中使用。',pick('adblock_off',true)],
 ['sun','夜间模式设置','深色 亮度 护眼','轻点切换日间和夜间，长按打开夜间设置。',pick('sun',true)],
-['bookmark_add','收藏当前网页','新建书签 文件夹 保存','在普通网页打开「新建书签」，可编辑名称和文件夹。下次从「书签」找到它。',pick('bookmark_add')],
+['bookmark_add','收藏当前网页','收藏书签 文件夹 保存','在普通网页打开「收藏书签」，可编辑名称和文件夹。下次从「书签」找到它。',pick('bookmark_add')],
 ['search','换一个搜索引擎','地址栏 搜索','输入内容前，点展开后搜索框左侧的引擎图标，选择想用的搜索引擎。',[press('web','address','中间的地址栏'),press('typing','engine','搜索框左边的引擎图标')]],
 ['reader','打开阅读模式','字体 文章','只有支持阅读的文章能进入阅读模式。进入后从阅读工具栏调字号和主题。',[tools,press('tools','reader','「阅读模式」右侧的按钮')]],
 ['mobile','切换电脑网页','桌面模式 站点','轻点切换手机和电脑网页，长按可设置网站的显示方式。',pick('mobile')],
 ['library','找到离线资料','保存网页 离线网站','保存的网页和网站在这里。要收集新网页，先点菜单里的「开始收集」，浏览完成后停止收集。',pick('library')],
 ['private_off','打开无痕模式','隐私 私密','菜单里的无痕开关用于切换普通和无痕标签。无痕不代表网站无法识别你。',pick('private_off')],
 ['toolbox','打开网页工具箱','空白 长按','在普通网页空白处长按可打开工具箱。长按文字、图片或链接会打开不同的操作。',[hold('web','blank','图中山景下方的空白处')]],
-['settings','找到浏览器设置','关于 新手教程','菜单最下排右侧的齿轮是设置入口。向下滑到「关于」，就能再次打开新手教程。',[openMenu,press('menu','settings','最下排右侧的齿轮')]],
+['settings','找到浏览器设置','关于 新手教程','菜单最下排右侧的齿轮是设置入口。在「浏览体验」里点「新手教程」即可再练习。',[openMenu,press('menu','settings','最下排右侧的齿轮')]],
 ['tabs','切换已打开的标签','多窗口 标签页 预览','点数字查看标签缩略图，再点想去的那张卡片。',[press('web','tabs','地址栏右边的数字'),press('deck','card','「山间小径」预览卡片')]],
 ['safety_off','查看安全模式说明','安全 脚本 跳转','长按查看说明。轻点可切换安全模式，可能影响部分网站的视频或登录。',pick('safety_off',true)]
 ];
@@ -110,7 +110,7 @@ function paint(view){
  if(view==='web'||view==='new')return `<div class="scene"><div class="article"><b>${view==='new'?'新标签页':'山间旅行笔记'}</b>${landscape}${current===14?button('blank','网页空白处','网页空白处','row'):'<i></i><i></i>'}</div></div>`+bar(view==='new'?3:2);
  if(['menu','second','active'].includes(view)){
  const offset=view==='second'?12:0;
- return '<div class="grid">'+menu.slice(offset,offset+12).map(([id,name])=>{if(view==='active'&&id==='sniffer_off')name='视频嗅探开';return button(id,icon(id)+name,name,'tile')}).join('')+'</div><div class="pages">'+button('prev',icon('chevron_back'),'上一页')+(offset?'2 / 2':'1 / 2')+button('more',icon('chevron_forward'),'下一页')+'</div><div class="foot">'+[['exit','退出'],['chevron_forward','前进'],['reload','刷新'],['settings','设置']].map(([k,v])=>button(k,icon(k),v)).join('')+'</div>';
+ return '<div class="grid">'+menu.slice(offset,offset+12).map(([id,name])=>{return button(id,icon(id)+name,name,view==='active'&&id==='sniffer_off'?'tile enabled':'tile')}).join('')+'</div><div class="pages">'+button('prev',icon('chevron_back'),'上一页')+(offset?'2 / 2':'1 / 2')+button('more',icon('chevron_forward'),'下一页')+'</div><div class="foot">'+[['exit','退出'],['chevron_forward','前进'],['reload','刷新'],['settings','设置']].map(([k,v])=>button(k,icon(k),v)).join('')+'</div>';
  }
  if(view==='deck')return '<div class="deck">'+button('card','山间小径','山间小径')+button('current','旅行笔记<b>当前标签</b>','旅行笔记')+'</div>'+bar();
  if(view==='typing')return '<div class="scene"><div class="bar">'+button('engine',icon('search'),'搜索引擎')+'<span class="muted" style="flex:1">搜索或输入网址</span>'+icon('search')+'</div></div>';
@@ -191,13 +191,17 @@ function start(b){
   window.scrollBy(0,b.getBoundingClientRect().top-old);reveal();
  }
 }
+const groups=[['基础浏览',[9,16,8,11,15]],['常用手势',[0,2,3,14,5,7]],['视频、下载与离线',[1,4,10,12]],['隐私与安全',[13,6,17]]];
 function topics(){
  closeLesson();const q=$('query').value.trim().toLowerCase();$('all').hidden=!q;
- $('topics').innerHTML=lessons.map(([id,title,keys,note,steps],i)=>{
- const verb=steps.some(s=>s.verb==='长按')?'长按':'轻点';if(!(title+keys+verb+note).toLowerCase().includes(q))return '';
+ $('topics').innerHTML=groups.map(([group,ids])=>{
+ const items=ids.map(i=>{
+ const [id,title,keys,note,steps]=lessons[i];
+ const verb=steps.some(s=>s.verb==='长按')?'长按':'轻点';if(!(group+title+keys+verb+note).toLowerCase().includes(q))return '';
  return '<button class="topic" data-topic="'+i+'" data-verb="'+verb+'" aria-controls="exercise" aria-expanded="false">'+icon(id)+title+'<span>'+(completed.has(i)?'已练习':verb)+'</span>'+icon('chevron_forward')+'</button>'
+ }).join('');return items?'<h2 class="topicGroup">'+group+'</h2>'+items:'';
  }).join('')||'<p>没有找到，试试「长按」或「视频」。</p>';
- $('count').textContent=$('topics').childElementCount+' 项练习';if(!$('topics').querySelector('button'))$('count').textContent='没有匹配的练习';
+ $('count').textContent=$('topics').querySelectorAll('button.topic').length+' 项练习';if(!$('topics').querySelector('button'))$('count').textContent='没有匹配的练习';
 }
 function attempt(key,verb){
  const s=step();if(!s||ready)return;stopDemo();

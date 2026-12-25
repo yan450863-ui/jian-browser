@@ -17,6 +17,7 @@
         <androidx.preference.Preference
             android:key="header_default_browser"
             android:title="设为默认浏览器" />
+        <androidx.preference.Preference android:key="header_guide" android:title="新手教程" />
     </androidx.preference.PreferenceCategory>
     <androidx.preference.PreferenceCategory android:title="隐私与扩展">
         <androidx.preference.Preference

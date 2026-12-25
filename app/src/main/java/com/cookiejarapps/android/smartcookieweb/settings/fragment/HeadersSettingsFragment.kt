@@ -36,6 +36,7 @@ class SettingsFragment : BaseSettingsFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences_headers, rootKey)
+        clickablePreference("header_guide") { openJianGuide() }
         val settings = requireActivity() as SettingsActivity
         val privateMode = settings.privateMode
         headerAction("header_default_browser", R.drawable.jian_chrome_home_add, Tone.System) { context ->
@@ -51,6 +52,7 @@ class SettingsFragment : BaseSettingsFragment() {
                 android.widget.Toast.makeText(context, "请在系统设置的默认应用中选择浏览器", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+        headerIcon("header_guide", R.drawable.jian_chrome_reader, Tone.Reading)
         headerIcon("header_general", R.drawable.jian_chrome_settings, Tone.System)
         headerIcon("header_customization", R.drawable.jian_chrome_spaces, Tone.Reading)
         headerIcon("header_video", R.drawable.jian_chrome_sniffer, Tone.Download)
