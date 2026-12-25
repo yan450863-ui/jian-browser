@@ -29,7 +29,7 @@ internal object HistoryImages {
     /** Memory-only thumbnails; never remove the user's on-disk history or bookmark previews. */
     @Synchronized fun trimMemory(level: Int) {
         val target = when {
-            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> 3 * 1024 * 1024
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> 1024 * 1024
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> 0
             else -> return
         }

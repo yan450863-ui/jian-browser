@@ -229,6 +229,9 @@ public final class HlsVod {
                 return fetchResourceOnce(
                         resource, hlsDir, partial,
                         control, progress, state, reportedTotal);
+            } catch (java.net.SocketTimeoutException timeout) {
+                check(control);
+                last = new IOException("HLS 资源读取超时。", timeout);
             } catch (InterruptedIOException e) {
                 deleteQuietly(partial);
                 throw e;

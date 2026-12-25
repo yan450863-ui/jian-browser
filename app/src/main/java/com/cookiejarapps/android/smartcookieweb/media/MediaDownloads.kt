@@ -159,6 +159,7 @@ internal class BrowserVod(private val task: DownloadState) : HlsVod.Transport {
 
     companion object {
         private val client = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .followRedirects(false).followSslRedirects(false).build()
     }
 }
