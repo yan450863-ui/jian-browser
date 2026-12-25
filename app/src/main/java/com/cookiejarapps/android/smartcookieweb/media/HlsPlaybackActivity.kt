@@ -1362,14 +1362,30 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         val point = IntArray(2)
         anchor.getLocationInWindow(point)
         val windowView = window.decorView
-        val width = dp(widthDp).coerceAtMost(windowView.width)
-        val rowHeight = maxOf(dp(42), (resources.displayMetrics.scaledDensity * 24).roundToInt())
-        val above = point[1] > windowView.height / 2
-        val available = if (above) point[1] else windowView.height - point[1] - anchor.height
-        val visibleRows = minOf(rowHeight * labels.size, rowHeight * 5)
-        val height = minOf(visibleRows + dp(8), available - dp(16)).coerceAtLeast(rowHeight)
-        val left = (point[0] + (anchor.width - width) / 2).coerceIn(0, windowView.width - width)
-        val top = if (above) point[1] - height - dp(4) else point[1] + anchor.height + dp(4)
+        val safe = ViewCompat.getRootWindowInsets(windowView)?.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        ) ?: androidx.core.graphics.Insets.NONE
+        val leftEdge = safe.left + dp(8)
+        val rightEdge = windowView.width - safe.right - dp(8)
+        val topEdge = safe.top + dp(8)
+        val bottomEdge = windowView.height - safe.bottom - dp(8)
+        if (rightEdge <= leftEdge || bottomEdge <= topEdge) return
+        val rowHeight = maxOf(dp(44), (resources.displayMetrics.scaledDensity * 24).roundToInt())
+        val spaceAbove = point[1] - dp(4) - topEdge
+        val spaceBelow = bottomEdge - point[1] - anchor.height - dp(4)
+        val above = spaceAbove >= spaceBelow
+        val padding = 2 * dp(4)
+        val rowCapacity = ((maxOf(spaceAbove, spaceBelow) - padding) / rowHeight).coerceAtLeast(1)
+        val columnWidth = dp(widthDp)
+        val maxColumns = ((rightEdge - leftEdge) / columnWidth).coerceAtLeast(1)
+        val columns = ((labels.size + rowCapacity - 1) / rowCapacity).coerceIn(1, maxColumns)
+        val rows = (labels.size + columns - 1) / columns
+        val visibleRows = minOf(rows, rowCapacity)
+        val width = minOf(columnWidth * columns, rightEdge - leftEdge)
+        val height = minOf(visibleRows * rowHeight + padding, bottomEdge - topEdge)
+        val left = (point[0] + (anchor.width - width) / 2).coerceIn(leftEdge, rightEdge - width)
+        val top = (if (above) point[1] - height - dp(4) else point[1] + anchor.height + dp(4))
+            .coerceIn(topEdge, bottomEdge - height)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -1392,8 +1408,9 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                 if (!isFinishing && !isInPictureInPictureMode) reveal()
             }
         }
+        val lines = List(rows) { LinearLayout(this).also { column.addView(it, -1, rowHeight) } }
         labels.forEachIndexed { index, value ->
-            column.addView(TextView(this).apply {
+            lines[index / columns].addView(TextView(this).apply {
                 text = value
                 textSize = 16f
                 gravity = Gravity.CENTER
@@ -1405,7 +1422,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 setOnClickListener { popup.dismiss(); select(index) }
-            }, LinearLayout.LayoutParams(-1, rowHeight))
+            }, LinearLayout.LayoutParams(0, rowHeight, 1f))
         }
         stage.removeCallbacks(hideControls)
         choicePopup = popup
@@ -1414,7 +1431,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         scroll.alpha = 0f
         popup.showAtLocation(windowView, Gravity.TOP or Gravity.LEFT, left, top)
         scroll.post {
-            val first = if (labels.size > 5 && active == 2) 1 else (active - height / rowHeight / 2).coerceAtLeast(0)
+            val first = (active / columns - visibleRows / 2).coerceIn(0, rows - visibleRows)
             scroll.scrollTo(0, first * rowHeight)
             scroll.animate().scaleY(1f).alpha(1f).setDuration(130).start()
         }

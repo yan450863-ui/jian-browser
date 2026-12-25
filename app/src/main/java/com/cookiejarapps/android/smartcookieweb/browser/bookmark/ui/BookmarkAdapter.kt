@@ -19,6 +19,7 @@ import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkS
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import kotlinx.coroutines.*
+import mozilla.components.browser.icons.Icon
 import mozilla.components.browser.icons.IconRequest
 import java.util.Locale
 
@@ -86,10 +87,29 @@ open class BookmarkAdapter(
             val domain = address.host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
             val placeholder = siteBadge(domain.ifBlank { holder.title.text.toString() })
             holder.icon.setImageDrawable(placeholder)
-            holder.iconRequest = url.takeIf { loadImages && domain.isNotBlank() && address.scheme in listOf("http", "https") && address.userInfo == null }?.let {
-                val favicon = address.buildUpon().path("/favicon.ico").clearQuery().fragment(null).build().toString()
-                val resource = IconRequest.Resource(favicon, IconRequest.Resource.Type.FAVICON)
-                context.components.icons.loadIntoView(holder.icon, IconRequest(it, resources = listOf(resource)), placeholder, placeholder)
+            holder.iconRequest = if (!loadImages) null else BookmarkLibrary.iconUrl(url)?.let { favicon ->
+                val token = BookmarkLibrary.generation
+                scope.launch {
+                    val local = withContext(Dispatchers.IO) { BookmarkLibrary.loadIcon(context, favicon) }
+                    if (token != BookmarkLibrary.generation) return@launch
+                    if (local != null) {
+                        holder.icon.setImageBitmap(local)
+                        return@launch
+                    }
+                    val resource = IconRequest.Resource(favicon, IconRequest.Resource.Type.FAVICON)
+                    val icon = try {
+                        context.components.icons.loadIcon(IconRequest(url, resources = listOf(resource))).await()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        return@launch
+                    }
+                    if (token != BookmarkLibrary.generation || icon.source == Icon.Source.GENERATOR) return@launch
+                    holder.icon.setImageBitmap(icon.bitmap)
+                    withContext(Dispatchers.IO) {
+                        BookmarkLibrary.saveIcon(context, favicon, icon.bitmap, token, fallback = true)
+                    }
+                }
             }
         }
     }

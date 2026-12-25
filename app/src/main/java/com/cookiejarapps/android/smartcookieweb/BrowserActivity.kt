@@ -75,7 +75,6 @@ import mozilla.components.browser.state.state.recover.RecoverableTab
 import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
 import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.EngineView
-import mozilla.components.feature.contextmenu.ext.DefaultSelectionActionDelegate
 import mozilla.components.feature.media.service.AbstractMediaSessionService
 import mozilla.components.feature.search.ext.createSearchEngine
 import mozilla.components.feature.search.ext.buildSearchUrl
@@ -781,10 +780,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? =
         when (name) {
             EngineView::class.java.name -> components.engine.createView(context, attrs).apply {
-                selectionActionDelegate = JianSelectionActions(this@BrowserActivity, DefaultSelectionActionDelegate(
-                        store = components.store,
-                        context = context
-                ))
+                selectionActionDelegate = JianSelectionActions(this@BrowserActivity)
             }.asView()
             else -> super.onCreateView(parent, name, context, attrs)
         }

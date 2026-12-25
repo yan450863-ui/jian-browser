@@ -119,7 +119,7 @@ class MultiAppSettingsFragment : Fragment() {
                     permissions = MaterialAlertDialogBuilder(context)
                         .setTitle(R.string.jian_multi_app_manage)
                         .setMessage(R.string.jian_multi_app_permissions)
-                        .setNegativeButton(android.R.string.cancel, null)
+                        .setNegativeButton(R.string.cancel, null)
                         .setPositiveButton(R.string.jian_multi_app_revoke) { _, _ ->
                             localConsent.clear()
                             context.components.ecosystemPageRead.clearAuthorizations()

@@ -87,7 +87,7 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
             .setTitle(resources.getString(R.string.clear_tabs))
             .setMessage(R.string.jian_clear_tabs_all_notice)
             .setNegativeButton(resources.getString(R.string.cancel)) { _, _ -> }
-            .setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { _, _ ->
+            .setPositiveButton(resources.getString(R.string.jian_browser_ok)) { _, _ ->
                 val components = requireContext().components
                 components.recentlyClosed.clearSince(0L)
                 components.tabsUseCases.removeAllTabs.invoke()
@@ -106,7 +106,7 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
             .setTitle(R.string.clear_history)
             .setSingleChoiceItems(times, selection) { _, index -> selection = index }
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.mozac_feature_prompts_ok) { _, _ ->
+            .setPositiveButton(R.string.jian_browser_ok) { _, _ ->
                 val components = requireContext().components
                 val duration = timeDurations.getOrElse(selection) { return@setPositiveButton }
                 val cutoff = if (duration == 0L) 0L else System.currentTimeMillis() - duration

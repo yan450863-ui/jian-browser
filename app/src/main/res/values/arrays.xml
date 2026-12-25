@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="add_bookmark_option">
-        <item>Add bookmark</item>
-        <item>Delete bookmark</item>
+        <item>@string/add_bookmark</item>
+        <item>@string/delete_bookmark</item>
     </string-array>
     <string-array name="history_delete_times">
-        <item>Last hour</item>
-        <item>Last day</item>
-        <item>Last 2 days</item>
-        <item>Last week</item>
-        <item>Last month</item>
-        <item>Last year</item>
-        <item>All time</item>
+        <item>过去 1 小时</item>
+        <item>过去 24 小时</item>
+        <item>过去 2 天</item>
+        <item>过去 7 天</item>
+        <item>过去 30 天</item>
+        <item>过去 1 年</item>
+        <item>全部时间</item>
     </string-array>
 </resources>

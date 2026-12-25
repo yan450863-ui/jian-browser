@@ -40,7 +40,7 @@ class AddBookmarkOptionDialog : DialogFragment() {
                     }
                 }
             }
-            setNegativeButton(android.R.string.cancel, null)
+            setNegativeButton(R.string.cancel, null)
         }.create()
     }
 }

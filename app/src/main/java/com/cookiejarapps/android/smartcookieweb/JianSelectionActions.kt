@@ -1,24 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb
 
-import android.annotation.SuppressLint
+import android.content.Intent
 import android.net.Uri
 import android.util.Patterns
-import android.view.ViewGroup
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.appcompat.app.AlertDialog
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.cookiejarapps.android.smartcookieweb.ext.components
+import mozilla.components.browser.state.state.SessionState
+import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
 import mozilla.components.concept.engine.selection.SelectionActionDelegate
+import org.mozilla.geckoview.GeckoSession.SelectionActionDelegate as GeckoAction
 
-internal class JianSelectionActions(
-    private val activity: BrowserActivity,
-    private val standard: SelectionActionDelegate,
-) : SelectionActionDelegate by standard {
-    private val translate = "jian.translate"
-    private val open = "jian.openTab"
-    private val background = "jian.background"
+internal class JianSelectionActions(private val activity: BrowserActivity) : SelectionActionDelegate {
     private var translationDialog: AlertDialog? = null
 
     private fun link(text: String): String? {
@@ -31,100 +24,75 @@ internal class JianSelectionActions(
         return url
     }
 
-    private fun usefulStandard(id: String): Boolean {
-        val title = standard.getActionTitle(id)?.toString()?.lowercase().orEmpty()
-        return listOf("复制", "copy", "分享", "share").any(title::contains)
-    }
+    // Gecko adds its own actions before sorting. Keep the order stable because menu IDs
+    // are array indices. Never include Android's PROCESS_TEXT provider list.
+    override fun getAllActions() = arrayOf(OPEN, NEW_TAB, BACKGROUND, TRANSLATE, SEARCH, SHARE)
 
-    override fun getAllActions() = standard.getAllActions().filter(::usefulStandard).toTypedArray() +
-        arrayOf(open, translate, background)
+    override fun sortedActions(actions: Array<String>) =
+        titles.keys.filter { it in actions }.toTypedArray()
 
-    override fun sortedActions(actions: Array<String>): Array<String> {
-        val base = standard.sortedActions(actions.filter { it !in setOf(open, translate, background) && usefulStandard(it) }.toTypedArray()).toMutableList()
-        base.addAll(minOf(1, base.size), listOf(translate, open, background))
-        return base.toTypedArray()
-    }
+    override fun getActionTitle(id: String): CharSequence? = titles[id]
 
+    // Returning false for native actions defers availability and execution to the active
+    // Gecko selection, including empty fields, read-only text and protected input.
     override fun isActionAvailable(id: String, selectedText: String) = when (id) {
-        translate -> selectedText.isNotBlank() && selectedText.length <= 5000
-        open, background -> link(selectedText) != null
-        else -> usefulStandard(id) && standard.isActionAvailable(id, selectedText)
-    }
-
-    override fun getActionTitle(id: String): CharSequence? = when (id) {
-        translate -> "翻译"
-        open -> "新标签打开"
-        background -> "后台打开"
-        else -> standard.getActionTitle(id)?.takeIf { usefulStandard(id) }
+        OPEN, NEW_TAB, BACKGROUND -> link(selectedText) != null
+        TRANSLATE -> selectedText.isNotBlank() && selectedText.length <= 5000
+        SEARCH -> selectedText.isNotBlank() && selectedText.length <= 5000 && link(selectedText) == null &&
+            activity.components.store.state.search.selectedOrDefaultSearchEngine(activity.isJianPrivateMode) != null
+        SHARE -> selectedText.isNotBlank()
+        else -> false
     }
 
     override fun performAction(id: String, selectedText: String): Boolean {
+        if (!isActionAvailable(id, selectedText)) return false
         when (id) {
-            translate -> showTranslation(selectedText.trim())
-            open -> activity.openJianPage(link(selectedText) ?: return false, true)
-            background -> activity.components.tabsUseCases.addTab(
+            TRANSLATE -> {
+                translationDialog?.dismiss()
+                translationDialog = JianSelectionTranslation(activity, selectedText.trim()).show { dismissed ->
+                    if (translationDialog === dismissed) translationDialog = null
+                }
+            }
+            OPEN, NEW_TAB -> activity.openJianPage(link(selectedText) ?: return false, id == NEW_TAB)
+            BACKGROUND -> activity.components.tabsUseCases.addTab(
                 link(selectedText) ?: return false,
                 selectTab = false,
                 private = activity.isJianPrivateMode,
             )
-            else -> return usefulStandard(id) && standard.performAction(id, selectedText)
+            SEARCH -> {
+                val privateMode = activity.isJianPrivateMode
+                val engine = activity.components.store.state.search.selectedOrDefaultSearchEngine(privateMode) ?: return false
+                val searches = activity.components.searchUseCases
+                val search = if (privateMode) searches.newPrivateTabSearch else searches.newTabSearch
+                search.invoke(selectedText.trim(), SessionState.Source.Internal.UserEntered, true, searchEngine = engine)
+            }
+            SHARE -> {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, selectedText)
+                }
+                activity.startActivity(Intent.createChooser(send, "分享"))
+            }
+            else -> return false
         }
         return true
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun showTranslation(text: String) {
-        translationDialog?.dismiss()
-        val web = WebView(activity).apply {
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setSupportMultipleWindows(false)
-        }
-        var provider = 0
-        fun google() = "https://translate.google.com/?sl=auto&tl=zh-CN&op=translate&text=${Uri.encode(text)}"
-        fun bing() = "https://www.bing.com/translator?from=auto&to=zh-Hans&text=${Uri.encode(text)}"
-        web.webViewClient = object : WebViewClient() {
-            private fun handle(url: String?): Boolean {
-                if (url == null || Uri.parse(url).scheme !in listOf("http", "https")) return true
-                return false
-            }
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = handle(request.url.toString())
-            @Deprecated("Deprecated in Android API")
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = handle(url)
-            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                if (request.isForMainFrame && provider == 0 && translationDialog?.isShowing == true) {
-                    provider = 1
-                    view.post { view.loadUrl(bing()) }
-                }
-            }
-            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
-                if (request.isForMainFrame && response.statusCode >= 500 && provider == 0 && translationDialog?.isShowing == true) {
-                    provider = 1
-                    view.post { view.loadUrl(bing()) }
-                }
-            }
-        }
-        translationDialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("翻译所选文字")
-            .setView(web, 0, 0, 0, 0)
-            .setNegativeButton("关闭", null)
-            .setNeutralButton("切换翻译源", null)
-            .create().also { dialog ->
-                dialog.setOnDismissListener { web.stopLoading(); web.destroy(); if (translationDialog === dialog) translationDialog = null }
-                dialog.setOnShowListener {
-                    dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                        (activity.resources.displayMetrics.heightPixels * 0.78f).toInt())
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                        provider = 1 - provider
-                        web.loadUrl(if (provider == 0) google() else bing())
-                    }
-                }
-                dialog.show()
-                web.loadUrl(google())
-            }
+    private companion object {
+        const val OPEN = "jian.open"
+        const val NEW_TAB = "jian.openTab"
+        const val BACKGROUND = "jian.background"
+        const val TRANSLATE = "jian.translate"
+        const val SEARCH = "jian.search"
+        const val SHARE = "jian.share"
+        val titles = linkedMapOf(
+            OPEN to "打开链接", NEW_TAB to "新标签打开", BACKGROUND to "后台打开",
+            GeckoAction.ACTION_CUT to "剪切",
+            GeckoAction.ACTION_COPY to "复制",
+            GeckoAction.ACTION_PASTE to "粘贴",
+            GeckoAction.ACTION_SELECT_ALL to "全选",
+            TRANSLATE to "翻译", SEARCH to "搜索", SHARE to "分享",
+            GeckoAction.ACTION_PASTE_AS_PLAIN_TEXT to "粘贴为纯文本",
+        )
     }
 }

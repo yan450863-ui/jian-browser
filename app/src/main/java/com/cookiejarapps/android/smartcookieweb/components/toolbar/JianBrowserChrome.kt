@@ -1445,6 +1445,13 @@ class JianBrowserChrome(
             kotlinx.coroutines.delay(if (force) 120L else 850L)
             if (!visible()) return@launch
             val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
+            val icon = currentSession?.content?.icon
+            if (bookmarked && icon != null) {
+                BookmarkLibrary.iconUrl(url)?.let { favicon ->
+                    withContext(Dispatchers.IO) { BookmarkLibrary.saveIcon(context, favicon, icon, token) }
+                }
+                if (!visible()) return@launch
+            }
             val bitmap = awaitPreviewBitmap { complete -> engine.captureThumbnail(complete) } ?: return@launch
             try {
                 if (!visible()) return@launch

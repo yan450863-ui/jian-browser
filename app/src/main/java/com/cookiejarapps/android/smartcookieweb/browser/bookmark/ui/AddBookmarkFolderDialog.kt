@@ -43,7 +43,7 @@ class AddBookmarkFolderDialog @JvmOverloads constructor(context: Context, privat
             .setTitle(if (item == null) R.string.add_folder else R.string.edit_folder)
             .setView(view)
             .setPositiveButton(R.string.jian_bookmark_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
     }
 

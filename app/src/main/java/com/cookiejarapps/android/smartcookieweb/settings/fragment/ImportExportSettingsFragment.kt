@@ -48,7 +48,7 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
                 .setTitle(R.string.import_backup)
                 .setMessage(R.string.jian_bookmarks_restore_confirm)
                 .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
+                .setPositiveButton(R.string.jian_browser_ok) { _, _ ->
                     openPicker { backupImport.launch(arrayOf("*/*")) }
                 }.show()
         }
@@ -106,7 +106,7 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         builder.setTitle(getString(R.string.clear_bookmarks))
         builder.setMessage(getString(R.string.clear_bookmarks_confirm))
 
-        builder.setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { dialogInterface, which ->
+        builder.setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialogInterface, which ->
             Toast.makeText(
                 activity,
                 R.string.successful, Toast.LENGTH_LONG
@@ -147,7 +147,7 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         val builder = MaterialAlertDialogBuilder(activity as Activity)
         builder.setTitle(getString(R.string.clear_settings))
 
-        builder.setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { dialogInterface, which ->
+        builder.setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialogInterface, which ->
             Toast.makeText(
                 activity,
                 R.string.successful, Toast.LENGTH_LONG

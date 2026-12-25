@@ -55,7 +55,7 @@ abstract class AddBookmarkDialog<S : BookmarkItem, T>(
             .setTitle(if (mItem == null) R.string.add_bookmark else R.string.edit_bookmark)
             .setView(view)
             .setPositiveButton(R.string.jian_bookmark_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
     }
 

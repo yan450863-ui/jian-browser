@@ -26,7 +26,7 @@ class AboutSettingsFragment : BaseSettingsFragment() {
                     val url = if (index == 0) "https://www.mozilla.org/en-US/MPL/2.0/"
                         else "https://www.apache.org/licenses/LICENSE-2.0"
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }.setNegativeButton(android.R.string.cancel, null).show()
+                }.setNegativeButton(R.string.cancel, null).show()
         }
     }
 }

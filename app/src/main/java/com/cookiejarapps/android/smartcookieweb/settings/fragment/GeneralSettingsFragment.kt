@@ -192,7 +192,7 @@ class GeneralSettingsFragment : BaseSettingsFragment() {
         }
         val dialog = builder.setTitle(R.string.homepage_type)
             .setView(ScrollView(context).apply { addView(body) })
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.jian_homepage_save, null)
             .create()
         homepageDialog = dialog
@@ -246,7 +246,7 @@ class GeneralSettingsFragment : BaseSettingsFragment() {
         val dialog = builder.setTitle(R.string.custom_search_engine)
             .setMessage(R.string.custom_search_engine_details)
             .setView(content.root)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.jian_search_save_engine, null)
             .create()
         showSearchEngineDialog(dialog)

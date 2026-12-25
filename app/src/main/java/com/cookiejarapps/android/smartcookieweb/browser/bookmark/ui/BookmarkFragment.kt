@@ -508,7 +508,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("刷新网址预览")
             .setMessage(range + "共 " + urls.size + " 个网址。将逐个联网加载，不使用当前登录状态。失败时保留原图。" + cap)
-            .setNegativeButton(android.R.string.cancel,null)
+            .setNegativeButton(R.string.cancel,null)
             .setNeutralButton("全部刷新",null)
             .setPositiveButton("只刷新缺少的",null).create()
         previewDialog = dialog
@@ -586,7 +586,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
                 refreshRows(keepScroll = false)
                 dialog.dismiss()
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -613,7 +613,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
                             refreshRows()
                         }
                         dialog.dismiss()
-                    }.setNegativeButton(android.R.string.cancel,null).show()
+                    }.setNegativeButton(R.string.cancel,null).show()
                 true
             }
             menu.menu.add(0, View.NO_ID, 0, if (BookmarkLibrary.pinned(activity,bookmarkItem.url)) "取消固定" else "固定到常用")
@@ -697,7 +697,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
                         requireContext(),
                         Intent.createChooser(
                                 shareIntent,
-                                requireContext().resources.getString(R.string.mozac_selection_context_menu_share)
+                                requireContext().resources.getString(R.string.jian_browser_share)
                         ).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         null
                 )
@@ -744,7 +744,7 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             .setTitle(if (isFolder) R.string.delete_folder else R.string.delete_bookmark)
             .setMessage(message)
             .setPositiveButton(R.string.jian_bookmark_delete, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             if (manager.removeAndSave(folder, item)) {

@@ -64,6 +64,37 @@ internal object BookmarkLibrary {
         fun match(value: String) = rules.entries.firstOrNull { it.value.containsMatchIn(value) }?.key
         return match(text) ?: match(uri.path.orEmpty()) ?: match(folder.orEmpty()) ?: "其他"
     }
+    private fun iconDir(c: Context) = File(c.filesDir, "bookmark-icons")
+    fun iconUrl(url: String): String? {
+        val uri = Uri.parse(url)
+        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank() || uri.userInfo != null) return null
+        return uri.buildUpon().path("/favicon.ico").clearQuery().fragment(null).build().toString()
+    }
+    fun loadIcon(c: Context, iconUrl: String): Bitmap? = runCatching {
+        val file = File(iconDir(c), key(iconUrl) + ".png")
+        if (file.isFile) BitmapFactory.decodeFile(file.path) else null
+    }.getOrNull()
+
+    // A real page icon supersedes the fallback. A late fallback must not overwrite it.
+    @Synchronized fun saveIcon(c: Context, iconUrl: String, bitmap: Bitmap, token: Long, fallback: Boolean = false) {
+        if (token != generation || bitmap.isRecycled || minOf(bitmap.width, bitmap.height) < 8) return
+        runCatching {
+            val dst = File(iconDir(c), key(iconUrl) + ".png")
+            if (fallback && dst.isFile && loadIcon(c, iconUrl) != null) return
+            dst.parentFile?.mkdirs()
+            val tmp = File(dst.path + ".tmp")
+            val scale = minOf(1f, 128f / maxOf(bitmap.width, bitmap.height))
+            val scaled = if (scale == 1f) bitmap else Bitmap.createScaledBitmap(bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+            try {
+                if (tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }) tmp.renameTo(dst)
+            } finally {
+                if (scaled !== bitmap) scaled.recycle()
+                tmp.delete()
+            }
+        }
+    }
+
     // Previews are part of the bookmark library, so keep them outside Android's evictable cache.
     private fun dir(c: Context) = File(c.filesDir, "bookmark-previews")
     private fun legacyDir(c: Context) = File(c.cacheDir, "bookmark-previews")
@@ -118,7 +149,7 @@ internal object BookmarkLibrary {
             if (kept.isEmpty()) edit.remove(id) else edit.putString(id,kept.joinToString(","))
         }
         edit.apply()
-        listOf(dir(c), legacyDir(c)).forEach { folder ->
+        listOf(dir(c), legacyDir(c), iconDir(c)).forEach { folder ->
             folder.listFiles()?.filter { it.lastModified() >= cutoff }?.forEach { it.delete() }
         }
     }

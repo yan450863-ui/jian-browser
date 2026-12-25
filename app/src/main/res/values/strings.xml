@@ -61,24 +61,24 @@
 
   <string name="infinity">∞</string>
 
-  <string name="custom">Custom</string>
+  <string name="custom">自定义</string>
 
   <string name="tabs">Tabs</string>
 
-  <string name="tab_grid">Show tabs in grid</string>
+  <string name="tab_grid">以网格样式显示标签</string>
 
   <string name="action_print">Print</string>
   <string name="action_add_to_homescreen">Add to home screen</string>
   <string name="action_history">History</string>
-  <string name="action_bookmarks">Bookmarks</string>
+  <string name="action_bookmarks">书签</string>
   <string name="action_downloads">Downloads</string>
-  <string name="action_add_bookmark">Add bookmark</string>
+  <string name="action_add_bookmark">添加书签</string>
   <string name="action_copy">Copy link</string>
 
   <string name="forward">Forward</string>
   <string name="reload">Reload</string>
   <string name="settings">设置</string>
-  <string name="new_tab">New tab</string>
+  <string name="new_tab">新标签</string>
   <string name="duplicate_tab">Duplicate tab</string>
   <string name="move_to_private">Move to private mode</string>
   <string name="move_to_normal">Move to normal mode</string>
@@ -87,51 +87,52 @@
   <string name="wait">Wait</string>
   <string name="stop">Stop</string>
   <string name="install">Install</string>
-  <string name="cancel">Cancel</string>
+  <string name="cancel">取消</string>
+  <string name="jian_browser_ok">确定</string>
 
-  <string name="export_bookmarks">Export bookmarks to backup</string>
-  <string name="import_backup">Import bookmarks from backup</string>
-  <string name="clear_bookmarks">Clear bookmarks</string>
-  <string name="clear_bookmarks_confirm">Are you sure you want to clear all bookmarks?</string>
-  <string name="export_tabs">Export tabs to backup</string>
-  <string name="import_tabs">Import tabs from backup</string>
+  <string name="export_bookmarks">导出书签到备份文件</string>
+  <string name="import_backup">从备份文件导入书签</string>
+  <string name="clear_bookmarks">清除书签</string>
+  <string name="clear_bookmarks_confirm">确定要清除所有书签吗？</string>
+  <string name="export_tabs">导出标签页到备份</string>
+  <string name="import_tabs">从备份导入标签页</string>
 
-  <string name="settings_general">常规设置</string>
-  <string name="settings_general_explain">JavaScript…</string>
+  <string name="settings_general">通用设置</string>
+  <string name="settings_general_explain">搜索引擎、翻译、标签页</string>
 
   <string name="settings_privacy_and_security">隐私与安全</string>
-  <string name="settings_privacy_and_security_explain">Clear history…</string>
+  <string name="settings_privacy_and_security_explain">清除历史记录…</string>
 
-  <string name="settings_import_and_export">Import and export settings</string>
-  <string name="settings_import_and_export_explain">Exporting and importing…</string>
+  <string name="settings_import_and_export">导入与导出</string>
+  <string name="settings_import_and_export_explain">备份和恢复书签与设置</string>
 
-  <string name="settings_customization">Customization settings</string>
-  <string name="settings_customization_explain">App theme, bottom navbar…</string>
+  <string name="settings_customization">自定义设置</string>
+  <string name="settings_customization_explain">应用主题，底部导航栏…</string>
 
   <string name="settings_advanced">高级设置</string>
-  <string name="settings_advanced_explain">Add-on collection…</string>
+  <string name="settings_advanced_explain">附加组件集合…</string>
 
-  <string name="settings_addons">Add-on settings</string>
-  <string name="settings_addons_explain">Enable add-ons, remove add-ons…</string>
+  <string name="settings_addons">附加组件设置</string>
+  <string name="settings_addons_explain">启用或移除扩展</string>
 
   <string name="settings_about">关于</string>
-  <string name="settings_about_explain">App version, open source licenses…</string>
+  <string name="settings_about_explain">应用版本，开源许可证…</string>
 
-  <string name="dark_mode">Web dark mode</string>
-  <string name="dark_mode_summary">Darkens supported websites</string>
-  <string name="follow_system">Follow system theme</string>
-  <string name="follow_system_summary">Darkens browser UI when system dark mode is enabled</string>
-  <string name="javascript_enabled">Enable JavaScript</string>
+  <string name="dark_mode">网页暗色模式</string>
+  <string name="dark_mode_summary">使受支持的网站颜色变暗</string>
+  <string name="follow_system">跟随系统主题</string>
+  <string name="follow_system_summary">启用系统深色模式时让浏览器用户界面颜色变暗</string>
+  <string name="javascript_enabled">开启 JavaScript</string>
 
-  <string name="clear_tabs">Clear open tabs</string>
-  <string name="clear_history">Clear browsing history and site data</string>
-  <string name="clear_cookies">Clear cookies</string>
-  <string name="clear_cache">Clear cache</string>
-  <string name="clear_permissions">Clear permissions</string>
+  <string name="clear_tabs">清除打开的标签页</string>
+  <string name="clear_history">清除历史记录</string>
+  <string name="clear_cookies">清除 Cookie</string>
+  <string name="clear_cache">清除缓存</string>
+  <string name="clear_permissions">清除权限</string>
 
-  <string name="sites">(%1$s) sites</string>
+  <string name="sites">(%1$s) 站点</string>
 
-  <string name="app_restart">Please restart the app for the change to take effect.</string>
+  <string name="app_restart">重启应用后生效</string>
 
   <string name="mozac_reader_view_description">Enable Reader View</string>
   <string name="mozac_reader_view_description_selected">Disable Reader View</string>
@@ -142,48 +143,48 @@
   <string name="tab_removed">Tab removed</string>
   <string name="undo">Undo</string>
 
-  <string name="hide_url_bar">Hide URL bar while scrolling</string>
+  <string name="hide_url_bar">滚动时隐藏地址栏</string>
 
-  <string name="search">Search</string>
-  <string name="no_results">No results</string>
+  <string name="search">搜索​​​​</string>
+  <string name="no_results">没有结果</string>
 
-  <string name="bookmark">Bookmark</string>
-  <string name="title">Title</string>
-  <string name="url">URL</string>
-  <string name="folder">Folder</string>
-  <string name="add_to_top">Add at top of list</string>
+  <string name="bookmark">书签</string>
+  <string name="title">标题</string>
+  <string name="url">网址</string>
+  <string name="folder">文件夹</string>
+  <string name="add_to_top">添加到列表顶部</string>
 
-  <string name="add_bookmark">Add bookmark</string>
-  <string name="edit_bookmark">Edit bookmark</string>
-  <string name="remove_history_item">Remove history item</string>
-  <string name="edit_folder">Edit folder</string>
-  <string name="add_folder">Add folder</string>
-  <string name="new_folder_name">New folder</string>
-  <string name="url_empty_mes">URL empty!</string>
-  <string name="title_empty_mes">Title empty!</string>
-  <string name="sort">Sort</string>
+  <string name="add_bookmark">添加书签</string>
+  <string name="edit_bookmark">编辑书签</string>
+  <string name="remove_history_item">删除历史记录</string>
+  <string name="edit_folder">编辑文件夹</string>
+  <string name="add_folder">添加文件夹</string>
+  <string name="new_folder_name">新建文件夹</string>
+  <string name="url_empty_mes">请输入网址</string>
+  <string name="title_empty_mes">请输入标题</string>
+  <string name="sort">排序</string>
   <string name="sort_rating">Rating</string>
   <string name="sort_a_z">A-Z</string>
   <string name="sort_z_a">Z-A</string>
-  <string name="select_this_item">Select this item</string>
-  <string name="move_bookmark">Move to folder</string>
-  <string name="open_all_new">Open all in new tabs</string>
-  <string name="open_all_bg">Open all in background tabs</string>
-  <string name="delete_bookmark">Delete bookmark</string>
-  <string name="delete_folder">Delete folder</string>
-  <string name="open">Open</string>
-  <string name="open_new">Open in new tab</string>
-  <string name="open_new_private">Open in new private tab</string>
-  <string name="open_bg">Open in background tab</string>
+  <string name="select_this_item">选择此项目</string>
+  <string name="move_bookmark">移动至文件夹</string>
+  <string name="open_all_new">在新标签页中打开全部</string>
+  <string name="open_all_bg">在后台标签中打开所有</string>
+  <string name="delete_bookmark">删除书签</string>
+  <string name="delete_folder">删除文件夹</string>
+  <string name="open">打开</string>
+  <string name="open_new">在新标签页中打开</string>
+  <string name="open_new_private">在新的隐私标签页中打开</string>
+  <string name="open_bg">在后台打开</string>
   <string name="confirm">Are you sure you want to delete this item?</string>
 
   <string name="start_sort">Sorting</string>
   <string name="end_sort">Not sorting</string>
 
-  <string name="successful">Successful</string>
-  <string name="failed">Failed</string>
+  <string name="successful">成功</string>
+  <string name="failed">失败</string>
 
-  <string name="search_engine">Search engine</string>
+  <string name="search_engine">搜索引擎</string>
 
   <string name="fill_from_clipboard">Fill from clipboard</string>
 
@@ -195,11 +196,11 @@
   <string name="loading_addons">Loading add-ons…</string>
   <string name="loading">Loading…</string>
 
-  <string name="tabs_cleared">Tabs cleared!</string>
-  <string name="history_cleared">History cleared!</string>
-  <string name="cookies_cleared">Cookies cleared!</string>
-  <string name="cache_cleared">Cache cleared!</string>
-  <string name="permissions_cleared">Permissions cleared!</string>
+  <string name="tabs_cleared">标签已清除</string>
+  <string name="history_cleared">历史记录已清除</string>
+  <string name="cookies_cleared">Cookie 已清除</string>
+  <string name="cache_cleared">缓存已清除</string>
+  <string name="permissions_cleared">权限已清除</string>
 
   <string name="show_addons_in_bar">Show add-ons in navbar</string>
   <string name="bar_addon_list">Navbar add-on list</string>
@@ -209,17 +210,17 @@
   <string name="edit_shortcut">Edit shortcut</string>
   <string name="delete_shortcut">Delete shortcut</string>
   
-  <string name="homepage_type">Homepage type</string>
+  <string name="homepage_type">主页类型</string>
   <string name="homepage_title">首页</string>
-  <string name="default_word">Default</string>
-  <string name="blank_page">Blank page</string>
-  <string name="custom_page">Custom page</string>
+  <string name="default_word">默认</string>
+  <string name="blank_page">空白页</string>
+  <string name="custom_page">自定义页面</string>
 
-  <string name="homepage_background_image">Homepage background image</string>
-  <string name="homepage_background_gallery">Choose from gallery</string>
-  <string name="homepage_background_url">Enter URL</string>
+  <string name="homepage_background_image">首页背景图像</string>
+  <string name="homepage_background_gallery">从图库中选择</string>
+  <string name="homepage_background_url">输入网址</string>
 
-  <string name="load_shortcut_icons">Load website icons for shortcuts</string>
+  <string name="load_shortcut_icons">加载快捷方式图标</string>
 
   <string-array name="homepage_background_image_types" translatable="false">
     <item>@string/none</item>
@@ -227,7 +228,7 @@
     <item>@string/homepage_background_url</item>
   </string-array>
 
-  <string name="move_navbar">Move navbar to bottom</string>
+  <string name="move_navbar">将导航栏移至底部</string>
 
   <string-array name="homepage_types" translatable="false">
     <item>@string/default_word</item>
@@ -241,18 +242,18 @@
   <string name="collection_user">Collection user</string>
   <string name="collection_name">Collection name</string>
 
-  <string name="backup_bookmarks">Backup bookmarks</string>
+  <string name="backup_bookmarks">备份书签</string>
 
-  <string name="theme">App theme</string>
-  <string name="theme_explain">The theme of the browser\'s UI elements.</string>
-  <string name="web_theme">Web theme</string>
-  <string name="web_theme_explain">The theme that the browser asks extensions and website to use.</string>
-  <string name="light_theme">Light</string>
-  <string name="dark_theme">Dark</string>
-  <string name="auto">Follow system</string>
+  <string name="theme">应用主题</string>
+  <string name="theme_explain">浏览器用户界面元素的主题。</string>
+  <string name="web_theme">网页主题</string>
+  <string name="web_theme_explain">浏览器请求扩展和网站使用的主题。</string>
+  <string name="light_theme">浅色</string>
+  <string name="dark_theme">深色</string>
+  <string name="auto">跟随系统</string>
 
-  <string name="auto_font">Auto font size</string>
-  <string name="font_size">Font size</string>
+  <string name="auto_font">自动调整字体大小</string>
+  <string name="font_size">字体大小</string>
 
   <string-array name="theme_types" translatable="false">
     <item>@string/light_theme</item>
@@ -263,8 +264,8 @@
   <string name="rate">Rate</string>
   <string name="report">Report</string>
 
-  <string name="swap_bookmarks_and_tabs">Swap bookmark and tab drawers</string>
-  <string name="stack_items_reverse">Stack items from bottom of drawer</string>
+  <string name="swap_bookmarks_and_tabs">互换书签和标签抽屉</string>
+  <string name="stack_items_reverse">把抽屉底部项目堆叠起来</string>
 
   <string name="browser_sync">Browser sync</string>
   <string name="browser_sync_disclaimer">When using syncing, the browser syncs your tabs with your Firefox account. This means that the browser will store your data in encrypted form on the Firefox Sync servers operated by Mozilla. This service is not affiliated with or endorsed by Mozilla and CookieJarApps is not required to provide support service, warranty, or updates.</string>
@@ -274,21 +275,21 @@
 
   <string name="addon_not_available">This add-on is not available from the add-on store. SmartCookieWeb cannot confirm the permissions it requests. Only proceed if you trust this extension.</string>
 
-  <string name="swipe_to_refresh">Swipe to refresh</string>
+  <string name="swipe_to_refresh">滑动刷新</string>
 
   <string name="sideloaded_addons">Sideloaded add-ons</string>
   <string name="already_available">This add-on is already available in the official add-on store. Add-ons available in the official store cannot be sideloaded.</string>
   <string name="installed">Installed successfully</string>
   <string name="error">Error</string>
 
-  <string name="remote_debugging">Remote debugging</string>
+  <string name="remote_debugging">远程调试</string>
 
-  <string name="export_settings">Export settings to backup</string>
-  <string name="import_settings">Import settings from backup</string>
-  <string name="clear_settings">Reset settings</string>
-  <string name="backup_settings">Settings backup</string>
+  <string name="export_settings">导出设置到备份</string>
+  <string name="import_settings">从备份中导入设置</string>
+  <string name="clear_settings">重置设置</string>
+  <string name="backup_settings">设置备份</string>
 
-  <string name="prompt_external_downloader">Ask which app to use to download files</string>
+  <string name="prompt_external_downloader">询问使用哪个应用来下载文件</string>
 
   <string name="close_current_tab">Close current tab</string>
   <string name="close_all_tabs">Close all tabs</string>
@@ -296,28 +297,28 @@
   <string name="close_app">Close browser</string>
   <string name="dialog_title_close_browser">Close tabs</string>
 
-  <string name="show_protocol_in_url">Show URL protocol in toolbar</string>
+  <string name="show_protocol_in_url">在工具栏中显示 URL 协议</string>
 
-  <string name="search_suggestions">Search suggestions</string>
+  <string name="search_suggestions">搜索建议</string>
 
-  <string name="safe_browsing">Safe browsing</string>
-  <string name="tracking_protection">Tracking protection</string>
+  <string name="safe_browsing">安全浏览</string>
+  <string name="tracking_protection">跟踪保护</string>
 
   <string name="show_newsfeed">Show newsfeed</string>
-  <string name="show_shortcuts">Show shortcuts</string>
+  <string name="show_shortcuts">显示快捷方式</string>
   <string name="disable_newsfeed">Disable newsfeed</string>
   <string name="configure">Configure</string>
   <string name="newsfeed_privacy">CookieJarApps respects your privacy and doesn\'t collect or store any data related to you. That\'s why, to use the newsfeed feature, you\'ll need to fill out some general information about the news you want to receive.</string>
 
-  <string name="trust_third_party_certs">Trust third party CA certificates</string>
+  <string name="trust_third_party_certs">信任第三方 CA 证书</string>
 
-  <string name="custom_search_engine">Custom search engine</string>
-  <string name="custom_search_engine_details">Enter URL with \'{searchTerms}\' in place of the query</string>
-  <string name="custom_search_engine_error">Search URL does not contain \'{searchTerms}\'</string>
+  <string name="custom_search_engine">自定义搜索引擎</string>
+  <string name="custom_search_engine_details">请在网址中用 {searchTerms} 代替搜索词</string>
+  <string name="custom_search_engine_error">搜索网址需包含 {searchTerms}</string>
 
-  <string name="clear">Clear</string>
+  <string name="clear">清除</string>
   <string name="name">Name</string>
-  <string name="none">None</string>
+  <string name="none">无</string>
 
   <string name="show_site_icons">Show site icons?</string>
   <string name="allow_shortcut_favicons">Load icons for shortcuts</string>

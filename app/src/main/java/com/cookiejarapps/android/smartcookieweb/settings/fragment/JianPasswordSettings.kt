@@ -214,7 +214,7 @@ internal class JianPasswordSettings(private val fragment: Fragment) {
                         show(MaterialAlertDialogBuilder(fragment.requireContext())
                             .setTitle(R.string.jian_password_show)
                             .setMessage(secret)
-                            .setPositiveButton(R.string.mozac_feature_prompts_ok, null))
+                            .setPositiveButton(R.string.jian_browser_ok, null))
                     }
                 }
             }
@@ -237,7 +237,7 @@ internal class JianPasswordSettings(private val fragment: Fragment) {
 
     private fun showMessage(message: Int, retry: (() -> Unit)? = null) {
         val builder = MaterialAlertDialogBuilder(fragment.requireContext()).setMessage(message)
-        if (retry == null) builder.setPositiveButton(R.string.mozac_feature_prompts_ok, null)
+        if (retry == null) builder.setPositiveButton(R.string.jian_browser_ok, null)
         else builder.setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.jian_password_retry) { _, _ -> retry() }
         show(builder)
     }

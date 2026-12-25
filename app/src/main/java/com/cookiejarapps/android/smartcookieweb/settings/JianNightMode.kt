@@ -54,8 +54,8 @@ internal object JianNightMode {
                 choice = ThemeChoice.entries[index]
             }
             .setView(fallback)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.jian_browser_ok) { _, _ ->
                 prefs.darkenLightPages = fallback.isChecked
                 choose(context, choice)
             }.show()

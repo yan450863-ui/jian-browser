@@ -50,10 +50,10 @@ class BookmarkFoldersDialog(private val context: Context, private val manager: B
         mDialog = MaterialAlertDialogBuilder(context)
             .setView(mListView)
             .setCustomTitle(top)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setPositiveButton(R.string.jian_browser_ok) { _, _ ->
                 mOnFolderSelectedListener?.onFolderSelected(mDialog, mCurrentFolder)
             }
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.cancel, null)
             .create()
         mListView.divider = null
         mListView.adapter = object : ArrayAdapter<BookmarkFolderItem>(context, 0, mFolderList) {

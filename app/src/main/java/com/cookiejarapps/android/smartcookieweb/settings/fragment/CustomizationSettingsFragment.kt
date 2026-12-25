@@ -218,7 +218,7 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
             .setNeutralButton(resources.getString(R.string.cancel)) { _, _ ->
                 UserPreferences(requireContext()).homepageBackgroundChoice = startingChoice
             }
-            .setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { _, _ -> }
+            .setPositiveButton(resources.getString(R.string.jian_browser_ok)) { _, _ -> }
             .setSingleChoiceItems(singleItems.toTypedArray(), checkedItem) { _, which ->
                 UserPreferences(requireContext()).homepageBackgroundChoice = which
                 preferenceScreen.findPreference<Preference>(requireContext().resources.getString(R.string.key_homepage_background_image))!!.summary =
@@ -229,7 +229,7 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
                             .setTitle(resources.getString(R.string.homepage_background_image))
                             .setMessage(resources.getString(R.string.url))
                             .setView(R.layout.dialog_edittext)
-                            .setPositiveButton(resources.getString(R.string.mozac_feature_prompts_ok)) { dialog, _ ->
+                            .setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialog, _ ->
                                 val editText =
                                     (dialog as AlertDialog).findViewById<EditText>(R.id.edit_text)
                                 if (editText != null) {

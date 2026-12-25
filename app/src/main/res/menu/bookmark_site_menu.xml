@@ -28,7 +28,7 @@
 
     <item
         android:id="@+id/share"
-        android:title="@string/mozac_selection_context_menu_share" />
+        android:title="@string/jian_browser_share" />
 
     <item
         android:id="@+id/moveBookmark"
