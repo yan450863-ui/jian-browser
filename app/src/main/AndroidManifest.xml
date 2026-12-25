@@ -67,7 +67,7 @@
           android:resource="@xml/jian_update_file_paths" />
     </provider>
 
-    <activity android:name=".BrowserActivity"
+    <activity android:name=".BrowserActivity" android:windowSoftInputMode="adjustResize"
         android:launchMode="singleTask"
         android:resizeableActivity="true"
         android:supportsPictureInPicture="true"

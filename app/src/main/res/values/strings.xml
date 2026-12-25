@@ -77,7 +77,7 @@
 
   <string name="forward">Forward</string>
   <string name="reload">Reload</string>
-  <string name="settings">Settings</string>
+  <string name="settings">设置</string>
   <string name="new_tab">New tab</string>
   <string name="duplicate_tab">Duplicate tab</string>
   <string name="move_to_private">Move to private mode</string>
@@ -96,10 +96,10 @@
   <string name="export_tabs">Export tabs to backup</string>
   <string name="import_tabs">Import tabs from backup</string>
 
-  <string name="settings_general">General settings</string>
+  <string name="settings_general">常规设置</string>
   <string name="settings_general_explain">JavaScript…</string>
 
-  <string name="settings_privacy_and_security">Privacy and security settings</string>
+  <string name="settings_privacy_and_security">隐私与安全</string>
   <string name="settings_privacy_and_security_explain">Clear history…</string>
 
   <string name="settings_import_and_export">Import and export settings</string>
@@ -108,13 +108,13 @@
   <string name="settings_customization">Customization settings</string>
   <string name="settings_customization_explain">App theme, bottom navbar…</string>
 
-  <string name="settings_advanced">Advanced settings</string>
+  <string name="settings_advanced">高级设置</string>
   <string name="settings_advanced_explain">Add-on collection…</string>
 
   <string name="settings_addons">Add-on settings</string>
   <string name="settings_addons_explain">Enable add-ons, remove add-ons…</string>
 
-  <string name="settings_about">About</string>
+  <string name="settings_about">关于</string>
   <string name="settings_about_explain">App version, open source licenses…</string>
 
   <string name="dark_mode">Web dark mode</string>

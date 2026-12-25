@@ -349,7 +349,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars()
-                        or WindowInsetsCompat.Type.displayCutout()
+                        or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
             )
             v.updatePadding(
                 left = bars.left,
@@ -359,7 +359,6 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
             )
             val insetsController = WindowCompat.getInsetsController(window, v)
             insetsController.isAppearanceLightStatusBars = !isAppInDarkTheme()
-            WindowInsetsCompat.CONSUMED
             WindowInsetsCompat.CONSUMED
         }
 

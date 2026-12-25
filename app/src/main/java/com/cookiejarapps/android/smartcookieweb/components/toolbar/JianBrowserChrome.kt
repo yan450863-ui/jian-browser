@@ -808,10 +808,10 @@ class JianBrowserChrome(
 
     private fun snifferTool(tab: TabSessionState?, enabled: Boolean, keepOpen: Boolean): JianToolPanel.Tool {
         val active = context.components.mediaSniffer.enabled.value
-        return JianToolPanel.Tool("web-video", if (active) "视频嗅探开" else "视频嗅探关",
+        return JianToolPanel.Tool("web-video", "视频嗅探",
             if (active) R.drawable.jian_chrome_sniffer_on else R.drawable.jian_chrome_sniffer_off,
             enabled = enabled && tab != null && video != null && MediaSniffer.canOpen(tab),
-            selected = active, toggle = true, keepOpenOnToggle = keepOpen, layoutLabel = "视频嗅探关",
+            selected = active, toggle = true, keepOpenOnToggle = keepOpen, layoutLabel = "视频嗅探",
             longAction = if (active) ({ video?.open() }) else null,
             longActionLabel = R.string.jian_view_resources) { video?.toggle(showFeedback = !keepOpen) }
     }
@@ -830,19 +830,19 @@ class JianBrowserChrome(
         val preferences = UserPreferences(context)
         val night = JianNightMode.dark(context)
         val quick = if (sessionId != null || activity == null) emptyList() else listOfNotNull(
-            JianToolPanel.Tool("safety", if (preferences.safetyMode) "安全模式开" else "安全模式关",
+            JianToolPanel.Tool("safety", "安全模式",
                 if (preferences.safetyMode) R.drawable.jian_chrome_safety_on else R.drawable.jian_chrome_safety_off,
                 selected = preferences.safetyMode, toggle = true, keepOpenOnToggle = true,
-                layoutLabel = "安全模式关", longAction = ::explainSafety,
+                layoutLabel = "安全模式", longAction = ::explainSafety,
                 longActionLabel = R.string.jian_site_information) {
                 val active = !preferences.safetyMode
                 context.components.setSafetyMode(active)
                 if (webpage) interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Reload(false))
                 if (active) Toast.makeText(context, "安全模式已开，限制脚本和外部唤起。其他页面请刷新，视频和登录可能受影响", Toast.LENGTH_LONG).show()
             },
-            JianToolPanel.Tool("night", if (night) "夜间开" else "夜间关",
+            JianToolPanel.Tool("night", "夜间模式",
                 if (night) R.drawable.jian_chrome_night_active else R.drawable.jian_chrome_sun,
-                selected = night, toggle = true, layoutLabel = "夜间关",
+                selected = night, toggle = true, layoutLabel = "夜间模式",
                 longActionLabel = R.string.jian_night_settings, longAction = { JianNightMode.show(context) }) {
                 JianNightMode.choose(context, if (night) ThemeChoice.LIGHT else ThemeChoice.DARK)
             },
@@ -855,12 +855,12 @@ class JianBrowserChrome(
                 }
             },
             snifferTool(tab, enabled = true, keepOpen = true),
-            JianToolPanel.Tool("block-ads", if (adsEnabled) "广告拦截开" else "广告拦截关",
+            JianToolPanel.Tool("block-ads", "广告拦截",
                 if (adsEnabled) R.drawable.jian_chrome_adblock_on else R.drawable.jian_chrome_adblock_off,
                 enabled = !privateMode && webpage && tab?.readerState?.active == false,
                 longAction = { JianScriptTools.open(context, JianAddon.BlockAds) },
                 selected = adsEnabled, toggle = true, keepOpenOnToggle = true,
-                layoutLabel = "广告拦截关", longActionLabel = R.string.jian_addon_options) { toggleAdBlocking() },
+                layoutLabel = "广告拦截", longActionLabel = R.string.jian_addon_options) { toggleAdBlocking() },
             item("find", R.string.jian_browser_find, R.drawable.jian_chrome_search,
                 ToolbarMenu.Item.FindInPage).copy(enabled = webpage),
             item("share", R.string.jian_browser_share, R.drawable.jian_chrome_share,
@@ -912,10 +912,10 @@ class JianBrowserChrome(
                 enabled = webpage) { showToolbox() },
             JianToolPanel.Tool("spaces", context.getString(R.string.jian_spaces), R.drawable.jian_chrome_spaces,
                 enabled = activity != null && sessionId == null && !privateMode) { activity?.showBrowseSpaces() },
-            JianToolPanel.Tool("private", if (privateMode) "无痕开" else "无痕关",
+            JianToolPanel.Tool("private", "无痕浏览",
                 if (privateMode) R.drawable.jian_chrome_private_on else R.drawable.jian_chrome_private_off,
                 enabled = activity != null && sessionId == null, selected = privateMode, toggle = true,
-                layoutLabel = "无痕关") {
+                layoutLabel = "无痕浏览") {
                 activity?.toggleJianPrivateMode()
             },
             offlineCollectionTool(tab),

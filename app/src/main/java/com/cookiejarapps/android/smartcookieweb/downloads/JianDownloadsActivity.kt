@@ -289,10 +289,10 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     }
 
     private fun select(ids: Set<String>) {
+        val active = ids.isNotEmpty()
         val changed = selected.toSet()
         selected.clear()
         selected.addAll(ids)
-        val active = ids.isNotEmpty()
         heading.isVisible = !active
         selection.isVisible = active
         strip.isVisible = !active
@@ -309,8 +309,8 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             })
         }
         (actionStrip.parent as View).isVisible = active && actionStrip.childCount > 0
-        (selection.getChildAt(3) as TextView).text = if (ids.size == rows.itemCount) "取消全选" else "全选"
-        (selection.getChildAt(1) as TextView).text = "已选 ${ids.size}"
+        (selection.getChildAt(3) as TextView).text = if (ids.isNotEmpty() && ids.size == rows.itemCount) "取消全选" else "全选"
+        (selection.getChildAt(1) as TextView).text = "已选 ${ids.size} / ${rows.itemCount}"
         if (active) WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())
         rows.currentList.forEachIndexed { i, row ->
             if (changed.isEmpty() != ids.isEmpty() || (row.id in changed) != (row.id in ids)) rows.notifyItemChanged(i)
@@ -808,13 +808,13 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 setPaddingRelative(0, 0, dp(2), 0)
             }
             layout.addView(badge, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(12) })
-            text.addView(name)
-            text.addView(source)
             text.addView(LinearLayout(this@JianDownloadsActivity).apply {
-                gravity = Gravity.BOTTOM
-                addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(time)
+                gravity = Gravity.CENTER_VERTICAL
+                addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(time, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
             })
+            text.addView(source)
+            text.addView(details)
             text.addView(speed)
             layout.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             layout.addView(transfer, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -854,6 +854,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             })
             holder.badge.imageTintList = ColorStateList.valueOf(getColor(if (checked) R.color.jian_browser_focus else R.color.jian_browser_muted))
 
+            holder.name.setTextColor(getColor(if (checked) R.color.jian_browser_focus else R.color.jian_browser_ink))
             holder.name.text = name
             holder.name.contentDescription = description
             holder.source.text = source
@@ -879,7 +880,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 holder.transfer.setOnClickListener(null)
             }
             holder.layout.isSelected = checked
-            holder.layout.setBackgroundColor(if (checked) getColor(R.color.jian_browser_address) else android.graphics.Color.TRANSPARENT)
+            holder.layout.setBackgroundColor(if (checked) androidx.core.graphics.ColorUtils.setAlphaComponent(getColor(R.color.jian_browser_focus), 48) else android.graphics.Color.TRANSPARENT)
             holder.layout.setOnLongClickListener { toggle(row.id); true }
             holder.layout.setOnClickListener {
                 when {
@@ -923,7 +924,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             val duration = metrics?.let {
                 if (it.elapsed < 1000) "<1秒" else android.text.format.DateUtils.formatElapsedTime(it.elapsed / 1000)
             }
-            holder.details.text = listOfNotNull(percent, size, status).joinToString("  ·  ")
+            holder.details.text = when {
+                row.status == Status.FAILED -> status
+                finished -> listOfNotNull(size, status).joinToString("  ·  ")
+                else -> listOfNotNull(percent, size, status).joinToString("  ·  ")
+            }
             holder.time.text = duration?.let { "耗时 $it" } ?: java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(row.created))
             holder.time.contentDescription = if (duration != null) "耗时 $duration" else "任务创建时间 ${holder.time.text}"
             val now = android.os.SystemClock.elapsedRealtime()
