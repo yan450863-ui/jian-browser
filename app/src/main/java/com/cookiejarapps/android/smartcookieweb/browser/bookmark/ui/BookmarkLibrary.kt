@@ -64,12 +64,23 @@ internal object BookmarkLibrary {
         fun match(value: String) = rules.entries.firstOrNull { it.value.containsMatchIn(value) }?.key
         return match(text) ?: match(uri.path.orEmpty()) ?: match(folder.orEmpty()) ?: "其他"
     }
-    private fun dir(c: Context) = File(c.cacheDir, "bookmark-previews")
+    // Previews are part of the bookmark library, so keep them outside Android's evictable cache.
+    private fun dir(c: Context) = File(c.filesDir, "bookmark-previews")
+    private fun legacyDir(c: Context) = File(c.cacheDir, "bookmark-previews")
     private fun file(c: Context, url: String) = File(dir(c), key(url) + ".jpg")
-    fun load(c: Context, url: String): Bitmap? = runCatching { BitmapFactory.decodeFile(file(c,url).takeIf { it.isFile }?.path ?: return null) }.getOrNull()
+    private fun existingFile(c: Context, url: String): File? = file(c, url).takeIf { it.isFile }
+        ?: File(legacyDir(c), key(url) + ".jpg").takeIf { it.isFile }
+    fun load(c: Context, url: String): Bitmap? = runCatching {
+        val cached = existingFile(c, url) ?: return null
+        if (cached.parentFile == legacyDir(c)) {
+            file(c, url).parentFile?.mkdirs()
+            runCatching { cached.copyTo(file(c, url), overwrite = false) }
+        }
+        BitmapFactory.decodeFile(cached.path)
+    }.getOrNull()
     /** Check cached previews on an IO dispatcher; decode only a small sample. */
     fun hasPreview(c: Context, url: String): Boolean = runCatching {
-        val cached = file(c,url)
+        val cached = existingFile(c,url) ?: return false
         if (!completePreviewJpeg(cached)) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(cached.path, bounds)
@@ -94,7 +105,7 @@ internal object BookmarkLibrary {
                     if (!tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG,82,it) } || !tmp.renameTo(dst)) return false
                 } finally { tmp.delete() }
             }
-            dir(c).listFiles()?.sortedByDescending { it.lastModified() }?.drop(180)?.forEach { it.delete() }
+            File(legacyDir(c), dst.name).delete()
             true
         }.getOrDefault(false)
     }
@@ -107,6 +118,8 @@ internal object BookmarkLibrary {
             if (kept.isEmpty()) edit.remove(id) else edit.putString(id,kept.joinToString(","))
         }
         edit.apply()
-        dir(c).listFiles()?.filter { it.lastModified() >= cutoff }?.forEach { it.delete() }
+        listOf(dir(c), legacyDir(c)).forEach { folder ->
+            folder.listFiles()?.filter { it.lastModified() >= cutoff }?.forEach { it.delete() }
+        }
     }
 }
