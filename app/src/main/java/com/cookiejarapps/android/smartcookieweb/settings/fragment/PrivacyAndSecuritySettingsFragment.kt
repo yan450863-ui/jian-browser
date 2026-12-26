@@ -123,11 +123,11 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 progress.show()
                 viewLifecycleOwner.lifecycleScope.launch {
                     val completed = try {
-                        withContext(Dispatchers.IO) {
+                        val previewsCleared = withContext(Dispatchers.IO) {
                             com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(appContext, cutoff)
                         }
                         components.historyStorage.deleteVisitsSince(cutoff)
-                        true
+                        previewsCleared
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (_: Exception) { false }
                     finally { progress.dismiss() }

@@ -140,7 +140,7 @@ internal object BookmarkLibrary {
             true
         }.getOrDefault(false)
     }
-    @Synchronized fun clearSince(c: Context, cutoff: Long) {
+    @Synchronized fun clearSince(c: Context, cutoff: Long): Boolean {
         generation++
         val p = prefs(c)
         val edit = p.edit()
@@ -149,8 +149,18 @@ internal object BookmarkLibrary {
             if (kept.isEmpty()) edit.remove(id) else edit.putString(id,kept.joinToString(","))
         }
         edit.apply()
-        listOf(dir(c), legacyDir(c), iconDir(c)).forEach { folder ->
-            folder.listFiles()?.filter { it.lastModified() >= cutoff }?.forEach { it.delete() }
+        var cleared = true
+        for (folder in listOf(dir(c), legacyDir(c), iconDir(c))) {
+            if (!folder.exists()) continue
+            val files = folder.listFiles()
+            if (files == null) {
+                cleared = false
+                continue
+            }
+            for (file in files) {
+                if (file.lastModified() >= cutoff && !file.delete() && file.exists()) cleared = false
+            }
         }
+        return cleared
     }
 }

@@ -219,6 +219,11 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     internal suspend fun removeAndSave(folder: BookmarkFolderItem, item: BookmarkItem): Boolean =
         saveFolderChange(folder) { it.remove(item) }
 
+    internal suspend fun clearAndSave(): Boolean = saveFolderChange(root) {
+        it.clear()
+        true
+    }
+
     internal fun moveAndSave(from: BookmarkFolderItem, to: BookmarkFolderItem, item: BookmarkItem): Boolean {
         if (savingFolder) return false
         if (!containsFolder(from) || !containsFolder(to)) return false

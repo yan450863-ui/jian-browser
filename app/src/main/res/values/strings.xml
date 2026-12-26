@@ -136,6 +136,10 @@
   <string name="jian_settings_exported">设置已导出</string>
   <string name="jian_settings_export_failed">设置导出失败，未生成可用备份</string>
   <string name="jian_settings_import_failed">设置备份导入失败，现有设置未修改</string>
+  <string name="jian_settings_busy">正在处理设置…</string>
+  <string name="jian_bookmarks_partial_cleanup">书签已清空，部分图片或置顶记录未能清除</string>
+  <string name="jian_settings_write_failed">未能保存设置，请检查存储空间后重试</string>
+  <string name="jian_settings_large">设置备份超过 8 MB，无法处理</string>
 
   <string name="mozac_reader_view_description">Enable Reader View</string>
   <string name="mozac_reader_view_description_selected">Disable Reader View</string>
