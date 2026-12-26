@@ -1,5 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { Library, stamp, saveFile, saveDestination } from './Library';
 import { isWebUrl, canRetain } from './Address';
@@ -65,7 +66,9 @@ export class Downloads {
   }
 
   supportsFolder(): boolean {
-    return canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection');
+    // Some phone images advertise FolderSelection but their document provider rejects it.
+    return ['2in1', 'pc'].includes(deviceInfo.deviceType) &&
+      canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection');
   }
 
   async chooseFolder(): Promise<boolean> {

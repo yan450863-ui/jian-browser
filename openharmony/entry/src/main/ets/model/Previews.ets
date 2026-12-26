@@ -29,6 +29,12 @@ async function encode(map: image.PixelMap, format: string, limit: number): Promi
 }
 
 export async function picture(snapshot: image.PixelMap, icon: image.PixelMap | undefined): Promise<Picture> {
+  const length = snapshot.getPixelBytesNumber();
+  if (length < 4 || length > 4194304) { throw new Error('bad frame'); }
+  const pixels = new ArrayBuffer(length);
+  await snapshot.readPixelsToBuffer(pixels);
+  const words = new Uint32Array(pixels, 0, Math.floor(length / 4));
+  if (!words.some((pixel: number) => pixel !== words[0])) { throw new Error('empty frame'); }
   const thumbnail = await encode(snapshot, 'image/jpeg', 98304);
   const badge = icon ? await encode(icon, 'image/png', 16384).catch(() => '') : '';
   return { thumbnail: thumbnail, icon: badge, time: Date.now() };

@@ -581,7 +581,8 @@ struct Index {
     }
   }
 
-  private async capturePicture(tab: Page, address: string, version: number, epoch: number): Promise<void> {
+  private async capturePicture(tab: Page, address: string, version: number, epoch: number,
+    retry: boolean = true): Promise<void> {
     const ready = (): boolean => this.inForeground && !this.safety && !tab.incognito && this.settings.history &&
       this.current.id === tab.id && this.webReady() && tab.address === address && tab.progress === 100 &&
       version === tab.generation && epoch === this.previews.generation && this.allowScripts(tab);
@@ -591,15 +592,26 @@ struct Index {
       const result = await tab.controller.runJavaScript(
         "!!document.body && !document.querySelector('input[type=password],input[autocomplete^=cc-],textarea:focus,input:focus,[contenteditable=true]:focus') && !Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).some(e=>e.value && e.value!==e.defaultValue)");
       if (decodeResult(result) !== 'true' || !ready() || tab.controller.getUrl() !== address) { return; }
+      // The compositor can reject the first request without invoking its callback.
+      let expired = false;
+      let captured = false;
+      if (retry) {
+        setTimeout(() => {
+          if (captured || !ready()) { return; }
+          expired = true;
+          this.capturePicture(tab, address, version, epoch, false);
+        }, 1800);
+      }
       tab.controller.webPageSnapshot({ size: { width: 300, height: 172 } }, async (error, result) => {
         const map = result?.imagePixelMap;
         if (!map) { return; }
         try {
-          if (error || !result.status || !ready() || tab.controller.getUrl() !== address) { return; }
+          if (expired || error || !result.status || !ready() || tab.controller.getUrl() !== address) { return; }
           let icon: image.PixelMap | undefined = undefined;
           try { icon = tab.controller.getFavicon(); } catch {}
           const value = await picture(map, icon);
-          if (!ready() || !value.thumbnail || tab.controller.getUrl() !== address) { return; }
+          if (expired || !ready() || !value.thumbnail || tab.controller.getUrl() !== address) { return; }
+          captured = true;
           this.previews.remember(address, value);
           if (this.favorites.some((item: Link) => item.url === address)) { await this.previews.save(address); }
           this.pictureVersion++;
@@ -1440,7 +1452,7 @@ struct Index {
       this.put('visits', JSON.stringify(this.visits));
       const version = tab.generation;
       const epoch = this.previews.generation;
-      setTimeout(() => this.capturePicture(tab, address, version, epoch), 650);
+      setTimeout(() => this.capturePicture(tab, address, version, epoch), 1200);
     }
     if (this.collecting === tab.id && !tab.home && this.current.id === tab.id &&
       this.inForeground && this.pack === collectionSite(address) && (canRetain(address) || isLocalPage(address))) {
@@ -3636,7 +3648,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.11.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.11.1  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3732,7 +3744,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.11.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.11.1').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')
