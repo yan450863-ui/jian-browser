@@ -12,7 +12,10 @@ function fixture(replyOverride) {
     return {
       nodeType:1, localName:name, attrs:attributes, childNodes:children, children, hidden:false,
       textContent:"", disabled:false, getAttribute(key){return this.attrs[key] || null;},
-      append(child){this.children.push(child);}, replaceChildren(...children){this.children=children;},
+      append(...items){this.children.push(...items);}, replaceChildren(...children){this.children=children;},
+      get childElementCount(){return this.children.filter(child => child.nodeType === 1).length;},
+      setAttribute(key, value){this.attrs[key]=value;}, removeAttribute(key){delete this.attrs[key];},
+      hasAttribute(key){return key in this.attrs;},
       addEventListener(name,fn){this[name]=fn;},
       querySelectorAll(){return [];},
     };
@@ -75,6 +78,22 @@ test("saved links navigate in the same tab; no page-owned mode or update buttons
   assert.equal(f.get("online"),undefined);
   assert.equal(f.get("directory"),undefined);
   assert.equal(f.get("history"),undefined);
+});
+test("local neighbours save position before switching and ignore non-local destinations",async()=>{
+  const local="moz-extension://mock/site.html?pack=1&page=3";
+  const f=fixture(m=>m.action==="read"?{
+    title:"资料",count:3,index:2,article:{title:"第二页",html:"fixture",position:100,revision:"v2",saved:123},
+    previous:{title:"外部",local:"https://docs.test/"},next:{title:"第三页",local}
+  }:null);
+  await flush();
+  const nav=f.get("neighbours");
+  assert.equal(f.get("count").textContent,"2 / 3 页");
+  assert.equal(nav.childElementCount,1);
+  assert.equal(nav.hidden,false);
+  assert.equal(nav.children[0].children[1].textContent,"第三页");
+  await nav.children[0].click({preventDefault(){}});
+  assert.equal(f.sent.at(-1).action,"position");
+  assert.deepEqual(f.navigated,[local]);
 });
 test("missing local page asks before opening original link in same tab",async()=>{
   const f=fixture(m=>m.action==="follow"?{online:"https://docs.test/b"}:null);await flush();

@@ -86,28 +86,66 @@
     const position = Math.max(0, Math.min(10000, Math.round(scrollY / max * 10000)));
     try { await request("position", {revision:article.revision, position}); } catch (_) {}
   }
+  function neighbours(result) {
+    const nav = $("neighbours");
+    for (const [key, label] of [["previous", "上一页"], ["next", "下一页"]]) {
+      const target = result[key];
+      const local = target && localUrl(target.local);
+      if (!local) continue;
+      const link = document.createElement("a");
+      const text = document.createElement("strong");
+      text.textContent = target.title || "离线网页";
+      link.href = local;
+      link.rel = key === "previous" ? "prev" : "next";
+      link.append(label, text);
+      link.addEventListener("click", async e => {
+        e.preventDefault();
+        if (nav.hasAttribute("aria-busy")) return;
+        nav.setAttribute("aria-busy", "true");
+        await savePosition();
+        nav.removeAttribute("aria-busy");
+        location.assign(local);
+      });
+      nav.append(link);
+    }
+    nav.hidden = !nav.childElementCount;
+  }
+
+  let progressFrame = 0;
+  function updateProgress() {
+    if (progressFrame || restoring || !article) return;
+    progressFrame = requestAnimationFrame(() => {
+      progressFrame = 0;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      $("reading").hidden = max <= 0;
+      $("reading").value = max <= 0 ? 0 : Math.round(scrollY * 1000 / max);
+    });
+  }
+
   async function read() {
     try {
       const result = await request("read");
       article = result.article || null;
       $("site-title").textContent = result.title;
       document.title = article ? article.title + " · 离线" : result.title + " · 离线";
-      $("count").textContent = result.count ? result.count + " 页" : "";
+      $("count").textContent = result.count ? (result.index ? result.index + " / " : "") + result.count + " 页" : "";
       if (!article) { status("这个离线网站还没有保存的网页。可点击高级功能键打开目录。"); return; }
       $("title").textContent = article.title;
       $("source").textContent = article.url;
       $("saved").textContent = "保存于 " + new Date(article.saved).toLocaleString();
       renderBody(article.html);
+      neighbours(result);
       $("article").hidden = false;
       status("");
       // Let embedded local image dimensions settle before restoring the saved reading position.
       await Promise.all([...$("content").querySelectorAll("img")].map(img => img.decode().catch(()=>{})));
       const max = document.documentElement.scrollHeight - innerHeight;
       scrollTo(0, Math.max(0,max) * article.position / 10000);
-      requestAnimationFrame(() => { restoring = false; });
+      requestAnimationFrame(() => { restoring = false; updateProgress(); });
     } catch (e) { status(e.message); }
   }
-  addEventListener("scroll", () => { clearTimeout(positionTimer); positionTimer = setTimeout(savePosition, 450); }, {passive:true});
+  addEventListener("resize", updateProgress, {passive:true});
+  addEventListener("scroll", () => { updateProgress(); clearTimeout(positionTimer); positionTimer = setTimeout(savePosition, 450); }, {passive:true});
   addEventListener("pagehide", () => { clearTimeout(positionTimer); void savePosition(); });
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
   read();

@@ -9,6 +9,7 @@
 <script src="site.js" defer></script>
 </head>
 <body>
+<progress id="reading" aria-label="阅读进度" max="1000" value="0" hidden></progress>
 <header>
   <div class="eyebrow">离线模式 <span id="count"></span></div>
   <h1 id="site-title">离线网站</h1>
@@ -20,6 +21,7 @@
     <p id="source" class="meta"></p>
     <p id="saved" class="meta"></p>
     <div id="content" dir="auto"></div>
+    <nav id="neighbours" aria-label="离线网站翻页" hidden></nav>
   </section>
 </main>
 </body></html>

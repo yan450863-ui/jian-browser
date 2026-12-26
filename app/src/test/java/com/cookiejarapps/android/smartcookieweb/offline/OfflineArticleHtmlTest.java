@@ -52,6 +52,14 @@ public class OfflineArticleHtmlTest {
         assertNull(OfflineArticleHtml.sanitize("字".repeat(OfflineArticleHtml.MAX_BYTES / 2)));
     }
 
+    @Test public void matchesNightPaletteWithoutExternalResources() {
+        String html = OfflineArticleHtml.document("夜读", "https://example.test", "<p>正文</p>", true);
+        assertTrue(html.contains("color-scheme:dark"));
+        assertTrue(html.contains("background:var(--paper)"));
+        assertTrue(html.contains("default-src 'none'; img-src data:"));
+        assertFalse(html.contains("<script"));
+    }
+
     @Test public void enclosesDocumentInOfflinePolicyAndEscapesLabels() {
         String html = OfflineArticleHtml.document("Title <strong>", "https://example.test/?q=<b>", "<p>Body</p>");
         assertTrue(html.contains("default-src 'none'; img-src data:"));

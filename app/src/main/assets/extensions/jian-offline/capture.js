@@ -17,7 +17,17 @@
       context.fillStyle = "#fff";
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const data = canvas.toDataURL("image/jpeg", 0.74);
+      let data = canvas.toDataURL("image/jpeg", 0.74);
+      // Keep detailed photos under the existing per-image budget instead of losing them entirely.
+      if (data.length > MAX_IMAGE) {
+        const shrink = Math.min(0.8, Math.sqrt(MAX_IMAGE / data.length) * 0.92);
+        canvas.width = Math.max(1, Math.floor(canvas.width * shrink));
+        canvas.height = Math.max(1, Math.floor(canvas.height * shrink));
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        data = canvas.toDataURL("image/jpeg", 0.66);
+      }
       return data.length <= MAX_IMAGE && data.startsWith("data:image/jpeg;base64,") ? data : "";
     } catch (_) {
       return "";

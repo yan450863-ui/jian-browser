@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.offline
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteException
@@ -78,8 +80,14 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val percentFormat by lazy { NumberFormat.getPercentInstance(resources.configuration.locales[0]) }
 
+    override fun finish() {
+        super.finish()
+        JianFeedback.page(this, closing = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null || android.os.Build.VERSION.SDK_INT >= 34) JianFeedback.page(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(JianChromeStyle.color(context, R.color.jian_browser_surface))
@@ -295,6 +303,7 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
                 val position = offlineReadingRestorePosition(revision, article.entry.position, checkpoint)
                 readerCheckpoint = OfflineReadingCheckpoint(revision, position)
                 val view = OfflineReaderView(this@OfflineLibraryActivity).apply {
+                    setBackgroundColor(context.getColor(R.color.jian_browser_surface))
                     settings.javaScriptEnabled = false
                     settings.domStorageEnabled = false
                     settings.allowFileAccess = false
@@ -323,7 +332,8 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
                 readerRevision = revision
                 statusPanel.isVisible = false
                 root.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                val html = OfflineArticleHtml.document(article.entry.title, article.entry.url, article.html)
+                val html = OfflineArticleHtml.document(article.entry.title, article.entry.url, article.html,
+                    !resources.getBoolean(R.bool.jian_light_bars))
                 view.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                 originalUrl = article.entry.url.takeIf(JianWebAppUrl::browserUrl)
                 openOriginal.isVisible = originalUrl != null
@@ -365,6 +375,7 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
 
     private fun enterPack(pack: OfflineLibrary.Pack) {
         if (reading != null || !canActOnPack(pack)) return
+        JianFeedback.tick(root)
         packId = pack.id
         packTitle = pack.title
         readerBackStack.clear()
@@ -389,6 +400,7 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
             if (targetId == fromId) return@launch
             if (targetId != null) {
                 if (readerBackStack.size >= 32) readerBackStack.removeFirst()
+                JianFeedback.tick(view)
                 readerBackStack.addLast(fromId)
                 closeReader()
                 reading = null
@@ -616,6 +628,17 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
     }
 
     private class OfflineReaderView(context: Context) : WebView(context) {
+        private val progress = android.graphics.Paint().apply { color = context.getColor(R.color.jian_browser_focus) }
+        private val thickness = 2f * resources.displayMetrics.density
+
+        override fun onDrawForeground(canvas: android.graphics.Canvas) {
+            super.onDrawForeground(canvas)
+            val scrollable = scrollableHeight()
+            if (scrollable <= 0) return
+            val fraction = (scrollY.toFloat() / scrollable).coerceIn(0f, 1f)
+            canvas.drawRect(scrollX.toFloat(), scrollY.toFloat(), scrollX + width * fraction, scrollY + thickness, progress)
+        }
+
         fun scrollableHeight(): Int = computeVerticalScrollRange() - computeVerticalScrollExtent()
     }
 
