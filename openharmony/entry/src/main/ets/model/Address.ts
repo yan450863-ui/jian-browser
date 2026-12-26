@@ -61,6 +61,14 @@ export function destination(input: string, engine: number = 0, custom: string = 
   }
 }
 
+// Compare destinations without changing the text a user typed or the URL we open.
+export function suggestionKey(url: string): string {
+  const match = /^(https?:\/\/[^/?#]+)(.*)$/i.exec(url);
+  if (!match) { return url; }
+  const path = match[2];
+  return originOf(match[1]) + (path.startsWith('/') ? path : '/' + path);
+}
+
 export function displayAddress(url: string): string {
   if (isLocalPage(url)) {
     return url === GUIDE ? '沿途 · 去看灯塔' : '沿途 · 林间泛舟';

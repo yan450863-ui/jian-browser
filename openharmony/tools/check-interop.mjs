@@ -19,7 +19,12 @@ const load = name => import(new URL(name, root));
 const { Options, parseSettings, androidSettings, exportAndroid } = await load('Settings.ts');
 const { readAndroidBookmarks, androidBookmarks, bookmarkHtml, parseBookmarks } = await load('Bookmarks.ts');
 const { cleanLink, validSearch } = await load('Personal.ts');
-const { destination, ENGINES } = await load('Address.ts');
+const { destination, ENGINES, suggestionKey } = await load('Address.ts');
+assert.equal(suggestionKey(destination('Example.org')), suggestionKey('https://example.org:443/'));
+assert.equal(suggestionKey('http://example.org:80?q=Ab'), suggestionKey('http://example.org/?q=Ab'));
+assert.notEqual(suggestionKey('http://example.org'), suggestionKey('https://example.org'));
+assert.notEqual(suggestionKey('https://example.org/News'), suggestionKey('https://example.org/news'));
+assert.notEqual(suggestionKey('https://example.org/a'), suggestionKey('https://example.org/a/'));
 const { readFilter, filterTasks } = await load('TransferRows.ets');
 
 const defaults = new Options();
