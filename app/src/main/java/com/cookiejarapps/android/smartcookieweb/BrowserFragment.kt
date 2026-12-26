@@ -46,7 +46,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
                 tabPreview = binding.tabPreview,
                 toolbarLayout = browserToolbarView.view,
                 store = components.store,
-                selectTab = browser::showJianTab,
+                selectTab = browser::selectJianTabFromTouch,
             )
         )
 

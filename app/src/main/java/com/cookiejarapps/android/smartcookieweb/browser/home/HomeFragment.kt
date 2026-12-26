@@ -435,7 +435,7 @@ class HomeFragment : Fragment() {
                 tabPreview = binding.tabPreview,
                 toolbarLayout = binding.jianHomeToolbar,
                 store = components.store,
-                selectTab = browser::showJianTab,
+                selectTab = browser::selectJianTabFromTouch,
             )
         )
 

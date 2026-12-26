@@ -928,9 +928,8 @@ class TabsTrayFragment : BrowserBottomSheet() {
     private fun openTabFromTray(tab: TabSessionState): Boolean {
         if (!canActOnTab(tab)) return false
         val browser = requireActivity() as BrowserActivity
-        if (components.store.state.selectedTabId != tab.id) JianFeedback.tick(binding.tabsTray)
         closeTabsTray()
-        browser.showJianTab(tab.id)
+        browser.selectJianTabFromTouch(tab.id)
         return true
     }
 

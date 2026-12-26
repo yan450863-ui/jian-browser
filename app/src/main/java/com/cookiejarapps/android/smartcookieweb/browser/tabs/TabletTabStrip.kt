@@ -193,7 +193,7 @@ internal class TabletTabStrip(
             title.setCompoundDrawablesRelative(icon, null, null, null)
             title.setOnClickListener {
                 val live = app.store.state.findTab(tab.id) ?: return@setOnClickListener
-                if (live.content.private == browser.isJianPrivateMode && live.id != app.store.state.selectedTabId) browser.showJianTab(live.id)
+                if (live.content.private == browser.isJianPrivateMode && live.id != app.store.state.selectedTabId) browser.selectJianTabFromTouch(live.id)
             }
             close.isVisible = !tab.task
             close.contentDescription = browser.getString(R.string.jian_tabs_close_named, tab.title)

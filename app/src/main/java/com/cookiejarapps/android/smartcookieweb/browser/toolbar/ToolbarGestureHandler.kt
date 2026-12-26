@@ -115,14 +115,15 @@ class ToolbarGestureHandler(
             else -> {
                 // If there is no "next" tab to swipe to in the gesture direction, only do a
                 // partial animation to show that we are at the end of the tab list
+                // Compare in the same precision as translationX for fractional pixel limits.
                 val maxContentHidden = contentLayout.width * OVERSCROLL_HIDE_PERCENT
                 contentLayout.translationX = when (gestureDirection) {
                     GestureDirection.RIGHT_TO_LEFT -> max(
-                        -maxContentHidden.toFloat(),
+                        -maxContentHidden,
                         contentLayout.translationX - distanceX
                     ).coerceAtMost(0f)
                     GestureDirection.LEFT_TO_RIGHT -> min(
-                        maxContentHidden.toFloat(),
+                        maxContentHidden,
                         contentLayout.translationX - distanceX
                     ).coerceAtLeast(0f)
                 }
@@ -255,7 +256,6 @@ class ToolbarGestureHandler(
                     return@doOnEnd
                 }
 
-                JianFeedback.tick(toolbarLayout)
                 selectTab(targetTabId)
                 tabPreview.finishWhenSelected(targetTabId)
             }
@@ -304,7 +304,7 @@ class ToolbarGestureHandler(
          * The percentage of the content view that can be hidden by the tab switching gesture if
          * there is not tab available to switch to
          */
-        private const val OVERSCROLL_HIDE_PERCENT = 0.12
+        private const val OVERSCROLL_HIDE_PERCENT = 0.12f
 
         /**
          * Animation duration when switching to another tab

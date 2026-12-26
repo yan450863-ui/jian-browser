@@ -41,6 +41,7 @@ import com.cookiejarapps.android.smartcookieweb.browser.tabs.canDuplicateTab
 import com.cookiejarapps.android.smartcookieweb.browser.tabs.canReuseDuplicateHistory
 import com.cookiejarapps.android.smartcookieweb.browser.tabs.duplicateSnapshot
 import com.cookiejarapps.android.smartcookieweb.browser.tabs.matchesDuplicateSource
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
 import com.cookiejarapps.android.smartcookieweb.databinding.ActivityMainBinding
 import com.cookiejarapps.android.smartcookieweb.ext.alreadyOnDestination
 import com.cookiejarapps.android.smartcookieweb.ext.components
@@ -591,13 +592,17 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
         return true
     }
 
-    internal fun showJianTab(tabId: String) {
+    internal fun showJianTab(tabId: String) = requestJianTab(tabId, fromTouch = false)
+
+    internal fun selectJianTabFromTouch(tabId: String) = requestJianTab(tabId, fromTouch = true)
+
+    private fun requestJianTab(tabId: String, fromTouch: Boolean) {
         if (jianFloatingTab?.tabId == tabId) jianFloatingTab?.close()
         if (BuildConfig.JIAN_ECOSYSTEM && components.ecosystemPageRead.taskTab.value == tabId) {
             if (taskPreview?.isShowing != true) taskPreview = showTaskPreview(tabId) { showJianTab(tabId) }
             return
         }
-        changeJianTab {
+        changeJianTab(touchSwitch = fromTouch && components.store.state.selectedTabId != tabId) {
             components.tabsUseCases.selectTab(tabId)
             tabId
         }
@@ -662,6 +667,7 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     private fun changeJianTab(
         rememberHomeSource: Boolean = false,
         focusOnAddressBar: Boolean = false,
+        touchSwitch: Boolean = false,
         onOpened: ((Boolean) -> Unit)? = null,
         requestTab: suspend () -> String?,
     ) {
@@ -692,6 +698,10 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
                 return@launch
             }
 
+            // The tray may already be gone. Give feedback only once the store confirms the switch.
+            if (touchSwitch && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                JianFeedback.tick(window.decorView)
+            }
             if (selected.content.private) window.addFlags(FLAG_SECURE)
             if (selected.content.url == "about:homepage") {
                 if (homeSource != null && homeSource.content.private == selected.content.private) {
