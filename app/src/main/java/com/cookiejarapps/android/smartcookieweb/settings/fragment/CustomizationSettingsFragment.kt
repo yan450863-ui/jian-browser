@@ -1,7 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
 import android.app.Activity
-import androidx.appcompat.app.AlertDialog
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.widget.EditText
@@ -12,7 +12,7 @@ import androidx.preference.Preference
 import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import com.cookiejarapps.android.smartcookieweb.R
-import com.cookiejarapps.android.smartcookieweb.ext.components
+import com.cookiejarapps.android.smartcookieweb.settings.websiteAddress
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
 import com.cookiejarapps.android.smartcookieweb.settings.HomepageBackgroundChoice
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -32,33 +32,17 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        getBackgroundImageUri =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    val uri = result.data?.data
-                    // Handle the returned Uri
-                    if (uri != null) {
-                        requireContext().contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                        UserPreferences(requireContext()).homepageBackgroundUrl = uri.toString()
-                        Toast.makeText(
-                            context,
-                            requireContext().resources.getText(R.string.successful),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        UserPreferences(requireContext()).homepageBackgroundChoice =
-                            HomepageBackgroundChoice.NONE.ordinal
-                        Toast.makeText(
-                            context,
-                            requireContext().resources.getText(R.string.failed),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
+        getBackgroundImageUri = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+            val uri = result.data?.data
+            if (uri == null || runCatching {
+                    requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }.isFailure) {
+                Toast.makeText(requireContext(), R.string.failed, Toast.LENGTH_LONG).show()
+                return@registerForActivityResult
             }
+            saveBackground(HomepageBackgroundChoice.GALLERY, uri.toString())
+        }
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, s: String?) {
@@ -172,9 +156,8 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
         clickablePreference(
             preference = requireContext().resources.getString(R.string.key_homepage_background_image),
             onClick = { pickHomepageBackground() },
-            summary = resources.getStringArray(R.array.homepage_background_image_types)[UserPreferences(
-                requireContext()
-            ).homepageBackgroundChoice]
+            summary = resources.getStringArray(R.array.homepage_background_image_types)
+                .getOrNull(UserPreferences(requireContext()).homepageBackgroundChoice)
         )
 
         switchPreference(
@@ -207,75 +190,61 @@ class CustomizationSettingsFragment : BaseSettingsFragment() {
 
     }
 
+    private fun saveBackground(choice: HomepageBackgroundChoice, address: String? = null) {
+        val edit = UserPreferences(requireContext()).preferences.edit()
+            .putInt(UserPreferences.HOMEPAGE_BACKGROUND_CHOICE, choice.ordinal)
+        if (address != null) edit.putString(UserPreferences.HOMEPAGE_BACKGROUND_URL, address)
+        edit.apply()
+        findPreference<Preference>(getString(R.string.key_homepage_background_image))?.summary =
+            resources.getStringArray(R.array.homepage_background_image_types)[choice.ordinal]
+        Toast.makeText(requireContext(), R.string.successful, Toast.LENGTH_SHORT).show()
+    }
+
     private fun pickHomepageBackground() {
-        val startingChoice = UserPreferences(requireContext()).homepageBackgroundChoice
-        val singleItems =
-            resources.getStringArray(R.array.homepage_background_image_types).toMutableList()
-        val checkedItem = UserPreferences(requireContext()).homepageBackgroundChoice
-
+        val preferences = UserPreferences(requireContext())
+        val choices = HomepageBackgroundChoice.entries
+        var selected = choices.getOrNull(preferences.homepageBackgroundChoice) ?: HomepageBackgroundChoice.NONE
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(resources.getString(R.string.homepage_background_image))
-            .setNeutralButton(resources.getString(R.string.cancel)) { _, _ ->
-                UserPreferences(requireContext()).homepageBackgroundChoice = startingChoice
+            .setTitle(R.string.homepage_background_image)
+            .setSingleChoiceItems(R.array.homepage_background_image_types, selected.ordinal) { _, which ->
+                selected = choices[which]
             }
-            .setPositiveButton(resources.getString(R.string.jian_browser_ok)) { _, _ -> }
-            .setSingleChoiceItems(singleItems.toTypedArray(), checkedItem) { _, which ->
-                UserPreferences(requireContext()).homepageBackgroundChoice = which
-                preferenceScreen.findPreference<Preference>(requireContext().resources.getString(R.string.key_homepage_background_image))!!.summary =
-                    singleItems[which]
-                when (which) {
-                    HomepageBackgroundChoice.URL.ordinal -> {
-                        MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(resources.getString(R.string.homepage_background_image))
-                            .setMessage(resources.getString(R.string.url))
-                            .setView(R.layout.dialog_edittext)
-                            .setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialog, _ ->
-                                val editText =
-                                    (dialog as AlertDialog).findViewById<EditText>(R.id.edit_text)
-                                if (editText != null) {
-                                    UserPreferences(requireContext()).homepageBackgroundUrl =
-                                        editText.text.toString()
-                                    Toast.makeText(
-                                        context,
-                                        requireContext().resources.getText(R.string.successful),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } else {
-                                    UserPreferences(requireContext()).homepageBackgroundChoice =
-                                        HomepageBackgroundChoice.NONE.ordinal
-                                    Toast.makeText(
-                                        context,
-                                        requireContext().resources.getText(R.string.failed),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            }
-                            .setNegativeButton(resources.getString(R.string.cancel)) { dialog, _ ->
-                                UserPreferences(requireContext()).homepageBackgroundChoice =
-                                    HomepageBackgroundChoice.NONE.ordinal
-                            }
-                            .show()
-                            .apply {
-                                findViewById<EditText>(R.id.edit_text)?.setText(
-                                    UserPreferences(
-                                        requireContext()
-                                    ).homepageBackgroundUrl
-                                )
-                            }
-                    }
-
-                    HomepageBackgroundChoice.GALLERY.ordinal -> {
-                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.jian_browser_ok) { _, _ ->
+                when (selected) {
+                    HomepageBackgroundChoice.NONE -> saveBackground(selected)
+                    HomepageBackgroundChoice.GALLERY -> getBackgroundImageUri.launch(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "image/*"
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                         }
-                        getBackgroundImageUri.launch(intent)
-                    }
+                    )
+                    HomepageBackgroundChoice.URL -> pickBackgroundUrl(preferences.homepageBackgroundUrl)
                 }
-            }
+            }.show()
+    }
+
+    private fun pickBackgroundUrl(previous: String) {
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.homepage_background_image)
+            .setMessage(R.string.url)
+            .setView(R.layout.dialog_edittext)
+            .setPositiveButton(R.string.jian_browser_ok, null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
+        val input = dialog.findViewById<EditText>(R.id.edit_text) ?: return
+        input.setText(websiteAddress(previous).orEmpty())
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val address = websiteAddress(input.text.toString())
+            if (address == null) {
+                input.error = getString(R.string.jian_homepage_url_invalid)
+                input.requestFocus()
+            } else {
+                saveBackground(HomepageBackgroundChoice.URL, address)
+                dialog.dismiss()
+            }
+        }
     }
 
     private fun pickWebTheme() = com.cookiejarapps.android.smartcookieweb.settings.JianNightMode.show(requireContext())

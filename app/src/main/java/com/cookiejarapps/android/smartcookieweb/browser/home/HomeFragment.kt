@@ -7,6 +7,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.content.res.Configuration
 import android.database.sqlite.SQLiteException
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Rect
@@ -157,107 +158,68 @@ class HomeFragment : Fragment() {
             showShortcutGrid(preferences.shortcutDrawerOpen)
         }
 
-        when(UserPreferences(requireContext()).homepageBackgroundChoice) {
-            HomepageBackgroundChoice.URL.ordinal -> {
-                val url = UserPreferences(requireContext()).homepageBackgroundUrl
-                if(url != ""){
-                    val fullUrl = if(url.startsWith("http")) url else "https://$url"
-                    val request = Request(fullUrl)
-                    val client = HttpURLConnectionClient()
-
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val bitmap = try {
-                            val response = client.fetch(request)
-                            response.use { it.body.useStream { stream -> BitmapFactory.decodeStream(stream) } }
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (_: Exception) {
-                            null
-                        }
-                        withContext(Dispatchers.Main.immediate) {
-                            if (_binding?.root === view && bitmap != null) {
-                                val customBackground = object : BitmapDrawable(resources, bitmap) {
-                                    override fun draw(canvas: Canvas) {
-                                        val width = bounds.width()
-                                        val height = bounds.height()
-                                        val bitmapWidth = bitmap.width
-                                        val bitmapHeight = bitmap.height
-
-                                        val scale = maxOf(
-                                            width.toFloat() / bitmapWidth.toFloat(),
-                                            height.toFloat() / bitmapHeight.toFloat()
-                                        )
-
-                                        val scaledWidth = (bitmapWidth * scale).toInt()
-                                        val scaledHeight = (bitmapHeight * scale).toInt()
-
-                                        val left = (width - scaledWidth) / 2
-                                        val top = (height - scaledHeight) / 2
-
-                                        val src = Rect(0, 0, bitmapWidth, bitmapHeight)
-                                        val dst = Rect(left, top, left + scaledWidth, top + scaledHeight)
-
-                                        canvas.drawBitmap(bitmap, src, dst, paint)
-                                    }
-                                }
-
-                                customBackground.gravity = Gravity.CENTER
-                                binding.homeLayout.background = customBackground
-                            }
-                        }
-                    }
-                }
-            }
-            HomepageBackgroundChoice.GALLERY.ordinal -> {
-                val uri = UserPreferences(requireContext()).homepageBackgroundUrl
-                if(uri != ""){
-                    if(activity != null) {
-                        val contentResolver = requireContext().contentResolver
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            val bitmap = try {
-                                val source = Uri.parse(uri)
-                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                                val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 1600)
-                                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                                contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, options) }
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                null
-                            }
-                            withContext(Dispatchers.Main.immediate) {
-                                if (_binding?.root === view && bitmap != null) {
-                                    val customBackground = object : BitmapDrawable(resources, bitmap) {
-                                        override fun draw(canvas: Canvas) {
-                                            val width = bounds.width()
-                                            val height = bounds.height()
-                                            val bitmapWidth = bitmap.width
-                                            val bitmapHeight = bitmap.height
-                                            val scale = maxOf(
-                                                width.toFloat() / bitmapWidth,
-                                                height.toFloat() / bitmapHeight,
-                                            )
-                                            val scaledWidth = (bitmapWidth * scale).toInt()
-                                            val scaledHeight = (bitmapHeight * scale).toInt()
-                                            val left = (width - scaledWidth) / 2
-                                            val top = (height - scaledHeight) / 2
-                                            val src = Rect(0, 0, bitmapWidth, bitmapHeight)
-                                            val dst = Rect(left, top, left + scaledWidth, top + scaledHeight)
-                                            canvas.drawBitmap(bitmap, src, dst, paint)
-                                        }
-                                    }
-                                    customBackground.gravity = Gravity.CENTER
-                                    binding.homeLayout.background = customBackground
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         return view
+    }
+
+    private fun loadBackground() {
+        val context = requireContext().applicationContext
+        val preferences = UserPreferences(context)
+        val choice = HomepageBackgroundChoice.entries.getOrNull(preferences.homepageBackgroundChoice)
+        val address = preferences.homepageBackgroundUrl
+        if (choice == null || choice == HomepageBackgroundChoice.NONE || address.isBlank()) return
+        val target = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+            .coerceIn(1024, 2048)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val image = withContext(Dispatchers.IO) {
+                try {
+                    if (choice == HomepageBackgroundChoice.GALLERY) {
+                        val uri = Uri.parse(address)
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        val options = backgroundOptions(bounds, target) ?: return@withContext null
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    } else {
+                        val request = Request(websiteAddress(address) ?: return@withContext null)
+                        HttpURLConnectionClient().fetch(request).use { response ->
+                            response.body.useStream { stream ->
+                                // Rewind only the header. Never buffer the entire network image.
+                                val input = stream.buffered()
+                                input.mark(2 * 1024 * 1024)
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeStream(input, null, bounds)
+                                val options = backgroundOptions(bounds, target) ?: return@useStream null
+                                input.reset()
+                                BitmapFactory.decodeStream(input, null, options)
+                            }
+                        }
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: return@launch
+            binding.homeLayout.background = centeredBackground(image)
+        }
+    }
+
+    private fun backgroundOptions(bounds: BitmapFactory.Options, target: Int): BitmapFactory.Options? {
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (longest.toLong() > target.toLong() * sample) sample *= 2
+        return BitmapFactory.Options().apply { inSampleSize = sample }
+    }
+
+    private fun centeredBackground(image: Bitmap) = object : BitmapDrawable(resources, image) {
+        override fun draw(canvas: Canvas) {
+            val scale = maxOf(bounds.width().toFloat() / image.width, bounds.height().toFloat() / image.height)
+            val width = (image.width * scale).toInt()
+            val height = (image.height * scale).toInt()
+            val left = bounds.left + (bounds.width() - width) / 2
+            val top = bounds.top + (bounds.height() - height) / 2
+            canvas.drawBitmap(image, null, Rect(left, top, left + width, top + height), paint)
+        }
     }
 
     private fun openShortcut(shortcut: ShortcutEntity) {
@@ -408,6 +370,7 @@ class HomeFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val browser = requireActivity() as BrowserActivity
 
+        loadBackground()
         if (binding.shortcutHeader.isVisible) loadShortcuts()
         tabletTabs = TabletTabStrip(browser, binding.gestureLayout, binding.homeLayout, viewLifecycleOwner)
         setupHomeSearch()
