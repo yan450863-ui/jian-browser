@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../../app/src/main/assets/extensions/jian-offline/site.js"), "utf8");
 // Mock only the DOM and Gecko native transport. Execute the actual viewer script.
 function fixture(replyOverride) {
-  const elements = new Map(), sent = [], navigated = [], listeners = [], callbacks = [];
+  const elements = new Map(), sent = [], navigated = [], listeners = [], callbacks = [], events = {};
   const text = value => ({nodeType:3,textContent:value});
   function node(name, attributes={}, children=[]) {
     return {
@@ -40,7 +40,7 @@ function fixture(replyOverride) {
   const context = vm.createContext({
     document,location,Node:{TEXT_NODE:3,ELEMENT_NODE:1},URL,URLSearchParams,Date,Error,Map,Set,Promise,
     innerHeight:500,scrollY:0,scrollTo(){},requestAnimationFrame(fn){fn();},setTimeout,clearTimeout,
-    confirm(){return true;},addEventListener(){},history:{back(){navigated.push("back")},forward(){navigated.push("forward")}},
+    confirm(){return true;},addEventListener(name,fn){events[name]=fn;},history:{back(){navigated.push("back")},forward(){navigated.push("forward")}},
     browser:{runtime:{connectNative(name){
       assert.equal(name,"jianOfflineSite");
       return {onMessage:{addListener(fn){listeners.push(fn)}},onDisconnect:{addListener(fn){callbacks.push(fn)}},
@@ -55,9 +55,23 @@ function fixture(replyOverride) {
     }}}
   });
   vm.runInContext(source,context);
-  return {elements,sent,navigated,get:id=>elements.get(id)};
+  return {elements,sent,navigated,context,events,get:id=>elements.get(id)};
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test("scroll end and early background save the latest position once per location",async()=>{
+  const f=fixture(); await flush();
+  f.context.scrollY=125;
+  f.events.scroll();
+  f.events.scrollend();
+  f.context.scrollY=350;
+  f.events.scroll();
+  f.context.document.hidden=true;
+  f.events.visibilitychange();
+  f.events.pagehide();
+  await flush();
+  const writes=f.sent.filter(m=>m.action==="position");
+  assert.deepEqual(writes.map(m=>[m.articleId,m.revision,m.position]),[["1","123",2500],["1","123",7000]]);
+});
 test("viewer renders saved content and rejects active or remote HTML",async()=>{
   const f=fixture(); await flush();
   assert.equal(f.get("site-title").textContent,"测试网站");

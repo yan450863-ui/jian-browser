@@ -79,12 +79,20 @@
     for (const node of template.content.childNodes) copy(node, frag);
     $("content").replaceChildren(frag);
   }
-  async function savePosition() {
+  let lastPosition = null, saving = null;
+  function savePosition() {
+    clearTimeout(positionTimer);
     if (!article || restoring) return;
     const max = document.documentElement.scrollHeight - innerHeight;
     if (max <= 0) return;
     const position = Math.max(0, Math.min(10000, Math.round(scrollY / max * 10000)));
-    try { await request("position", {revision:article.revision, position}); } catch (_) {}
+    // scrollend, visibilitychange and pagehide can all describe the same scroll.
+    if (position === lastPosition) return saving;
+    lastPosition = position;
+    const write = request("position", {articleId:article.id, revision:article.revision, position})
+      .catch(() => { if (saving === write) lastPosition = null; });
+    saving = write;
+    return write;
   }
   function neighbours(result) {
     const nav = $("neighbours");
@@ -145,8 +153,15 @@
     } catch (e) { status(e.message); }
   }
   addEventListener("resize", updateProgress, {passive:true});
-  addEventListener("scroll", () => { updateProgress(); clearTimeout(positionTimer); positionTimer = setTimeout(savePosition, 450); }, {passive:true});
-  addEventListener("pagehide", () => { clearTimeout(positionTimer); void savePosition(); });
+  addEventListener("scroll", () => {
+    if (restoring) return;
+    updateProgress();
+    clearTimeout(positionTimer);
+    positionTimer = setTimeout(savePosition, 250);
+  }, {passive:true});
+  addEventListener("scrollend", savePosition, {passive:true});
+  addEventListener("visibilitychange", () => { if (document.hidden) savePosition(); });
+  addEventListener("pagehide", savePosition);
   addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
   read();
 })();

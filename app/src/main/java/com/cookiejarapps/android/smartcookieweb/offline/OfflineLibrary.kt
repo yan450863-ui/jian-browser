@@ -299,9 +299,12 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
         }
     }
 
-    suspend fun savePosition(id: Long, revision: Long, position: Int) = withContext(readingIo) {
+    suspend fun savePosition(id: Long, revision: Long, position: Int, packId: Long? = null) = withContext(readingIo) {
         val update = ContentValues().apply { put("reading_position", position) }
-        writableDatabase.update("article", update, ARTICLE_REVISION_MATCH, arrayOf(id.toString(), revision.toString()))
+        val match = if (packId == null) ARTICLE_REVISION_MATCH else
+            "$ARTICLE_REVISION_MATCH AND EXISTS (SELECT 1 FROM offline_pack_page WHERE pack_id = ? AND article_id = article.id)"
+        val args = arrayOf(id.toString(), revision.toString())
+        writableDatabase.update("article", update, match, if (packId == null) args else args + packId.toString())
     }
 
     suspend fun delete(entry: Entry): Boolean = withContext(Dispatchers.IO) {

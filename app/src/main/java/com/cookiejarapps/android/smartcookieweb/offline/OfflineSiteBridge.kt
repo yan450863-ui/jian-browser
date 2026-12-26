@@ -346,10 +346,16 @@ internal class OfflineSiteBridge(
     }
 
     private suspend fun position(route: Route, data: JSONObject): JSONObject {
-        val entry = resolve(route)?.entry ?: return JSONObject()
+        // An explicit page is already identified by the verified sender URL. Avoid reloading
+        // a full article or its whole directory for each scroll. Check membership on write.
+        val id = route.articleId ?: resolve(route)?.entry?.id
+        val article = data.optString("articleId").toLongOrNull()
         val revision = data.optString("revision").toLongOrNull()
         val value = data.optInt("position", -1)
-        if (revision == entry.revision && value in 0..10000) library.savePosition(entry.id, entry.revision, value)
+        if (id == null || article != id || revision == null || value !in 0..10000 ||
+            library.savePosition(id, revision, value, route.packId) != 1) {
+            return JSONObject().put("error", "离线网页已变化，未保存进度")
+        }
         return JSONObject()
     }
 
