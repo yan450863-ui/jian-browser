@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
-/** 2.54 wrote unescaped quoted text separated by '='. Never guess a type from the value. */
+import com.squareup.moshi.JsonReader
+import com.squareup.moshi.JsonReader.Token
+import com.squareup.moshi.JsonWriter
+import okio.Buffer
+
 internal object BackupSettings {
     fun typeFor(key: String): String? = when (key) {
         "save_bookmark_folder_id" -> "long"
@@ -21,6 +25,125 @@ internal object BackupSettings {
         else -> null
     }
 
+    fun encode(settings: Map<String, *>): String {
+        val buffer = Buffer()
+        JsonWriter.of(buffer).use { writer ->
+            writer.beginObject().name("format").value(2L).name("values").beginObject()
+            for ((key, value) in settings) {
+                val type = when (value) {
+                    is Boolean -> "boolean"
+                    is Int -> "int"
+                    is Long -> "long"
+                    is Float -> "float"
+                    is String -> "string"
+                    is Set<*> -> "string_set"
+                    else -> error("Unsupported preference")
+                }
+                require(typeFor(key)?.let { it == type } != false)
+                writer.name(key).beginObject().name("type").value(type).name("value")
+                when (value) {
+                    is Set<*> -> {
+                        writer.beginArray()
+                        for (member in value) {
+                            require(member is String)
+                            writer.value(member)
+                        }
+                        writer.endArray()
+                    }
+                    is Boolean -> writer.value(value)
+                    is Number -> writer.value(value)
+                    is String -> writer.value(value)
+                }
+                writer.endObject()
+            }
+            writer.endObject().endObject()
+        }
+        return buffer.readUtf8()
+    }
+
+    fun decode(document: String): Map<String, Any> {
+        val text = document.removePrefix("\uFEFF").trim()
+        if (isLegacy(text)) return readLegacy(text)
+        val result = linkedMapOf<String, Any>()
+        JsonReader.of(Buffer().writeUtf8(text)).use { reader ->
+            var formatSeen = false
+            var valuesSeen = false
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "format" -> {
+                        require(!formatSeen && reader.peek() == Token.NUMBER && reader.nextString() == "2")
+                        formatSeen = true
+                    }
+                    "values" -> {
+                        require(!valuesSeen)
+                        valuesSeen = true
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            val key = reader.nextName()
+                            require(key !in result)
+                            result[key] = readEntry(key, reader)
+                        }
+                        reader.endObject()
+                    }
+                    else -> error("Unknown backup field")
+                }
+            }
+            reader.endObject()
+            require(formatSeen && valuesSeen && reader.peek() == Token.END_DOCUMENT)
+        }
+        return result
+    }
+
+    // Read numeric tokens as text so a folder ID never passes through a rounded Double.
+    private fun readEntry(key: String, reader: JsonReader): Any {
+        var type: String? = null
+        var value: Any? = null
+        var numeric = false
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "type" -> {
+                    require(type == null && reader.peek() == Token.STRING)
+                    type = reader.nextString()
+                }
+                "value" -> {
+                    require(value == null)
+                    value = when (reader.peek()) {
+                        Token.BOOLEAN -> reader.nextBoolean()
+                        Token.NUMBER -> reader.nextString().also { numeric = true }
+                        Token.STRING -> reader.nextString()
+                        Token.BEGIN_ARRAY -> {
+                            reader.beginArray()
+                            val members = linkedSetOf<String>()
+                            while (reader.hasNext()) {
+                                require(reader.peek() == Token.STRING)
+                                members.add(reader.nextString())
+                            }
+                            reader.endArray()
+                            members
+                        }
+                        else -> error("Invalid preference value")
+                    }
+                }
+                else -> error("Unknown preference field")
+            }
+        }
+        reader.endObject()
+        val expected = typeFor(key)
+        require(expected == null || type == expected)
+        return when (type) {
+            "int" -> (value as String).toInt()
+            "long" -> (value as String).toLong()
+            "float" -> (value as String).toFloat().also { require(it.isFinite()) }
+            "string" -> (value as String).also { require(!numeric) }
+            "boolean" -> value as Boolean
+            "string_set" -> value as Set<*>
+            else -> error("Unsupported preference type")
+        }
+    }
+
+    // 2.54 wrote unescaped quoted text separated by '='. Never guess a type from the value.
     private val tabId = Regex("[A-Za-z0-9_-]+")
     private val entry = Regex(""""([a-z0-9_]+)"="([^"]*)"""")
 
