@@ -24,6 +24,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     val file = File(context.getDir("bookmarks", Context.MODE_PRIVATE), "bookmarks.dat")
     var root = BookmarkFolderItem(null, null, -1)
         private set
+    private var storageReady = false
     private var revision = 0L
     private var siteIndex = ArrayList<BookmarkSiteItem>()
     private val siteComparator: Comparator<BookmarkSiteItem> = Comparator { s1, s2 -> s1.url.hashCode().compareTo(s2.url.hashCode()) }
@@ -46,10 +47,14 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     }
 
     fun initialize(): Boolean {
+        storageReady = false
         try {
-            root = readSaved()
-            siteIndex = buildIndex(root)
+            val snapshot = readSaved()
+            val index = buildIndex(snapshot)
+            root = snapshot
+            siteIndex = index
             revision++
+            storageReady = true
             return true
         } catch (e: Exception) {
             Log.d("BookmarkManager", e.toString())
@@ -69,6 +74,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
 
     // Work on a private snapshot. Only the atomic rename and the in-memory swap run on the UI thread.
     internal suspend fun importBookmarks(merge: (BookmarkFolderItem) -> Boolean) {
+        if (!storageReady) return
         val originalRevision = revision
         withContext(Dispatchers.IO) {
             val snapshot = readSaved()
@@ -100,6 +106,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     }
 
     fun save(): Boolean {
+        if (!storageReady) return false
         val directory = file.parentFile ?: return false
         var pending: File? = null
         try {

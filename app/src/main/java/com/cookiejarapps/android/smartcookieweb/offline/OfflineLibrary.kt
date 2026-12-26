@@ -85,6 +85,16 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
                 // A revisit does not overwrite the offline version or its reading progress.
                 if (refresh == null && existing != null) return@withContext Saved.ArticleId(existing)
                 if (refresh != null && existing != refresh.id) return@withContext Saved.PackUnavailable
+                // One article can belong to several packs. Adding a membership is not a refresh.
+                if (refresh == null) {
+                    val shared = db.rawQuery("SELECT id FROM article WHERE url=?", arrayOf(url))
+                        .use { if (it.moveToFirst()) it.getLong(0) else null }
+                    if (shared != null) {
+                        linkPage(db, packId, pageKey, shared)
+                        db.setTransactionSuccessful()
+                        return@withContext Saved.ArticleId(shared)
+                    }
+                }
             }
             val totals = db.rawQuery("SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM article WHERE url != ?", arrayOf(refresh?.url ?: url))
                 .use { rows -> rows.moveToFirst(); rows.getInt(0) to rows.getLong(1) }
@@ -109,17 +119,29 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
                 DatabaseUtils.longForQuery(db, "SELECT id FROM article WHERE url = ?", args)
             }
             if (packId != null && pageKey != null) {
-                val added = System.currentTimeMillis()
-                if (refresh == null) db.insertOrThrow("offline_pack_page", null, ContentValues().apply {
-                    put("pack_id", packId); put("article_id", id); put("page_key", pageKey); put("added", added)
-                })
-                db.update("offline_pack", ContentValues().apply { put("updated", added) }, "id = ?", arrayOf(packId.toString()))
+                if (refresh == null) linkPage(db, packId, pageKey, id)
+                else touchPack(db, packId, System.currentTimeMillis())
             }
             db.setTransactionSuccessful()
             Saved.ArticleId(id)
         } finally {
             db.endTransaction()
         }
+    }
+
+    private fun linkPage(db: SQLiteDatabase, packId: Long, pageKey: String, id: Long) {
+        val added = System.currentTimeMillis()
+        db.insertOrThrow("offline_pack_page", null, ContentValues().apply {
+            put("pack_id", packId)
+            put("article_id", id)
+            put("page_key", pageKey)
+            put("added", added)
+        })
+        touchPack(db, packId, added)
+    }
+
+    private fun touchPack(db: SQLiteDatabase, id: Long, time: Long) {
+        db.update("offline_pack", ContentValues().apply { put("updated", time) }, "id=?", arrayOf(id.toString()))
     }
 
     suspend fun entries(query: String, packId: Long? = null, unpackedOnly: Boolean = false): List<Entry> = withContext(Dispatchers.IO) {

@@ -453,7 +453,12 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
                 val name = input.text.toString().trim()
                 if (name.isBlank() || !canActOnPack(pack)) return@setPositiveButton
                 lifecycleScope.launch {
-                    try { components.offlineLibrary.renamePack(pack.id, name); refresh() }
+                    try {
+                        if (!components.offlineLibrary.renamePack(pack.id, name)) {
+                            Snackbar.make(root, "资料已变化，请在刷新后重试", Snackbar.LENGTH_LONG).show()
+                        }
+                        refresh()
+                    }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { Snackbar.make(root, R.string.jian_offline_save_failed, Snackbar.LENGTH_SHORT).show() }
                 }
@@ -471,7 +476,12 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
             .setPositiveButton(R.string.jian_offline_delete) { _, _ ->
                 if (!canActOnPack(pack) || components.offlinePackCollector.state.value?.pack?.id == pack.id) return@setPositiveButton
                 lifecycleScope.launch {
-                    try { components.offlineLibrary.deletePack(pack.id); refresh() }
+                    try {
+                        if (!components.offlineLibrary.deletePack(pack.id)) {
+                            Snackbar.make(root, "资料已变化，请在刷新后重试", Snackbar.LENGTH_LONG).show()
+                        }
+                        refresh()
+                    }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { Snackbar.make(root, R.string.jian_offline_delete_failed, Snackbar.LENGTH_SHORT).show() }
                 }
@@ -503,7 +513,12 @@ internal class OfflineLibraryActivity : AppCompatActivity() {
                     if (currentPack != null && components.offlinePackCollector.state.value?.pack?.id == currentPack) {
                         Snackbar.make(root, R.string.jian_offline_pack_stop_first, Snackbar.LENGTH_LONG).show()
                     } else if (currentPack != null && canActOnEntry(row)) lifecycleScope.launch {
-                        try { components.offlineLibrary.removeFromPack(currentPack, row); refresh() }
+                        try {
+                            if (!components.offlineLibrary.removeFromPack(currentPack, row)) {
+                                Snackbar.make(root, "资料已变化，请在刷新后重试", Snackbar.LENGTH_LONG).show()
+                            }
+                            refresh()
+                        }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { Snackbar.make(root, R.string.jian_offline_delete_failed, Snackbar.LENGTH_SHORT).show() }
                     }
