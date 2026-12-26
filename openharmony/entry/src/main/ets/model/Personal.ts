@@ -47,6 +47,7 @@ export interface SiteRule {
   noScripts: boolean;
   noImages: boolean;
   noPopups: boolean;
+  blockSensors?: boolean;
   exemptAds: boolean;
 }
 
@@ -54,6 +55,7 @@ export function readSites(raw: string): SiteRule[] {
   const data = JSON.parse(raw) as SiteRule[];
   if (!Array.isArray(data) || data.length > 500 || !data.every((s: SiteRule) =>
     !!s && typeof s.origin === 'string' && !!s.origin && s.origin === originOf(s.origin) &&
+    (s.blockSensors === undefined || typeof s.blockSensors === 'boolean') &&
     [s.noScripts, s.noImages, s.noPopups, s.exemptAds].every((v: boolean) => typeof v === 'boolean'))) {
     throw new Error('invalid site rules');
   }

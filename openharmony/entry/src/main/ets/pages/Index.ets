@@ -3,7 +3,8 @@ import { KeyCode } from '@kit.InputKit';
 import { promptAction } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { preferences } from '@kit.ArkData';
-import { ConfigurationConstant } from '@kit.AbilityKit';
+import { ConfigurationConstant, common } from '@kit.AbilityKit';
+import { AccessRequest, mediaAccess, systemAllows } from '../model/WebsiteAccess';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { util, taskpool } from '@kit.ArkTS';
 import { picker } from '@kit.CoreFileKit';
@@ -72,6 +73,8 @@ class Page {
   opened: number = Date.now();
   parent: number = 0;
   popup: boolean = false;
+  accessingMedia: boolean = false;
+  locationSerial: number = 0;
   active: boolean = false;
   desktop: boolean = false;
   defaultUA: string = '';
@@ -252,6 +255,7 @@ struct Index {
   private inForeground: boolean = true;
   private savingBook: boolean = false;
   private printing: boolean = false;
+  private askingAccess: boolean = false;
   private selectionId: TextMenuItemId = TextMenuItemId.of('jian_translate');
   private downloads: Downloads = new Downloads(this.lib,
     (rows: Transfer[]) => { this.tasks = rows; this.refreshTaskRows(); }, (message: string) => this.toast(message),
@@ -323,6 +327,7 @@ struct Index {
       if (this.start.background === 3) { this.wallpaper = await this.lib.read('wallpaper'); }
     } catch { this.toast('无法读取首页背景'); }
     this.applyTheme();
+    try { webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(false); } catch {}
     try {
       const layout = await this.lib.read('layout');
       if (layout) {
@@ -483,6 +488,7 @@ struct Index {
 
   onPageHide(): void {
     this.inForeground = false;
+    this.pages.forEach((page: Page) => this.stopCapture(page));
     this.resetSwipe();
     this.updateActivePages();
     this.saveTabs();
@@ -965,6 +971,7 @@ struct Index {
   }
 
   private changePage(tab: Page): void {
+    if (tab.id !== this.current.id) { this.stopCapture(this.current); }
     if (tab.id !== this.current.id && !this.panel) { this.takePreview(this.current); }
     this.remember();
     this.open('');
@@ -1021,6 +1028,7 @@ struct Index {
     if (tab.id === this.collecting) {
       this.collecting = 0;
     }
+    this.stopCapture(tab);
     this.remember(tab);
     if (this.settings.history && !tab.incognito && !tab.home && !tab.offlineId && (canRetain(tab.address) || isLocalPage(tab.address))) {
       const item: Link = { title: tab.title || displayAddress(tab.address), url: tab.address };
@@ -1127,6 +1135,7 @@ struct Index {
   private home(): void {
     this.remember();
     this.open('');
+    this.stopCapture(this.current);
     this.current.home = true;
     this.updateActivePages();
     this.saveTabs();
@@ -1325,13 +1334,19 @@ struct Index {
     if (!origin || this.current.incognito) { return; }
     const current = this.sites.find((v: SiteRule) => v.origin === origin);
     const next: SiteRule = { origin: origin, noScripts: !!current?.noScripts, noImages: !!current?.noImages,
-      noPopups: !!current?.noPopups, exemptAds: !!current?.exemptAds };
+      noPopups: !!current?.noPopups, exemptAds: !!current?.exemptAds, blockSensors: !!current?.blockSensors };
     if (field === 0) { next.noScripts = !next.noScripts; }
     if (field === 1) { next.noImages = !next.noImages; }
     if (field === 2) { next.noPopups = !next.noPopups; }
     if (field === 3) { next.exemptAds = !next.exemptAds; }
+    if (field === 5) {
+      next.blockSensors = !next.blockSensors;
+      if (next.blockSensors) {
+        this.pages.forEach((page: Page) => { if (originOf(page.address) === origin) { this.stopCapture(page); } });
+      }
+    }
     const rules = this.sites.filter((entry: SiteRule) => entry.origin !== origin);
-    if (field !== 4 && (next.noScripts || next.noImages || next.noPopups || next.exemptAds)) {
+    if (field !== 4 && (next.noScripts || next.noImages || next.noPopups || next.exemptAds || next.blockSensors)) {
       if (rules.length >= 500) { this.toast('已达 500 个网站上限'); return; }
       rules.unshift(next);
     }
@@ -1347,8 +1362,66 @@ struct Index {
       (rule?.noImages ? '✓ ' : '') + '禁止网络图片',
       (rule?.noPopups ? '✓ ' : '') + '禁止打开弹窗',
       (rule?.exemptAds ? '✓ ' : '') + '不使用基础广告过滤',
-      '恢复全局设置'
+      '恢复全局设置',
+      (rule?.blockSensors ? '✓ ' : '') + '禁止相机、麦克风和位置请求'
     ], (index: number) => this.changeSite(site, index));
+  }
+
+  private stopCapture(tab: Page): void {
+    if (!tab.accessingMedia) { return; }
+    tab.accessingMedia = false;
+    try { tab.controller.closeCamera(); } catch {}
+    try { tab.controller.stopMicrophone(); } catch {}
+  }
+
+  private canRequest(tab: Page, site: string, generation: number): boolean {
+    return !!site && site.startsWith('https://') && this.inForeground && !this.safety && !this.panel &&
+      !tab.incognito && !tab.offlineId && !tab.home && !this.editing && !tab.failed && this.current.id === tab.id &&
+      generation === tab.generation && site === originOf(tab.address) && !this.ruleFor(tab)?.blockSensors;
+  }
+
+  private async askWebsite(tab: Page, origin: string, access: AccessRequest, serial: number = -1): Promise<boolean> {
+    const site = originOf(origin);
+    const generation = tab.generation;
+    if (this.askingAccess || !this.canRequest(tab, site, generation)) { return false; }
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!context) { return false; }
+    this.askingAccess = true;
+    try {
+      const result = await this.getUIContext().getPromptAction().showDialog({
+        title: '允许本次网页请求？',
+        message: site + '\n请求使用' + access.label + '。仅在你信任这个网站时允许。',
+        buttons: [{ text: '拒绝', color: '#64778C' }, { text: '本次允许', color: '#3579BA' }]
+      });
+      if (result.index !== 1 || !this.canRequest(tab, site, generation) ||
+        (serial >= 0 && serial !== tab.locationSerial)) { return false; }
+      const permitted = await systemAllows(context, access);
+      return permitted && this.canRequest(tab, site, generation) && (serial < 0 || serial === tab.locationSerial);
+    } catch { return false; }
+    finally { this.askingAccess = false; }
+  }
+
+  private async requestMedia(tab: Page, request: PermissionRequest): Promise<void> {
+    let resources: string[] = [];
+    let permitted = false;
+    try {
+      resources = request.getAccessibleResource();
+      const access = mediaAccess(resources);
+      if (access) { permitted = await this.askWebsite(tab, request.getOrigin(), access); }
+    } catch { permitted = false; }
+    try {
+      if (permitted) { request.grant(resources); tab.accessingMedia = true; }
+      else { request.deny(); }
+    } catch { /* Navigation may have cancelled the pending request. */ }
+  }
+
+  private async requestLocation(tab: Page, event: OnGeolocationShowEvent): Promise<void> {
+    const serial = ++tab.locationSerial;
+    const access: AccessRequest = { permissions: ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'],
+      label: '精确位置' };
+    const permitted = await this.askWebsite(tab, event.origin, access, serial);
+    if (serial !== tab.locationSerial) { return; }
+    try { event.geolocation.invoke(event.origin, permitted, false); } catch {}
   }
 
   private async exportPdf(): Promise<void> {
@@ -1610,6 +1683,7 @@ struct Index {
         tab.controller.pauseAllMedia();
       } catch {}
     }
+    this.stopCapture(tab);
     this.bindCopy(tab, item, step);
     this.updateActivePages();
     this.loadCopy(tab);
@@ -1845,6 +1919,10 @@ struct Index {
           Visibility.Visible : Visibility.Hidden)
       .javaScriptAccess(this.allowScripts(tab))
       .domStorageAccess(!tab.incognito)
+      .geolocationAccess(!tab.incognito && !this.safety && !this.ruleFor(tab)?.blockSensors)
+      .onPermissionRequest((event) => { if (event) { this.requestMedia(tab, event.request); } })
+      .onGeolocationShow((event) => { if (event) { this.requestLocation(tab, event); } })
+      .onGeolocationHide(() => { tab.locationSerial++; })
       .enableAutoFill(this.settings.systemFill && !this.safety && !tab.incognito && tab.id === this.current.id &&
         !tab.home && !tab.offlineId && !this.panel && this.inForeground && tab.address.startsWith('https://'))
       .fileAccess(false)
@@ -1869,6 +1947,8 @@ struct Index {
       .onContextMenuShow((event) => this.contextMenu(tab, event))
       .onPageBegin((event) => {
         if (event && !tab.offlineId && event.url !== 'about:blank') {
+          this.stopCapture(tab);
+          tab.locationSerial++;
           tab.generation++;
           tab.failed = false;
           tab.address = event.url;
@@ -2813,6 +2893,7 @@ struct Index {
         if (tab.copy) {
           Reader({ data: tab.copy, settings: $settings, initial: tab.offset, offline: true,
             previous: this.adjacent(tab, -1)?.title || '', next: this.adjacent(tab, 1)?.title || '',
+            previousUrl: this.adjacent(tab, -1)?.url || '', nextUrl: this.adjacent(tab, 1)?.url || '',
             jump: (offset: number) => {
               const entry = this.adjacent(tab, offset);
               if (entry) { this.displayCopy(tab, entry); }
@@ -3137,6 +3218,17 @@ struct Index {
     this.saveSettings();
   }
 
+  private clearSite(): void {
+    const origin = originOf(this.current.address);
+    if (!origin || this.current.incognito) { return; }
+    this.confirm('清除 ' + origin + ' 的网页本地存储？不会删除 Cookie、下载或离线文章。', () => {
+      try {
+        webview.WebStorage.deleteOrigin(origin);
+        this.toast('已请求清除本站存储');
+      } catch { this.toast('无法清除此站存储'); }
+    });
+  }
+
   private clearVisits(): void {
     this.confirm('清空普通浏览历史、最近关闭记录和播放进度？', () => {
       this.visits = [];
@@ -3264,6 +3356,7 @@ struct Index {
         this.Switch('允许网页 JavaScript', this.settings.scripts, (v: boolean) => { this.settings.scripts = v; })
         this.Switch('安全模式（本次运行）', this.safety, (v: boolean) => {
           this.safety = v;
+          if (v) { this.pages.forEach((page: Page) => this.stopCapture(page)); }
           this.toast('刷新页面后应用脚本和弹窗限制');
         })
         this.Switch('智能跟踪防护', this.settings.tracking, (v: boolean) => {
@@ -3290,7 +3383,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.8.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.9.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3313,6 +3406,12 @@ struct Index {
             }))
           }.width('100%').backgroundColor(CARD).borderRadius(14)
           Row() {
+            this.Item('清除会话 Cookie', '部分网站可能退出登录，保留持久 Cookie', () => this.confirm('清除普通网页的会话 Cookie？', () => {
+              webview.WebCookieManager.clearSessionCookie().then(() => this.toast('会话 Cookie 已清除'))
+                .catch(() => this.toast('会话 Cookie 清除失败'));
+            }))
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+          Row() {
             this.Item('清除 Cookie 与网站数据', '可能退出已登录的网站', () => this.confirm('将清除普通标签的网站数据，是否继续？', () => {
               try {
                 webview.WebCookieManager.clearAllCookiesSync(false);
@@ -3327,7 +3426,8 @@ struct Index {
           ForEach(this.sites, (rule: SiteRule) => {
             Row() {
               this.Item(rule.origin, (rule.noScripts ? '禁用脚本  ' : '') + (rule.noImages ? '禁用图片  ' : '') +
-                (rule.noPopups ? '禁用弹窗  ' : '') + (rule.exemptAds ? '广告过滤例外' : ''), () => this.siteMenu(rule.origin))
+                (rule.noPopups ? '禁用弹窗  ' : '') + (rule.exemptAds ? '广告过滤例外  ' : '') +
+                (rule.blockSensors ? '禁用设备权限' : ''), () => this.siteMenu(rule.origin))
               this.Action('重置', () => this.changeSite(rule.origin, 4))
             }.width('100%').padding({ right: 8 }).backgroundColor(CARD).borderRadius(14)
           }, (rule: SiteRule) => JSON.stringify(rule))
@@ -3348,12 +3448,18 @@ struct Index {
                 this.Action('添加到首页', () => this.editShortcut(-1, this.current.address, this.current.title))
               }.width('100%')
             }
+            if (this.current.accessingMedia) {
+              this.Action('停止相机和麦克风', () => this.stopCapture(this.current))
+            }
+            if (isWebUrl(this.current.address)) {
+              this.Action('清除此站本地存储', () => this.clearSite())
+            }
             this.Action('保存为 PDF', () => this.exportPdf())
           }
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.8.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.9.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')

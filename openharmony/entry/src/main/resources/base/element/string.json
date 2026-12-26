@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "camera_reason", "value": "供你同意的网页使用相机拍摄或视频通话" },
+    { "name": "mic_reason", "value": "供你同意的网页使用麦克风录音或通话" },
+    { "name": "location_reason", "value": "供你同意的网页获取位置，例如查找附近地点" }
+  ]
+}

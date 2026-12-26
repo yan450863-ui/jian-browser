@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { Article, Link, Options } from '../model/Library';
-import { GUIDE, LAKE, originOf } from '../model/Address';
+import { GUIDE, LAKE, isLocalPage, originOf } from '../model/Address';
 
 const INK: Resource = $r('app.color.ink');
 const MUTED: Resource = $r('app.color.muted');
@@ -19,6 +19,8 @@ export struct Reader {
   @Prop offline: boolean;
   @Prop previous: string = '';
   @Prop next: string = '';
+  @Prop previousUrl: string = '';
+  @Prop nextUrl: string = '';
   @State private percent: number = 0;
   @State private viewport: number = 0;
   @State private contentHeight: number = 0;
@@ -32,6 +34,18 @@ export struct Reader {
   stopped: () => void = () => {};
   private scroller: Scroller = new Scroller();
   private restored: boolean = false;
+
+  private articleText(): string {
+    if (!isLocalPage(this.data.url)) { return this.data.text; }
+    return this.data.text.split('\n').filter((s: string) => {
+      const line = s.trim();
+      return !/^(去看灯塔|林间泛舟|下一篇\s+林间泛舟\s*→|←\s*上一篇\s+去看灯塔)$/.test(line);
+    }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  private related(): Link[] {
+    return this.data.links.filter((item: Link) => item.url !== this.previousUrl && item.url !== this.nextUrl);
+  }
 
   private color(): string {
     return this.settings.paper === 2 ? '#E0E9F3' : '#263C47';
@@ -78,13 +92,13 @@ export struct Reader {
           ForEach(this.data.pictures, (src: string) => {
             Image(src).width('100%').objectFit(ImageFit.Contain).autoResize(true).borderRadius(10)
           }, (src: string, i: number) => i.toString())
-          Text(this.data.text).fontSize(this.settings.font).lineHeight(this.settings.font * 1.84)
+          Text(this.articleText()).fontSize(this.settings.font).lineHeight(this.settings.font * 1.84)
             .fontFamily(this.settings.serif ? 'serif' : 'sans-serif').width('100%')
             .fontColor(this.color()).copyOption(CopyOptions.LocalDevice)
-          if (this.data.links.length > 0) {
+          if (this.related().length > 0) {
             Divider().color('#608198AA')
             Text('相关页面').width('100%').fontColor(this.color()).fontWeight(FontWeight.Bold)
-            ForEach(this.data.links, (link: Link) => {
+            ForEach(this.related(), (link: Link) => {
               Text(link.title).width('100%').fontColor(this.settings.paper === 2 ? '#A3D6FF' : '#255E8F')
                 .fontSize(16).onClick(() => this.follow(link))
             }, (link: Link) => link.url)
@@ -177,6 +191,7 @@ export struct Translator {
       } else {
         Web({ src: this.url, controller: this.controller, incognitoMode: true })
           .domStorageAccess(false).fileAccess(false).enableAutoFill(false).mixedMode(MixedMode.None)
+          .geolocationAccess(false).onPermissionRequest((event) => { if (event) { event.request.deny(); } })
           .onTextSelectionChange((value: string) => { this.selection = value.slice(0, 6000); })
           .onLoadIntercept((e) => {
             if (!e || !e.data.isMainFrame()) {
