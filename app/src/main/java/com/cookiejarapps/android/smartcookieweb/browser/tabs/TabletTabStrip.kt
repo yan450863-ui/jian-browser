@@ -64,10 +64,11 @@ internal class TabletTabStrip(
     private val bar by lazy {
         LinearLayout(browser).apply {
             setPaddingRelative(dp(6), 0, dp(4), 0)
-            addView(list, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(add, dp(48), dp(48))
+            val stripHeight = browser.resources.getDimensionPixelSize(R.dimen.jian_tablet_tab_strip_height)
+            addView(list, LinearLayout.LayoutParams(0, stripHeight, 1f))
+            addView(add, stripHeight, stripHeight)
             addView(JianChromeStyle.icon(browser, R.drawable.jian_chrome_bookmark,
-                browser.getString(R.string.jian_browser_bookmarks), click = browser::openJianBookmarks), dp(48), dp(48))
+                browser.getString(R.string.jian_browser_bookmarks), click = browser::openJianBookmarks), stripHeight, stripHeight)
         }
     }
 
@@ -81,7 +82,7 @@ internal class TabletTabStrip(
     fun updateWindow() {
         val visible = !fullscreen && host.resources.getBoolean(R.bool.jian_wide_window)
         if (visible == (observing != null)) return
-        val height = if (visible) dp(48) else 0
+        val height = if (visible) browser.resources.getDimensionPixelSize(R.dimen.jian_tablet_tab_strip_height) else 0
         val params = contentView.layoutParams as FrameLayout.LayoutParams
         params.topMargin = height
         contentView.layoutParams = params
