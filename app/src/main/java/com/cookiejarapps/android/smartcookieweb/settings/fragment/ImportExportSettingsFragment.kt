@@ -14,6 +14,7 @@ import androidx.fragment.app.viewModels
 import androidx.preference.Preference
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.repository.BookmarkManager
+import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
 import org.json.JSONObject
@@ -107,14 +108,16 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         builder.setMessage(getString(R.string.clear_bookmarks_confirm))
 
         builder.setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialogInterface, which ->
-            Toast.makeText(
-                activity,
-                R.string.successful, Toast.LENGTH_LONG
-            ).show()
-
             val manager = BookmarkManager.getInstance(requireActivity())
-            manager.file.delete()
-            manager.initialize()
+            val deleted = !manager.file.exists() || manager.file.delete()
+            val cleared = deleted && manager.initialize()
+            if (cleared) {
+                BookmarkLibrary.clearSince(requireContext(), 0L)
+                BookmarkLibrary.prefs(requireContext()).edit().clear().apply()
+                Toast.makeText(activity, R.string.successful, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(activity, R.string.jian_bookmark_delete_failed, Toast.LENGTH_LONG).show()
+            }
         }
         builder.setNegativeButton(resources.getString(R.string.cancel)) { dialogInterface, which ->
 
