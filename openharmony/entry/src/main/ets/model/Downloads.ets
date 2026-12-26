@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
+import { util, taskpool } from '@kit.ArkTS';
 import { Library, stamp, saveFile, saveDestination } from './Library';
 import { isWebUrl, canRetain } from './Address';
 import { HlsCheckpoint, HlsJob, validHlsCheckpoint } from './Hls';
@@ -38,6 +38,7 @@ export class Downloads {
   allow: (controller: webview.WebviewController) => boolean = () => true;
   private loaded: boolean = false;
   private directory: string = '';
+  private converting: string = '';
   onDirectory: (name: string) => void = () => {};
   private notify: (items: Transfer[]) => void;
   private warn: (message: string) => void;
@@ -117,7 +118,55 @@ export class Downloads {
     return !!uri && await saveFile(name, path, false, uri);
   }
 
+  private mp4Temp(): string {
+    return this.lib.dir + '/hls-export-mp4.part';
+  }
+
+  private async remuxFile(row: Transfer): Promise<number> {
+    const worker = await import('./Mp4Worker');
+    const input = await fs.open(this.path(row), fs.OpenMode.READ_ONLY);
+    try {
+      if ((await fs.stat(input.fd)).size !== row.received) { return 0; }
+      const output = await fs.open(this.mp4Temp(), fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      try {
+        if (!await taskpool.execute(worker.remux, input.fd, output.fd)) { return 0; }
+        await fs.fsync(output.fd);
+        return (await fs.stat(output.fd)).size;
+      } finally {
+        await fs.close(output);
+      }
+    } finally {
+      await fs.close(input);
+    }
+  }
+
+  async makeMp4(row: Transfer): Promise<void> {
+    if (this.converting || !row.hls || !row.name.endsWith('.ts') || row.status !== '已完成' ||
+      !this.rows.some((item: Transfer) => item.id === row.id)) { return; }
+    this.converting = row.id;
+    try {
+      const bytes = await this.remuxFile(row);
+      if (!bytes) {
+        this.warn('无法生成 MP4，请检查片源格式和剩余空间。可另存 TS 原件');
+        return;
+      }
+      const stem = (row.label || row.name).replace(/\.(ts|mp4)$/i, '').slice(0, 150);
+      const copy: Transfer = { id: stamp(), name: safeName((stem || 'video') + '.mp4'), url: '', status: '已完成',
+        time: Date.now(), received: bytes, total: bytes, speed: 0, hidden: !!row.hidden };
+      await fs.rename(this.mp4Temp(), this.path(copy));
+      this.rows.unshift(copy);
+      this.refresh(true);
+      this.warn('已生成 MP4 副本，可在下载页播放或另存');
+    } catch {
+      this.warn('设备无法完成 MP4 封装，请检查剩余空间或另存 TS 原件');
+    } finally {
+      await fs.unlink(this.mp4Temp()).catch(() => {});
+      this.converting = '';
+    }
+  }
+
   async load(): Promise<void> {
+    await fs.unlink(this.mp4Temp()).catch(() => {});
     try { this.setDirectory(await this.lib.read('download-directory'), false); }
     catch { this.warn('上次保存位置不可用，请重新选择'); }
     const list = JSON.parse(await this.lib.read('downloads') || '[]') as Transfer[];
@@ -575,6 +624,10 @@ export class Downloads {
     const removed = new Set<string>();
     for (const row of this.rows) {
       if (running(row) || this.hlsJobs.has(row.id) || this.restoring.has(row.id) || !ids.includes(row.id)) { continue; }
+      if (row.id === this.converting) {
+        this.warn('已保留正在生成 MP4 的源文件和记录');
+        continue;
+      }
       if (row.status === '已完成') {
         if (!files) {
           row.hidden = true;

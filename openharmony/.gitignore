@@ -2,6 +2,7 @@
 /.idea/
 /build/
 **/build/
+**/.cxx/
 **/node_modules/
 **/oh_modules/
 **/local.properties

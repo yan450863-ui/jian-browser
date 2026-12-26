@@ -1,5 +1,11 @@
 {
   "apiType": "stageMode",
-  "buildOption": {},
+  "buildOption": {
+    "externalNativeOptions": {
+      "path": "./src/main/cpp/CMakeLists.txt",
+      "arguments": "-DOHOS_STL=none",
+      "abiFilters": ["arm64-v8a", "armeabi-v7a", "x86_64"]
+    }
+  },
   "targets": [{ "name": "default" }]
 }

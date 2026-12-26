@@ -268,6 +268,7 @@ struct Index {
   @State private taskSort: number = 0;
   @State private taskType: number = 0;
   @State private downloadDir: string = '';
+  @State private mp4Source: string = '';
   @State private renamingTask: string = '';
   @State private checked: string[] = [];
   @State private video: string = '';
@@ -3418,6 +3419,17 @@ struct Index {
     });
   }
 
+  private offerMp4(item: Transfer): void {
+    if (this.mp4Source) { this.toast('请等当前 MP4 生成完成'); return; }
+    this.confirm('保留 TS 原件，在下载页生成 MP4 副本？需要约 ' + sizeText(item.received) +
+      ' 可用空间。支持 H.264 视频，可带一条 AAC 音轨。', async () => {
+      if (this.mp4Source) { return; }
+      this.mp4Source = item.id;
+      try { await this.downloads.makeMp4(item); }
+      finally { this.mp4Source = ''; }
+    });
+  }
+
   private batchControl(pause: boolean): void {
     const items = this.tasks.filter((entry: Transfer) => this.checked.includes(entry.id) &&
       entry.status === (pause ? '下载中' : '已暂停'));
@@ -3445,6 +3457,10 @@ struct Index {
               this.Action('播放', () => this.playFile(item))
             }
             this.Action('另存', () => this.exportFile(item.label || item.name, this.downloads.path(item), false))
+            if (item.hls && item.name.endsWith('.ts') && canIUse('SystemCapability.Multimedia.Media.Spliter') &&
+              canIUse('SystemCapability.Multimedia.Media.Muxer')) {
+              this.Action(this.mp4Source === item.id ? '生成中…' : '生成 MP4', () => this.offerMp4(item))
+            }
             this.Action('重命名', () => { this.rename = item.label || item.name; this.renamingTask = item.id; })
             this.Action('删除文件', () => this.removeTasks([item.id], true))
           } else {
