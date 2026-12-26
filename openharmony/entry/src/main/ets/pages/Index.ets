@@ -21,6 +21,8 @@ import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteR
 import { savePdf, selectWallpaper } from '../model/Export';
 import { Playback, playbackKey } from '../model/Playback';
 import { Practice } from './Practice';
+import { Recent, recentInputs, readInputs, cutoff, RANGES } from '../model/History';
+import { Previews, Picture, picture } from '../model/Previews';
 import { RequestFilter, ParsedRules } from '../model/Filters';
 import { readDomains, readOptions, writeOptions, readBooks, writeBooksText } from '../model/BackupWorker';
 
@@ -159,6 +161,42 @@ struct ToolButton {
 }
 
 
+@Component
+struct SitePicture {
+  @Prop url: string;
+  @Prop bookmark: boolean;
+  store?: Previews;
+  @State private value?: Picture = undefined;
+  private token: number = 0;
+
+  private async refresh(): Promise<void> {
+    const token = ++this.token;
+    if (!this.store) { return; }
+    const picture = await this.store.get(this.url, this.bookmark).catch(() => undefined);
+    if (token === this.token) { this.value = picture; }
+  }
+
+  aboutToAppear(): void { this.refresh(); }
+
+  aboutToDisappear(): void { this.token++; }
+
+  build() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      if (this.value?.thumbnail) {
+        Image(this.value.thumbnail).width(76).height(48).objectFit(ImageFit.Cover).borderRadius(8)
+      } else {
+        Text((originOf(this.url).split('//')[1] || '简').replace(/^www\./, '').slice(0, 1).toUpperCase())
+          .width(76).height(48).textAlign(TextAlign.Center).fontSize(20).fontColor(ACCENT)
+          .backgroundColor(FIELD).borderRadius(8)
+      }
+      if (this.value?.icon) {
+        Image(this.value.icon).width(20).height(20).objectFit(ImageFit.Contain).padding(2)
+          .backgroundColor(Color.White).borderRadius(6).margin(2)
+      }
+    }.width(76).height(48).clip(true)
+  }
+}
+
 @Entry
 @Component
 struct Index {
@@ -171,6 +209,10 @@ struct Index {
   @State private draft: string = '';
   @State private favorites: Link[] = [];
   @State private visits: Link[] = [];
+  @State private inputs: Recent[] = [];
+  @State private pictureVersion: number = 0;
+  @State private clearing: boolean = false;
+  private clearFrom: string = '';
   @State private closed: Link[] = [];
   @State private settings: Options = new Options();
   @State private start: StartOptions = new StartOptions();
@@ -253,6 +295,7 @@ struct Index {
   private fsHandler?: FullScreenExitHandler;
   private nextId: number = 2;
   private lib: Library = new Library();
+  private previews: Previews = new Previews(this.lib);
   private shelf: Archive = new Archive();
   private extraction: string = '';
   private mediaScript: string = '';
@@ -364,10 +407,14 @@ struct Index {
         throw new Error('invalid bookmarks');
       }
       this.favorites = links;
+      try { await this.previews.load(this.favorites); }
+      catch { this.toast('书签预览暂不可用'); }
     } catch {
       this.lib.lock('bookmarks');
       this.toast('书签读取失败，已保护原文件');
     }
+    try { this.inputs = readInputs(await this.lib.read('inputs')); }
+    catch { this.lib.lock('inputs'); this.toast('最近输入读取失败'); }
     try {
       const visits = JSON.parse(await this.lib.read('visits') || '[]') as Link[];
       if (!Array.isArray(visits) || !visits.every(validLink)) {
@@ -504,6 +551,7 @@ struct Index {
 
   onPageHide(): void {
     this.inForeground = false;
+    this.previews.trim(1024 * 1024);
     this.pages.forEach((page: Page) => this.stopCapture(page));
     this.resetSwipe();
     this.updateActivePages();
@@ -533,16 +581,46 @@ struct Index {
     }
   }
 
+  private async capturePicture(tab: Page, address: string, version: number, epoch: number): Promise<void> {
+    const ready = (): boolean => this.inForeground && !this.safety && !tab.incognito && this.settings.history &&
+      this.current.id === tab.id && this.webReady() && tab.address === address && tab.progress === 100 &&
+      version === tab.generation && epoch === this.previews.generation && this.allowScripts(tab);
+    if (!ready() || !canRetain(address) || this.panel) { return; }
+    try {
+      // Never save a bitmap from a page with a sign-in field or a form being edited.
+      const result = await tab.controller.runJavaScript(
+        "!!document.body && !document.querySelector('input[type=password],input[autocomplete^=cc-],textarea:focus,input:focus,[contenteditable=true]:focus') && !Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea')).some(e=>e.value && e.value!==e.defaultValue)");
+      if (decodeResult(result) !== 'true' || !ready() || tab.controller.getUrl() !== address) { return; }
+      tab.controller.webPageSnapshot({ size: { width: 300, height: 172 } }, async (error, result) => {
+        const map = result?.imagePixelMap;
+        if (!map) { return; }
+        try {
+          if (error || !result.status || !ready() || tab.controller.getUrl() !== address) { return; }
+          let icon: image.PixelMap | undefined = undefined;
+          try { icon = tab.controller.getFavicon(); } catch {}
+          const value = await picture(map, icon);
+          if (!ready() || !value.thumbnail || tab.controller.getUrl() !== address) { return; }
+          this.previews.remember(address, value);
+          if (this.favorites.some((item: Link) => item.url === address)) { await this.previews.save(address); }
+          this.pictureVersion++;
+        } catch { /* A page can disappear during capture. */ }
+        finally { await map.release().catch(() => {}); }
+      });
+    } catch { /* Browsing continues if this device cannot provide a snapshot. */ }
+  }
+
   private takePreview(page: Page): void {
     if (!this.webReady() || page.incognito || !this.settings.history || page.progress < 100 ||
       (!canRetain(page.address) && !isLocalPage(page.address))) { return; }
     const generation = page.generation;
+    const epoch = this.previews.generation;
     const address = page.address;
     try {
       page.controller.webPageSnapshot({ size: { width: 300, height: 172 } }, (error, result) => {
         if (error || !result?.imagePixelMap || !result.status || !this.settings.history || page.home ||
           generation !== page.generation || address !== page.address || page.offlineId ||
           !this.pages.some((item: Page) => item.id === page.id)) { return; }
+        if (epoch !== this.previews.generation) { return; }
         page.preview = result.imagePixelMap;
         if (this.panel === '标签页') { this.previewTick++; }
       });
@@ -728,8 +806,17 @@ struct Index {
     try {
       if (links.length > 5000 || !links.every(validLink)) { throw new Error('invalid bookmarks'); }
       await this.lib.write('bookmarks', JSON.stringify(links));
+      const known = new Set<string>(this.favorites.map((entry: Link) => entry.url));
+      const remaining = new Set<string>(links.map((entry: Link) => entry.url));
+      const removed = this.favorites.some((entry: Link) => !remaining.has(entry.url));
       this.favorites = links;
-      this.toast(message);
+      let complete = true;
+      if (removed) { await this.previews.prune(links).catch(() => { complete = false; }); }
+      if (this.settings.history && !this.current.incognito && !known.has(this.current.address) && this.isSaved()) {
+        await this.previews.save(this.current.address).catch(() => { complete = false; });
+      }
+      this.pictureVersion++;
+      this.toast(complete ? message : '书签已保存，预览未完全更新');
       return true;
     } catch {
       this.toast('未能保存，原书签已保留');
@@ -965,7 +1052,21 @@ struct Index {
   }
 
   private suggestions(): Link[] {
-    const data = this.favorites.filter((item: Link) => matches(item, this.draft)).slice(0, 3);
+    const text = this.draft.trim().toLowerCase();
+    const data: Link[] = [];
+    if (this.settings.history) {
+      for (const row of this.inputs) {
+        if (!row.input.toLowerCase().includes(text)) { continue; }
+        const recent: Link = { title: row.input, url: '', time: row.time };
+        data.push(recent);
+        if (data.length >= (text ? 1 : 3)) { break; }
+      }
+    }
+    if (!text) { return data; }
+    for (const item of this.favorites) {
+      if (data.length === 3) { break; }
+      if (matches(item, text) && !data.some((v: Link) => v.title === item.url)) { data.push(item); }
+    }
     if (this.settings.history) {
       for (const item of this.visits) {
         if (data.length === 3) { break; }
@@ -980,6 +1081,13 @@ struct Index {
   private submit(): void {
     const url = destination(this.draft, this.settings.engine, this.start.customSearch ? this.start.search : '');
     if (url) {
+      if (this.settings.history && !this.current.incognito && !this.safety && canRetain(url)) {
+        const next = recentInputs(this.inputs, this.draft, Date.now());
+        if (next !== this.inputs) {
+          this.inputs = next;
+          this.put('inputs', JSON.stringify(next));
+        }
+      }
       this.visit(url);
     } else {
       this.toast('请输入有效网址或搜索词');
@@ -1047,7 +1155,7 @@ struct Index {
     this.stopCapture(tab);
     this.remember(tab);
     if (this.settings.history && !tab.incognito && !tab.home && !tab.offlineId && (canRetain(tab.address) || isLocalPage(tab.address))) {
-      const item: Link = { title: tab.title || displayAddress(tab.address), url: tab.address };
+      const item: Link = { title: tab.title || displayAddress(tab.address), url: tab.address, time: Date.now() };
       this.closed = [item, ...this.closed].slice(0, 20);
     }
     const tray = this.panel === '标签页';
@@ -1330,6 +1438,9 @@ struct Index {
       const link: Link = { title: tab.title || address, url: address, time: Date.now() };
       this.visits = [link, ...this.visits.filter((v: Link) => v.url !== address)].slice(0, 500);
       this.put('visits', JSON.stringify(this.visits));
+      const version = tab.generation;
+      const epoch = this.previews.generation;
+      setTimeout(() => this.capturePicture(tab, address, version, epoch), 650);
     }
     if (this.collecting === tab.id && !tab.home && this.current.id === tab.id &&
       this.inForeground && this.pack === collectionSite(address) && (canRetain(address) || isLocalPage(address))) {
@@ -1965,6 +2076,8 @@ struct Index {
       this.showShelf(this.group);
     } else if (this.panel === '离线资料' && this.group) {
       this.showShelf();
+    } else if (this.panel === '清除浏览记录') {
+      this.open(this.clearFrom);
     } else if (this.panel === '编辑书签') {
       this.open('书签');
     } else if (this.panel === '新手教程') {
@@ -2260,14 +2373,14 @@ struct Index {
             .width('100%').margin({ top: 20, bottom: 8 })
           ForEach(this.favorites.slice().sort((a: Link, b: Link) => Number(!!b.pinned) - Number(!!a.pinned)).slice(0, 5), (item: Link) => {
             Row({ space: 10 }) {
-              Image($r('app.media.nav_bookmark_saved')).width(20).height(20)
+              SitePicture({ url: item.url, bookmark: true, store: this.previews })
               Column({ space: 3 }) {
                 Text(item.title).fontSize(15).fontColor(INK).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                 Text(item.url).fontSize(12).fontColor(MUTED).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.alignItems(HorizontalAlign.Start).layoutWeight(1)
             }.width('100%').padding(12).borderRadius(12).margin({ bottom: 6 })
             .backgroundColor(CARD).onClick(() => this.newPage(false, item.url))
-          }, (item: Link) => item.url + item.title)
+          }, (item: Link) => item.url + item.title + this.pictureVersion)
         }
         if (!this.current.incognito) {
           Text('自定义首页').fontColor(INK).fontSize(14).padding(12).onClick(() => this.open('首页设置'))
@@ -2874,6 +2987,8 @@ struct Index {
       ForEach(this.libraryRows(), (item: Link) => {
         ListItem() {
           Row() {
+            SitePicture({ url: item.url, bookmark: this.panel === '书签', store: this.previews })
+              .margin({ left: 10 }).onClick(() => this.newPage(false, item.url))
             this.Item((item.pinned ? '置顶  ·  ' : '') + item.title, (item.folder ? item.folder + '  ·  ' : '') + displayAddress(item.url),
               () => this.newPage(false, item.url))
             if (this.panel === '书签') {
@@ -2885,6 +3000,7 @@ struct Index {
               ToolButton({ icon: $r('app.media.nav_close'), label: '移除', wide: false, dark: this.settings.dark,
                 action: () => {
                   if (this.panel === '历史') {
+                    this.previews.forget(item.url);
                     this.visits = this.visits.filter((v: Link) => v.url !== item.url);
                     this.put('visits', JSON.stringify(this.visits));
                   } else {
@@ -2894,7 +3010,7 @@ struct Index {
             }
           }.width('100%').padding({ right: 7 }).borderRadius(15).backgroundColor(CARD)
         }
-      }, (item: Link, index: number) => item.url + item.title + item.folder + index + item.pinned)
+      }, (item: Link, index: number) => this.panel + this.pictureVersion + item.url + item.title + item.folder + index + item.pinned)
     }.width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       if (this.panel === '书签') {
@@ -2911,7 +3027,7 @@ struct Index {
         this.Action('清空', () => this.confirm('清空全部 ' + this.favorites.length + ' 条书签及其置顶信息？此操作无法撤销。',
           () => this.writeBooks([], '已清空书签')))
       } else if (this.panel === '历史') {
-        this.Action('清空浏览历史', () => this.clearVisits())
+        this.Action('按时间清除', () => this.clearVisits())
       }
     }
   }
@@ -3342,14 +3458,29 @@ struct Index {
   }
 
   private clearVisits(): void {
-    this.confirm('清空普通浏览历史、最近关闭记录和播放进度？', () => {
-      this.visits = [];
+    this.clearFrom = this.panel;
+    this.open('清除浏览记录');
+  }
+
+  private async removeSince(index: number): Promise<void> {
+    if (this.clearing || this.current.incognito) { return; }
+    this.clearing = true;
+    const since = cutoff(index, Date.now());
+    try {
+      this.visits = this.visits.filter((item: Link) => (item.time || 0) < since);
+      this.closed = this.closed.filter((item: Link) => (item.time || 0) < since);
+      this.inputs = this.inputs.filter((item: Recent) => item.time < since);
       this.pages.forEach((tab: Page) => { tab.preview = undefined; });
-      this.closed = [];
-      this.playback.clear(this.lib);
-      this.put('visits', '[]');
-      this.toast('历史记录已清空');
-    });
+      const results = await Promise.all([
+        this.lib.write('visits', JSON.stringify(this.visits)).then(() => true).catch(() => false),
+        this.lib.write('inputs', JSON.stringify(this.inputs)).then(() => true).catch(() => false),
+        this.previews.prune(this.favorites, since).then(() => true).catch(() => false),
+        this.playback.clear(this.lib, since).then(() => true).catch(() => false)
+      ]);
+      this.pictureVersion++;
+      this.toast(results.every((ok: boolean) => ok) ? '已清除所选时间内的记录' : '部分记录未能清除，请检查存储空间后重试');
+      if (this.panel === '清除浏览记录') { this.onBackPress(); }
+    } finally { this.clearing = false; }
   }
 
   private settingsFile(): void {
@@ -3505,7 +3636,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.10.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.11.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3515,9 +3646,17 @@ struct Index {
   private More() {
     Scroll() {
       Column({ space: 8 }) {
-        if (this.panel === '清除数据') {
+        if (this.panel === '清除浏览记录') {
+          this.Hint('一并清除所选时间内的浏览历史、最近输入、最近关闭、播放进度和书签预览。保留书签、离线文章和下载。')
+          ForEach(RANGES, (title: string, index: number) => {
+            Row() {
+              this.Item(title, '', () => this.confirm('清除「' + title + '」的浏览记录？此操作无法撤销。',
+                () => this.removeSince(index)))
+            }.enabled(!this.clearing).width('100%').backgroundColor(CARD).borderRadius(14)
+          })
+        } else if (this.panel === '清除数据') {
           Row() {
-            this.Item('清空浏览历史', '同时清除最近关闭和播放进度，不影响书签', () => this.clearVisits())
+            this.Item('清除浏览记录', '按时间清除历史、输入记录、最近关闭、播放进度和书签预览', () => this.clearVisits())
           }.width('100%').backgroundColor(CARD).borderRadius(14)
           Row() {
             this.Item('清除网页缓存', '保留已保存的离线资料和下载文件', () => this.confirm('清除网页缓存？', () => {
@@ -3593,7 +3732,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.10.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.11.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')
@@ -3749,19 +3888,27 @@ struct Index {
         }.width(194).height(40).padding({ right: 5 }).borderRadius(20).backgroundColor(CHOSEN)
         .position({ x: this.collectX, y: this.collectY + (this.atTop() ? 60 : 0) })
       }
-      if (this.editing && this.settings.showSuggestions && !this.current.incognito && this.draft.trim() && this.suggestions().length) {
+      if (this.editing && this.settings.showSuggestions && !this.current.incognito && this.suggestions().length) {
         Column() {
           ForEach(this.suggestions(), (item: Link) => {
             Row() {
-              this.Item(item.title, item.url, () => {
+              this.Item(item.title, item.url || '最近输入', () => {
+                if (!item.url) { this.draft = item.title; this.submit(); return; }
                 if (this.favorites.some((v: Link) => v.url === item.url)) {
                   this.newPage(false, item.url);
                 } else {
                   this.visit(item.url);
                 }
               })
+              if (!item.url) {
+                ToolButton({ icon: $r('app.media.nav_close'), label: '删除最近输入', wide: false, dark: this.settings.dark,
+                  action: () => {
+                    this.inputs = this.inputs.filter((entry: Recent) => entry.input !== item.title);
+                    this.put('inputs', JSON.stringify(this.inputs));
+                  } })
+              }
             }.height(55).width('100%')
-          }, (item: Link) => item.url)
+          }, (item: Link) => item.url || 'input:' + item.title)
         }.width('96%').constraintSize({ maxWidth: 660 }).backgroundColor(CARD).borderRadius(15)
         .position({ x: (this.viewWidth - Math.min(this.viewWidth * 0.96, 660)) / 2,
           y: this.atTop() ? (this.viewWidth >= 680 && this.viewHeight >= 510 ? 115 : 63) :

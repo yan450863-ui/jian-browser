@@ -45,8 +45,8 @@ export class Playback {
     lib.write('playback', JSON.stringify(this.points)).catch(() => {});
   }
 
-  clear(lib: Library): void {
-    this.points = [];
-    lib.write('playback', '[]').catch(() => {});
+  clear(lib: Library, since: number): Promise<void> {
+    this.points = this.points.filter((point: Point) => point.saved < since);
+    return lib.write('playback', JSON.stringify(this.points));
   }
 }

@@ -66,3 +66,18 @@ const split = segments(article);
 assert.equal(split.join(''), article);
 assert.ok(split.every(s => s.length <= 1500 && s.isWellFormed()));
 console.log('OK • 11 engines, v2 and legacy preferences, bookmarks, links, download filters, domains, text segments');
+
+const { cutoff, recentInputs, readInputs } = await load('History.ts');
+assert.deepEqual([0,1,2,3,4,5,6].map(index=>cutoff(index, 36000000000) / 3600000),
+  [9999,9976,9952,9832,9280,1240,0]);
+assert.throws(()=>cutoff(-1, 1000));
+let inputs = [];
+for (let i=0; i<12; i++) inputs=recentInputs(inputs, '山湖 '+i, 1000+i);
+inputs=recentInputs(inputs, ' 山湖 6 ', 1012);
+assert.equal(inputs.length, 10);
+assert.equal(inputs[0].input, '山湖 6');
+for (const input of ['https://example.org/login','https://example.org?token=a','file:///foo','a@example.org']) {
+  assert.equal(recentInputs(inputs,input,1234),inputs);
+}
+assert.deepEqual(readInputs(JSON.stringify(inputs)),inputs);
+console.log('OK • recent inputs and history ranges');
