@@ -3,7 +3,7 @@ import { KeyCode } from '@kit.InputKit';
 import { LengthMetrics, promptAction } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { preferences } from '@kit.ArkData';
-import { ConfigurationConstant, common } from '@kit.AbilityKit';
+import { bundleManager, ConfigurationConstant, common } from '@kit.AbilityKit';
 import { AccessRequest, mediaAccess, systemAllows } from '../model/WebsiteAccess';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { util, taskpool } from '@kit.ArkTS';
@@ -221,6 +221,7 @@ struct Index {
   @State private settings: Options = new Options();
   @State private start: StartOptions = new StartOptions();
   @State private sites: SiteRule[] = [];
+  private appVersion: string = '';
   @State private siteScripts: SiteScript[] = [];
   @State private scriptOrigin: string = '';
   @State private scriptDraft: string = '';
@@ -346,6 +347,9 @@ struct Index {
   }
 
   private async initialize(): Promise<void> {
+    try {
+      this.appVersion = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
+    } catch {}
     const ctx = this.getUIContext().getHostContext();
     if (!ctx) {
       throw new Error('context');
@@ -3757,7 +3761,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.14.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 ' + this.appVersion + '  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3889,7 +3893,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.14.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  ' + this.appVersion).fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')

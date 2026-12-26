@@ -53,7 +53,6 @@ export struct NativePlayer {
   private pip?: PiPWindow.PiPController;
   private startingPip: boolean = false;
   private failedInPip: boolean = false;
-  private pipTimer: number = -1;
   private pipAvailable: boolean = false;
   private subtitleStart: number = -1;
   private subtitleEnd: number = -1;
@@ -97,10 +96,11 @@ export struct NativePlayer {
     this.pip = undefined;
     this.av = undefined;
     this.file = undefined;
-    clearTimeout(this.pipTimer);
     if (pip) {
       try { pip.off('controlEvent'); pip.off('stateChange'); } catch {}
-      try { pip.stopPiP().catch(() => {}); } catch {}
+      if (this.pipActive) {
+        try { pip.stopPiP().catch(() => {}); } catch {}
+      }
     }
     try { await av?.release(); } catch {}
     try { if (file) { await fs.close(file); } } catch {}
@@ -109,8 +109,8 @@ export struct NativePlayer {
   private fail(): void {
     if (!this.active) { return; }
     if (this.pipActive) {
+      if (!this.failedInPip) { this.notice('播放中断，请关闭画中画以切换播放器'); }
       this.failedInPip = true;
-      this.stopPip();
       return;
     }
     const seconds = Math.floor(this.latestTime / 1000) || this.resumeAt;
@@ -306,30 +306,13 @@ export struct NativePlayer {
   }
 
   private pipEnded(): void {
-    clearTimeout(this.pipTimer);
     this.pipActive = false;
     if (this.failedInPip) { this.fail(); }
   }
 
-  private async stopPip(): Promise<void> {
-    const pip = this.pip;
-    if (!pip || !this.pipActive || this.startingPip) { return; }
-    // Some window managers accept stopPiP but leave the system window onscreen.
-    clearTimeout(this.pipTimer);
-    this.pipTimer = setTimeout(async () => {
-      if (!this.active || !this.pipActive) { return; }
-      let visible = true;
-      try { visible = await pip.isPiPActive(); } catch {}
-      if (!this.active || !this.pipActive) { return; }
-      if (!visible) { this.pipEnded(); }
-      else { this.notice('请点小窗的关闭或还原按钮'); }
-    }, 1200);
-    try { await pip.stopPiP(); } catch {}
-  }
-
-  private async togglePip(): Promise<void> {
-    if (!this.pipAvailable || !this.ready() || this.startingPip || !this.videoSize.length) { return; }
-    if (this.pipActive) { this.stopPip(); return; }
+  // The system window owns close and restore. Some hosts acknowledge stopPiP without removing the overlay.
+  private async startPip(): Promise<void> {
+    if (this.pipActive || !this.pipAvailable || !this.ready() || this.startingPip || !this.videoSize.length) { return; }
     const ctx = this.getUIContext().getHostContext();
     if (!ctx) { return; }
     this.startingPip = true;
@@ -362,7 +345,6 @@ export struct NativePlayer {
       if (this.active) { this.pipEnded(); this.notice('系统无法启动画中画'); }
     } finally {
       this.startingPip = false;
-      if (this.active && this.failedInPip && this.pipActive) { this.stopPip(); }
     }
   }
 
@@ -538,8 +520,8 @@ export struct NativePlayer {
             if (this.quality.length > 1) {
               this.Choice('画质', this.menu === '画质', () => this.showMenu('画质'))
             }
-            if (this.pipAvailable && this.videoSize.length) {
-              Button(this.pipActive ? '关闭画中画' : '画中画').playerStyle(this.pipActive).onClick(() => { this.togglePip(); })
+            if (this.pipAvailable && this.videoSize.length && !this.pipActive) {
+              Button('画中画').playerStyle(false).onClick(() => { this.startPip(); })
             }
             Button(SPEED_LABELS[this.rate]).playerStyle(this.menu === '倍速').onClick(() => this.showMenu('倍速'))
             Button(this.muted ? '恢复声音' : '静音').playerStyle(this.muted).onClick(() => {
