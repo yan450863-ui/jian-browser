@@ -8,12 +8,22 @@ import okio.Buffer
 import okio.ForwardingSource
 import okio.buffer
 import okio.source
-import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 
 internal object BookmarkImport {
     class FileTooLarge : IOException()
+
+    // Folder lookup and bookmark metadata share the same ID space across the whole tree.
+    private fun validateFolder(folder: BookmarkFolderItem, ids: MutableSet<Long>) {
+        for (item in folder.itemList) {
+            require(ids.add(item.id))
+            when (item) {
+                is BookmarkFolderItem -> validateFolder(item, ids)
+                is BookmarkSiteItem -> require(item.url.isNotBlank())
+            }
+        }
+    }
 
     // A provider may label an HTML export as plain text or generic binary data. Detect the
     // two native backup formats only when the user explicitly chose the restore action.
@@ -29,30 +39,45 @@ internal object BookmarkImport {
         }
         limited.buffer().use { source ->
             if (allowBackup) {
+                if (source.rangeEquals(0, okio.ByteString.of(0xef.toByte(), 0xbb.toByte(), 0xbf.toByte()))) source.skip(3)
                 while (source.request(1) && source.buffer[0].toInt().toChar().isWhitespace()) source.skip(1)
+                require(source.request(1))
+                val replacement = BookmarkFolderItem(null, null, -1)
                 when (source.buffer[0].toInt().toChar()) {
                     '[' -> {
-                        root.clear()
                         val reader = JsonReader.of(source)
-                        require(root.readForRoot(reader) && reader.peek() == JsonReader.Token.END_DOCUMENT)
-                        return null
+                        require(replacement.readForRoot(reader) && reader.peek() == JsonReader.Token.END_DOCUMENT)
+                        validateFolder(replacement, HashSet())
                     }
                     '{' -> {
-                        root.clear()
                         val folders = mutableMapOf<String, BookmarkFolderItem>()
                         while (!source.exhausted()) {
                             val line = source.readUtf8Line() ?: break
                             if (line.isBlank()) continue
-                            val item = JSONObject(line)
-                            val name = item.getString("folder")
-                            val folder = if (name.isEmpty()) root else folders.getOrPut(name) {
-                                BookmarkFolderItem(name, root, BookmarkUtils.getNewId()).also(root::add)
+                            val item = JsonReader.of(Buffer().writeUtf8(line)).use { reader ->
+                                val fields = reader.readJsonValue() as Map<*, *>
+                                require(reader.peek() == JsonReader.Token.END_DOCUMENT)
+                                fields
                             }
-                            folder.add(BookmarkSiteItem(item.getString("title"), item.getString("url"), BookmarkUtils.getNewId()))
+                            val name = item["folder"] as String
+                            val url = item["url"] as String
+                            require(url.isNotBlank())
+                            val folder = if (name.isEmpty()) replacement else folders.getOrPut(name) {
+                                BookmarkFolderItem(name, replacement, BookmarkUtils.getNewId()).also(replacement::add)
+                            }
+                            folder.add(BookmarkSiteItem(item["title"] as String, url, BookmarkUtils.getNewId()))
                         }
-                        return null
                     }
+                    else -> return BookmarkHtml.merge(source.inputStream(), root)
                 }
+                // An empty backup must never serve as a second "clear bookmarks" command.
+                require(replacement.itemList.isNotEmpty())
+                root.clear()
+                for (child in replacement.itemList) {
+                    if (child is BookmarkFolderItem) child.parent = root
+                    root.add(child)
+                }
+                return null
             }
             return BookmarkHtml.merge(source.inputStream(), root)
         }

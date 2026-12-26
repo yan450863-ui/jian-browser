@@ -16,6 +16,37 @@ class BookmarkHtmlTest {
     private fun root() = BookmarkFolderItem(null, null, -1)
     private val book = root()
 
+    @Test fun emptyOrIncompleteBackupKeepsTheOriginalTree() {
+        val saved = BookmarkSiteItem("原书签", "https://keep.test/", 1)
+        book.add(saved)
+        val row = """{"title":"新书签","url":"https://new.test/","folder":"目录"}"""
+        for (input in listOf("", "[]", "[", row + "{}", row + "\n" + """{"folder":""}""")) {
+            assertTrue(runCatching { BookmarkImport.read(input.byteInputStream(), book, true) }.isFailure)
+            assertSame(saved, book.itemList.single())
+        }
+        BookmarkImport.read(("\uFEFF" + row).byteInputStream(), book, true)
+        val folder = book.itemList.single() as BookmarkFolderItem
+        assertSame(book, folder.parent)
+        assertEquals("新书签", folder.itemList.single().title)
+    }
+
+    @Test fun nativeRestoreChecksNestedSitesAndIdsBeforeReplacement() {
+        val saved = BookmarkSiteItem("原书签", "https://keep.test/", 1)
+        book.add(saved)
+        fun backup(id: Long, url: String) = """
+            [{"0":1,"1":"目录","3":2,"2":[{"0":2,"1":"新书签","3":$id,"2":"$url"}]}]
+        """.trimIndent().byteInputStream()
+        for (input in listOf(backup(3, "  "), backup(2, "https://new.test/"))) {
+            assertTrue(runCatching { BookmarkImport.read(input, book, true) }.isFailure)
+            assertSame(saved, book.itemList.single())
+        }
+        BookmarkImport.read(backup(3, "https://new.test/"), book, true)
+        val folder = book.itemList.single() as BookmarkFolderItem
+        assertSame(book, folder.parent)
+        assertEquals(3L, folder.itemList.single().id)
+        assertEquals("https://new.test/", (folder[0] as BookmarkSiteItem).url)
+    }
+
     @Test fun nestedFoldersMergeByPathAndRepeatImportIsSafe() {
         val saved = BookmarkSiteItem("原来的标题", "https://old.test/", 1)
         book.add(saved)
