@@ -99,10 +99,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             setBackgroundColor(getColor(R.color.jian_browser_surface))
         }
         val tone = if (privateMode) JianChromeStyle.Tone.Private else JianChromeStyle.Tone.Download
-        if (!privateMode && savedInstanceState?.getBoolean(SEARCH_ACTIVE, false) == true) {
+        if (!privateMode && savedInstanceState != null) {
+            val active = savedInstanceState.getBoolean(SEARCH_ACTIVE, false)
             searchState.value = DownloadSearch(
-                active = true,
-                query = savedInstanceState.getString(SEARCH_QUERY).orEmpty(),
+                active = active,
+                query = if (active) savedInstanceState.getString(SEARCH_QUERY).orEmpty() else "",
                 tab = savedInstanceState.getInt(SEARCH_TAB, 0).coerceIn(tabLabels.indices),
                 type = savedInstanceState.getInt(SEARCH_TYPE, 0).coerceIn(types.indices),
                 sort = savedInstanceState.getInt(SEARCH_SORT, 0).coerceIn(sorts.indices)
@@ -314,6 +315,13 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             }
             choices("类型", types, state.type) { searchState.value = state.copy(type = it) }
             choices("排序", sorts, state.sort) { searchState.value = state.copy(sort = it) }
+            if (state.tab != 0 || state.type != 0) {
+                menu.add("清除筛选").setOnMenuItemClickListener {
+                    searchState.value = state.copy(tab = 0, type = 0)
+                    list.scrollToPosition(0)
+                    true
+                }
+            }
             show()
         }
     }
@@ -471,9 +479,9 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val search = searchState.value
-        if (search.active && !privateMode) {
-            outState.putBoolean(SEARCH_ACTIVE, true)
-            outState.putString(SEARCH_QUERY, search.query)
+        if (!privateMode) {
+            outState.putBoolean(SEARCH_ACTIVE, search.active)
+            if (search.active) outState.putString(SEARCH_QUERY, search.query)
             outState.putInt(SEARCH_TAB, search.tab)
             outState.putInt(SEARCH_TYPE, search.type)
             outState.putInt(SEARCH_SORT, search.sort)

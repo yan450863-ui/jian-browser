@@ -7,17 +7,40 @@ import com.cookiejarapps.android.smartcookieweb.downloads.DownloadFailures
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadRenamer
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadRenameJournal
 import com.cookiejarapps.android.smartcookieweb.media.MediaDownloads
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.action.BrowserAction
 import mozilla.components.browser.state.action.DownloadAction
 import mozilla.components.browser.state.state.BrowserState
+import mozilla.components.browser.state.state.content.DownloadState
 import mozilla.components.browser.state.state.content.DownloadState.Status
 import mozilla.components.feature.downloads.DownloadStorage
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import mozilla.components.support.utils.DownloadFileUtils
+
+// Scratch files are optional. A failed cleanup or checkpoint must not hide later records.
+internal fun recoverTransfer(
+    task: DownloadState,
+    inspect: (finished: Boolean) -> Pair<Long, Long?>,
+): DownloadState {
+    val finished = task.status == Status.COMPLETED || task.status == Status.CANCELLED
+    val details = if (!task.isHttpTransfer()) null else try {
+        inspect(finished)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+    if (finished) return task
+    return task.copy(
+        status = if (details != null && task.status != Status.FAILED) Status.PAUSED else Status.FAILED,
+        currentBytesCopied = details?.first ?: 0L,
+        contentLength = details?.second ?: task.contentLength,
+    )
+}
 
 internal class DownloadRecovery(
     private val context: Context,
@@ -31,25 +54,31 @@ internal class DownloadRecovery(
     override fun invoke(store: Store<BrowserState, BrowserAction>, next: (BrowserAction) -> Unit, action: BrowserAction) {
         if (action is DownloadAction.RestoreDownloadsStateAction) {
             scope.launch(Dispatchers.IO) {
-                HttpDownloadPart.clearPreviousPrivateParts(context)
+                try {
+                    HttpDownloadPart.clearPreviousPrivateParts(context)
+                } catch (_: SecurityException) {
+                    // Retry on the next startup. Ordinary downloads use a separate directory.
+                }
                 for (stored in storage.getDownloadsList()) {
                     if (stored.private || store.state.downloads.containsKey(stored.id)) continue
-                    val old = sources.restore(runCatching { DownloadRenamer.recover(context, files, stored) }.getOrDefault(stored))
-                    val part = if (old.isHttpTransfer()) runCatching { HttpDownloadPart(context, old) }.getOrNull() else null
-                    val restored = when (old.status) {
-                        Status.COMPLETED -> {
-                            part?.exclusive { part.clear() }
-                            // A record outlives the local file or a temporary loss of directory access.
-                            // The downloads screen checks availability off the UI thread when opened.
-                            old
-                        }
-                        Status.CANCELLED -> { part?.exclusive { part.clear() }; old }
-                        else -> {
-                            val offset = part?.size() ?: 0L
-                            old.copy(status = if (part != null && old.status != Status.FAILED) Status.PAUSED else Status.FAILED,
-                                currentBytesCopied = offset, contentLength = part?.checkpoint()?.total ?: old.contentLength)
+                    val renamed = try {
+                        DownloadRenamer.recover(context, files, stored)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        stored
+                    }
+                    val old = sources.restore(renamed)
+                    val restored = recoverTransfer(old) { finished ->
+                        val part = HttpDownloadPart(context, old)
+                        part.exclusive {
+                            if (finished) {
+                                part.clear()
+                                0L to null
+                            } else part.size() to part.checkpoint()?.total
                         }
                     }
+                    if (store.state.downloads.containsKey(stored.id)) continue
                     store.dispatch(DownloadAction.UpdateDownloadAction(restored))
                 }
             }
