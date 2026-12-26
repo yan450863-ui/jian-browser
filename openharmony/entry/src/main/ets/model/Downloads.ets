@@ -64,7 +64,12 @@ export class Downloads {
     }
   }
 
+  supportsFolder(): boolean {
+    return canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection');
+  }
+
   async chooseFolder(): Promise<boolean> {
+    if (!this.supportsFolder()) { return false; }
     const options = new picker.DocumentSelectOptions();
     options.selectMode = picker.DocumentSelectMode.FOLDER;
     options.maxSelectNumber = 1;
@@ -85,7 +90,14 @@ export class Downloads {
   }
 
   private async destination(name: string): Promise<string> {
-    const uri = await saveDestination(name, this.directory);
+    let uri = '';
+    try {
+      uri = await saveDestination(name, this.directory);
+    } catch {
+      if (!this.directory) { throw new Error('no save destination'); }
+      this.warn('未能在上次目录另存，请重试或忘记上次目录');
+      return '';
+    }
     if (uri) {
       try {
         const parent = new fileUri.FileUri(uri).getFullDirectoryUri();
@@ -93,6 +105,11 @@ export class Downloads {
       } catch { /* Some document providers expose only one file. */ }
     }
     return uri;
+  }
+
+  async exportDownload(name: string, path: string): Promise<boolean> {
+    const uri = await this.destination(name);
+    return !!uri && await saveFile(name, path, false, uri);
   }
 
   async load(): Promise<void> {

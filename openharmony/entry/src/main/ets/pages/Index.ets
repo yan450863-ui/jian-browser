@@ -843,7 +843,7 @@ struct Index {
 
   private async exportFile(name: string, source: string, plain: boolean = true): Promise<void> {
     try {
-      if (await saveFile(name, source, plain)) {
+      if (plain ? await saveFile(name, source, true) : await this.downloads.exportDownload(name, source)) {
         this.toast('已保存到所选位置');
       }
     } catch {
@@ -3111,11 +3111,16 @@ struct Index {
 
   private downloadLocation(): void {
     if (this.current.incognito) { return; }
-    const modes = ['仅保存到应用内', '下载时询问另存位置', '选择另存起始目录'];
+    const modes = ['仅保存到应用内', '下载时询问另存位置'];
+    if (this.downloads.supportsFolder()) { modes.push('选择另存起始目录'); }
     if (this.downloadDir) { modes.push('忘记上次目录'); }
     this.choose('下载位置 · ' + (this.downloadDir || '系统默认目录'), modes, async (choice: number) => {
-      if (choice === 3) { this.downloads.forgetDirectory(); return; }
-      if (choice === 2 && !await this.downloads.chooseFolder()) { return; }
+      if (modes[choice] === '忘记上次目录') {
+        this.downloads.forgetDirectory();
+        this.toast('已恢复系统默认目录');
+        return;
+      }
+      if (modes[choice] === '选择另存起始目录' && !await this.downloads.chooseFolder()) { return; }
       this.settings.chooseDownload = choice !== 0;
       this.saveSettings();
       this.toast(choice ? '每次由系统确认另存位置，应用内保留原件' : '新下载只保存在应用内');
@@ -3274,7 +3279,8 @@ struct Index {
     }
     if (!this.taskRows.length) {
       this.Hint(this.group === '已存文件' ? '移除已完成的下载记录后，可在这里找到保留的文件。' :
-        (this.tasks.length ? '没有匹配的下载' : '文件保存在应用内。完成后点「另存」选择系统目录。'))
+        (this.tasks.length ? '没有匹配的下载' : (this.settings.chooseDownload ?
+          '下载时选择另存位置，应用内保留原件。' : '文件保存在应用内。完成后点「另存」选择系统目录。')))
     }
     List({ space: 8 }) {
       ForEach(this.taskRows, (item: Transfer) => {
