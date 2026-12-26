@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.WindowManager
-import android.widget.ImageButton
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.ViewCompat
@@ -35,7 +34,8 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
     protected open val isSheetPrivate: Boolean
         get() = (requireActivity() as BrowserActivity).isJianPrivateMode
 
-    private var resizeCallback: BottomSheetBehavior.BottomSheetCallback? = null
+    private var resizeHandle: SheetResizeHandle? = null
+    private var requestedExpansion: Boolean? = null
     private var viewportHost: View? = null
     private var viewportUpdate: OneShotPreDrawListener? = null
     private var restoreHalfAfterInput = false
@@ -47,41 +47,31 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
         (super.onCreateDialog(savedInstanceState) as BottomSheetDialog).apply {
-            val tablet = isTabletWindow()
-            behavior.isFitToContents = false
-            behavior.halfExpandedRatio = 0.60f
+            // Material owns the dialog and its outside-tap/back handling, never a list gesture.
+            behavior.isFitToContents = true
             behavior.skipCollapsed = true
+            behavior.isDraggable = false
             behavior.isDraggableOnNestedScroll = false
             behavior.saveFlags = BottomSheetBehavior.SAVE_NONE
-            behavior.state = if (fullHeight || tablet) BottomSheetBehavior.STATE_EXPANDED else
-                savedInstanceState?.getInt(SHEET_STATE) ?: BottomSheetBehavior.STATE_HALF_EXPANDED
-            behavior.isDraggable = !fullHeight && !tablet
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val sheet = dialog as BottomSheetDialog
-        val resize = view.findViewById<ImageButton>(R.id.jian_sheet_resize)
-        resize?.background = JianChromeStyle.background(view.context)
-        resize?.setOnClickListener {
-            restoreHalfAfterInput = false
-            when (sheet.behavior.state) {
-                BottomSheetBehavior.STATE_EXPANDED -> sheet.behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
-                BottomSheetBehavior.STATE_HALF_EXPANDED, BottomSheetBehavior.STATE_COLLAPSED -> expandSheet()
+        requestedExpansion = savedInstanceState?.getInt(SHEET_STATE) == BottomSheetBehavior.STATE_EXPANDED
+        resizeHandle = view.findViewById<SheetResizeHandle>(R.id.jian_sheet_resize)?.apply {
+            isVisible = !isTabletWindow()
+            onResize = { height ->
+                restoreHalfAfterInput = false
+                val container = sheet.findViewById<View>(MaterialResources.id.design_bottom_sheet)
+                if (container != null && container.layoutParams.height != height) {
+                    onSheetResize(height - container.height)
+                    container.layoutParams = container.layoutParams.apply { this.height = height }
+                }
             }
         }
-        resize?.isVisible = !fullHeight && !isTabletWindow()
-        resize?.let { updateResizeButton(it, sheet.behavior.state) }
-        resizeCallback = object : BottomSheetBehavior.BottomSheetCallback() {
-            override fun onStateChanged(bottomSheet: View, newState: Int) {
-                if (newState == BottomSheetBehavior.STATE_DRAGGING) restoreHalfAfterInput = false
-                resize?.let { updateResizeButton(it, newState) }
-                scheduleViewportUpdate()
-            }
-
-            override fun onSlide(bottomSheet: View, slideOffset: Float) = Unit
-        }.also(sheet.behavior::addBottomSheetCallback)
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
             scheduleViewportUpdate()
             insets
@@ -129,14 +119,15 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         container.outlineProvider = if (tablet || fullHeight) ViewOutlineProvider.BACKGROUND else phoneSheetOutline
         container.clipToOutline = tablet || !fullHeight
         container.layoutParams = (container.layoutParams as CoordinatorLayout.LayoutParams).apply {
-            height = ViewGroup.LayoutParams.MATCH_PARENT
+            // Start compact so the selected tab is laid out against the actual bottom edge.
+            height = if (tablet || fullHeight) ViewGroup.LayoutParams.MATCH_PARENT else {
+                (container.resources.displayMetrics.heightPixels * COMPACT_FRACTION).toInt()
+            }
             width = if (tablet) sideSheetWidth(container.context) else ViewGroup.LayoutParams.MATCH_PARENT
-            gravity = if (tablet) Gravity.END else Gravity.BOTTOM
+            gravity = Gravity.TOP or (if (tablet) Gravity.END else Gravity.START)
         }
-        sheet.behavior.isDraggable = !fullHeight && !tablet
         if (tablet) {
             restoreHalfAfterInput = false
-            expandSheet()
             sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             sheet.window?.setDimAmount(0.18f)
         } else if (fullHeight) {
@@ -144,10 +135,7 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         } else {
             sheet.window?.setDimAmount(0.32f)
         }
-        val insets = ViewCompat.getRootWindowInsets(requireActivity().window.decorView)
-        sheet.behavior.expandedOffset = if (fullHeight || tablet) 0 else insets?.getInsets(
-            WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout(),
-        )?.top ?: 0
+        resizeHandle?.isVisible = !tablet
         setSheetPrivate(isSheetPrivate)
         val host = container.parent as View
         if (viewportHost !== host) {
@@ -165,8 +153,11 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         viewportUpdate?.removeListener()
         viewportUpdate = null
         view?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) }
-        resizeCallback?.let { (dialog as? BottomSheetDialog)?.behavior?.removeBottomSheetCallback(it) }
-        resizeCallback = null
+        resizeHandle?.apply {
+            cancelMotion()
+            onResize = null
+        }
+        resizeHandle = null
         super.onDestroyView()
     }
 
@@ -183,12 +174,7 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun updateViewport(content: View, sheet: BottomSheetDialog, host: View) {
-        val behavior = sheet.behavior
-        val state = behavior.state
-        val expanded = state == BottomSheetBehavior.STATE_EXPANDED
-        if (!expanded && state != BottomSheetBehavior.STATE_HALF_EXPANDED &&
-            state != BottomSheetBehavior.STATE_COLLAPSED) return
-
+        if (host.height == 0) return
         val location = IntArray(2)
         host.getLocationOnScreen(location)
         val hostTop = location[1]
@@ -202,35 +188,43 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
             Rect().also(content::getWindowVisibleDisplayFrame).bottom
         }
         val visibleBottom = minOf(hostTop + host.height, windowBottom)
-        val resize = content.findViewById<ImageButton>(R.id.jian_sheet_resize)
+        val covered = (hostTop + host.height - visibleBottom).coerceIn(0, host.height)
+        if (content.paddingBottom != covered) content.updatePadding(bottom = covered)
+
+        val handle = resizeHandle ?: return
+        if (isTabletWindow()) return
+        val container = sheet.findViewById<View>(MaterialResources.id.design_bottom_sheet) ?: return
         val toolbar = content.findViewById<View>(R.id.toolbar_appbar)
-        val extraResizeHeight = if (resize == null || toolbar.findViewById<View>(R.id.jian_sheet_resize) === resize) 0 else resize.layoutParams.height
-        if (!isTabletWindow()) preferredHalfBodyHeight()?.let { bodyHeight ->
-            val wanted = toolbar.measuredHeight + extraResizeHeight + bodyHeight +
-                (hostTop + host.height - visibleBottom) + JianChromeStyle.dp(content.context, 2)
-            val ratio = (wanted.toFloat() / host.height.coerceAtLeast(1)).coerceIn(0.10f, 0.60f)
-            if (kotlin.math.abs(behavior.halfExpandedRatio - ratio) > 0.001f) {
-                behavior.halfExpandedRatio = ratio
-                host.requestLayout()
-            }
-        }
-        val halfTop = hostTop + (host.height * (1f - behavior.halfExpandedRatio)).toInt()
-        val minimumHalfHeight = extraResizeHeight + toolbar.measuredHeight + minimumHalfBodyHeight()
-        val halfFits = visibleBottom - halfTop >= minimumHalfHeight
-        resize?.isVisible = !fullHeight && !isTabletWindow() && halfFits
+        val topInset = insets?.getInsets(WindowInsetsCompat.Type.statusBars() or
+            WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val maxHeight = (host.height - (topInset - hostTop).coerceAtLeast(0)).coerceAtLeast(1)
+        val compactHeight = (host.height * COMPACT_FRACTION).toInt()
+        val fixed = toolbar.measuredHeight + covered
+        val body = preferredHalfBodyHeight()
+        val naturalHeight = if (body == null) maxHeight else minOf(maxHeight, fixed + body)
+        // Show a grip only when it can reveal more rows. The last row must never float above the toolbar.
+        val canResize = body != null && naturalHeight > compactHeight &&
+            fixed + handle.layoutParams.height + minimumHalfBodyHeight() <= compactHeight
+        handle.isVisible = canResize
         if (restoreHalfAfterInput && insets?.isVisible(WindowInsetsCompat.Type.ime()) == false) {
             restoreHalfAfterInput = false
-            if (expanded && halfFits) behavior.state = BottomSheetBehavior.STATE_HALF_EXPANDED
+            requestedExpansion = false
         }
-        if (!halfFits && !expanded) {
-            expandSheet()
-            return
+        val open = requestedExpansion ?: handle.expanded
+        val height = if (canResize) {
+            requestedExpansion = null
+            val expandedHeight = minOf(maxHeight, naturalHeight + handle.layoutParams.height)
+            handle.configure(compactHeight, expandedHeight, open)
+        } else {
+            handle.cancelMotion()
+            naturalHeight
         }
-
-        content.getLocationOnScreen(location)
-        val covered = (location[1] + content.height - visibleBottom).coerceIn(0, content.height)
-        if (content.paddingBottom != covered) content.updatePadding(bottom = covered)
+        if (container.layoutParams.height != height) {
+            container.layoutParams = container.layoutParams.apply { this.height = height }
+        }
     }
+
+    protected open fun onSheetResize(heightChange: Int) = Unit
 
     protected abstract fun minimumHalfBodyHeight(): Int
 
@@ -243,25 +237,10 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         return rows.paddingTop + maxOf(minimumRowHeight, measuredRow) + rows.paddingBottom
     }
 
-    private fun updateResizeButton(button: ImageButton, state: Int) {
-        if (state != BottomSheetBehavior.STATE_EXPANDED && state != BottomSheetBehavior.STATE_HALF_EXPANDED &&
-            state != BottomSheetBehavior.STATE_COLLAPSED) return
-        val expanded = state == BottomSheetBehavior.STATE_EXPANDED
-        button.setImageLevel(if (expanded) 1 else 0)
-        val label = getText(if (expanded) R.string.jian_sheet_shrink else R.string.jian_sheet_expand)
-        button.contentDescription = label
-        button.tooltipText = label
-    }
-
-    protected fun expandSheet() {
-        (dialog as? BottomSheetDialog)?.behavior?.state = BottomSheetBehavior.STATE_EXPANDED
-    }
-
     protected fun expandSheetForInput(): Boolean {
-        val behavior = (dialog as? BottomSheetDialog)?.behavior ?: return false
-        val wasHalf = restoreHalfAfterInput || behavior.state == BottomSheetBehavior.STATE_HALF_EXPANDED
+        val wasHalf = restoreHalfAfterInput || resizeHandle?.let { it.isVisible && !it.expanded } == true
         restoreHalfAfterInput = false
-        expandSheet()
+        scheduleViewportUpdate()
         return wasHalf
     }
 
@@ -280,12 +259,12 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val state = (dialog as? BottomSheetDialog)?.behavior?.state
-        outState.putInt(SHEET_STATE, if (state == BottomSheetBehavior.STATE_EXPANDED) state
+        outState.putInt(SHEET_STATE, if (resizeHandle?.expanded == true) BottomSheetBehavior.STATE_EXPANDED
             else BottomSheetBehavior.STATE_HALF_EXPANDED)
     }
 
     private companion object {
+        const val COMPACT_FRACTION = 0.60f
         const val SHEET_STATE = "jian_navigation_sheet_state"
     }
 

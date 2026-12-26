@@ -114,14 +114,24 @@
         </LinearLayout>
     </FrameLayout>
 
+    <include
+        android:id="@+id/jian_sheet_resize"
+        layout="@layout/jian_navigation_sheet_resize"
+        android:layout_width="0dp"
+        android:layout_height="28dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/tabsTray"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:nestedScrollingEnabled="false"
         app:layout_constraintBottom_toTopOf="@+id/tabCloseFeedback"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toBottomOf="@id/jian_sheet_resize" />
 
     <LinearLayout
         android:id="@+id/tabEmptyState"
@@ -134,7 +144,7 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/jian_sheet_resize">
 
         <TextView
             android:id="@+id/tabSearchEmpty"

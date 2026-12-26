@@ -321,6 +321,20 @@ class TabsTrayFragment : BrowserBottomSheet() {
     }
 
 
+    override fun onSheetResize(heightChange: Int) {
+        val tray = _binding?.tabsTray ?: return
+        val manager = tray.layoutManager as? LinearLayoutManager ?: return
+        tray.stopScroll()
+        // Keep the same bottom row at the same screen y while revealing older tabs above it.
+        // LinearLayoutManager does this itself when stacking from the end.
+        if (heightChange == 0 || manager.stackFromEnd || tray.hasPendingAdapterUpdates()) return
+        val last = manager.getChildAt(manager.childCount - 1) ?: return
+        val position = manager.getPosition(last)
+        if (position != RecyclerView.NO_POSITION) {
+            manager.scrollToPositionWithOffset(position, manager.getDecoratedTop(last) - tray.paddingTop + heightChange)
+        }
+    }
+
     override fun minimumHalfBodyHeight(): Int {
         val ui = binding
         val minimumRowHeight = if (ui.tabsTray.layoutManager is GridLayoutManager) {
@@ -340,11 +354,22 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val layout = ui.tabsTray.layoutManager
         val columns = (layout as? GridLayoutManager)?.spanCount ?: 1
         val count = ui.tabsTray.adapter?.itemCount ?: 0
-        val rowHeight = ui.tabsTray.getChildAt(0)?.let { layout?.getDecoratedMeasuredHeight(it) }
-            ?.takeIf { it > 0 } ?: JianChromeStyle.dp(ui.root.context, 64)
         val feedbackHeight = if (ui.tabCloseFeedback.isVisible) ui.tabCloseFeedback.measuredHeight else 0
-        return maxOf(minimum, ((count + columns - 1) / columns) * rowHeight +
-            ui.tabsTray.paddingTop + ui.tabsTray.paddingBottom + feedbackHeight)
+        val rowCount = (count + columns - 1) / columns
+        val rowHeight = if (layout is GridLayoutManager) {
+            resources.getDimensionPixelSize(R.dimen.jian_tab_grid_row_height)
+        } else {
+            JianChromeStyle.dp(ui.root.context, 64)
+        }
+        // Taller text can change individual list rows. Count their measured excess when available.
+        var body = rowCount * rowHeight
+        if (layout is LinearLayoutManager && layout !is GridLayoutManager) {
+            for (index in 0 until layout.childCount) {
+                val row = layout.getChildAt(index) ?: continue
+                body += (layout.getDecoratedMeasuredHeight(row) - rowHeight).coerceAtLeast(0)
+            }
+        }
+        return maxOf(minimum, body + ui.tabsTray.paddingTop + ui.tabsTray.paddingBottom + feedbackHeight)
     }
 
     private fun openSearch() {
