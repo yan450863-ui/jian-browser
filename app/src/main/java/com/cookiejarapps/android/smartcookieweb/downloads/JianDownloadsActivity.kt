@@ -98,7 +98,16 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             setBackgroundColor(getColor(R.color.jian_browser_surface))
         }
         val tone = if (privateMode) JianChromeStyle.Tone.Private else JianChromeStyle.Tone.Download
-        val savedQuery = if (privateMode) null else savedInstanceState?.getString(SEARCH_QUERY)
+        if (!privateMode && savedInstanceState?.getBoolean(SEARCH_ACTIVE, false) == true) {
+            searchState.value = DownloadSearch(
+                active = true,
+                query = savedInstanceState.getString(SEARCH_QUERY).orEmpty(),
+                tab = savedInstanceState.getInt(SEARCH_TAB, 0).coerceIn(tabLabels.indices),
+                type = savedInstanceState.getInt(SEARCH_TYPE, 0).coerceIn(types.indices),
+                sort = savedInstanceState.getInt(SEARCH_SORT, 0).coerceIn(sorts.indices)
+            )
+        }
+        val savedQuery = searchState.value.query.takeIf { searchState.value.active }
 
         val content = FrameLayout(this)
 
@@ -457,7 +466,13 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val search = searchState.value
-        if (search.active && !privateMode) outState.putString(SEARCH_QUERY, search.query)
+        if (search.active && !privateMode) {
+            outState.putBoolean(SEARCH_ACTIVE, true)
+            outState.putString(SEARCH_QUERY, search.query)
+            outState.putInt(SEARCH_TAB, search.tab)
+            outState.putInt(SEARCH_TYPE, search.type)
+            outState.putInt(SEARCH_SORT, search.sort)
+        }
     }
 
     private data class CompletedFile(val id: String, val directory: String, val name: String?)
@@ -1051,7 +1066,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_PRIVATE = "privateDownloads"
+        private const val SEARCH_ACTIVE = "downloadSearchActive"
         private const val SEARCH_QUERY = "downloadSearchQuery"
+        private const val SEARCH_TAB = "downloadSearchTab"
+        private const val SEARCH_TYPE = "downloadSearchType"
+        private const val SEARCH_SORT = "downloadSearchSort"
 
         private val REMOVABLE = setOf(Status.COMPLETED, Status.FAILED, Status.CANCELLED)
         private val DIFF = object : DiffUtil.ItemCallback<DownloadRow>() {
