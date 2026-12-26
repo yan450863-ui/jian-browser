@@ -1,20 +1,24 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
-import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.cookiejarapps.android.smartcookieweb.R
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+import com.cookiejarapps.android.smartcookieweb.databinding.TabPreviewBinding
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
-import mozilla.components.browser.thumbnails.loader.ThumbnailLoader
-import mozilla.components.concept.base.images.ImageLoadRequest
-import com.cookiejarapps.android.smartcookieweb.databinding.TabPreviewBinding
-import mozilla.components.browser.state.selector.getNormalOrPrivateTabs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import mozilla.components.browser.state.selector.selectedTab
-import kotlin.math.max
+import mozilla.components.browser.state.state.TabSessionState
+import mozilla.components.concept.base.images.ImageLoadRequest
 
 class FakeTab @JvmOverloads constructor(
     context: Context,
@@ -23,37 +27,102 @@ class FakeTab @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyle) {
 
     private val binding = TabPreviewBinding.inflate(LayoutInflater.from(context), this)
-    private val thumbnailLoader = ThumbnailLoader(context.components.thumbnailStorage)
     private val preferences = UserPreferences(context)
+    private var loading: Job? = null
+    private var frame: Runnable? = null
+    private var target: String? = null
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        (binding.fakeToolbar.layoutParams as LayoutParams).gravity = preferences.toolbarPositionType.androidGravity
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    fun loadPreview(tab: TabSessionState) {
+        clearPreview()
+        target = tab.id
+        val home = tab.content.url == "about:homepage"
+        val privateMode = tab.content.private
+        binding.previewTitle.text = when {
+            privateMode -> context.getString(R.string.jian_private_tab_preview)
+            home -> context.getString(R.string.homepage_title)
+            else -> tab.content.title.ifBlank { android.net.Uri.parse(tab.content.url).host.orEmpty() }
+        }
+        binding.previewIcon.setImageResource(when {
+            privateMode -> R.drawable.ic_incognito
+            home -> R.drawable.ic_home
+            else -> R.drawable.mozac_ic_globe_24
+        })
+        val bar = resources.getDimensionPixelSize(R.dimen.browser_toolbar_height)
+        binding.fakeToolbar.layoutParams = (binding.fakeToolbar.layoutParams as LayoutParams).apply {
+            gravity = preferences.toolbarPositionType.androidGravity
+        }
+        binding.previewThumbnail.layoutParams = (binding.previewThumbnail.layoutParams as LayoutParams).apply {
+            topMargin = if (preferences.shouldUseBottomToolbar) 0 else bar
+            bottomMargin = if (preferences.shouldUseBottomToolbar) bar else 0
+        }
+        if (home || privateMode) return
+        val owner = findViewTreeLifecycleOwner() ?: return
+        val size = maxOf(rootView.height, rootView.width).coerceIn(320, 1440)
+        loading = owner.lifecycleScope.launch {
+            val request = context.components.thumbnailStorage.loadThumbnail(ImageLoadRequest(tab.id, size, false))
+            try {
+                val bitmap = request.await() ?: return@launch
+                val live = context.components.store.state.tabs.firstOrNull { it.id == tab.id }
+                if (target == tab.id && live?.content?.url == tab.content.url && !live.content.private) {
+                    binding.previewThumbnail.setImageBitmap(bitmap)
+                    binding.previewIcon.isVisible = false
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A tab without a cached image keeps its local placeholder.
+            } finally {
+                request.cancel()
+            }
+        }
     }
 
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-
-        val store = context.components.store
-        store.state.selectedTab?.let {
-            val count = store.state.getNormalOrPrivateTabs(it.content.private).size
-            binding.tabButton.setCount(count)
+    fun finishWhenSelected(id: String) {
+        if (id != target) return
+        if (!ValueAnimator.areAnimatorsEnabled()) { clearPreview(); return }
+        val start = android.os.SystemClock.uptimeMillis()
+        val source = context.components.store.state.selectedTabId
+        var selectedFrame = false
+        val check = object : Runnable {
+            override fun run() {
+                if (id != target || frame !== this) return
+                val current = context.components.store.state.selectedTab
+                if (!isAttachedToWindow || !hasWindowFocus() || current?.content?.private == true ||
+                    (current?.id != source && current?.id != id)) {
+                    clearPreview()
+                    return
+                }
+                val elapsed = android.os.SystemClock.uptimeMillis() - start
+                if (elapsed < 240L && !(selectedFrame && current?.id == id && current.engineState.engineSession != null)) {
+                    selectedFrame = current?.id == id
+                    postOnAnimation(this)
+                    return
+                }
+                frame = null
+                animate().alpha(0f).setDuration(125L).setInterpolator(JianFeedback.ease)
+                    .withEndAction { if (target == id) clearPreview() }.start()
+            }
         }
-
-        binding.previewThumbnail.translationY = if (preferences.shouldUseBottomToolbar) {
-            binding.fakeToolbar.height.toFloat()
-        } else {
-            0f
-        }
+        frame = check
+        postOnAnimation(check)
     }
 
-    fun loadPreviewThumbnail(thumbnailId: String) {
-        doOnNextLayout {
-            val thumbnailSize = max(binding.previewThumbnail.height, binding.previewThumbnail.width)
-            thumbnailLoader.loadIntoView(
-                binding.previewThumbnail,
-                ImageLoadRequest(thumbnailId, thumbnailSize, false)
-            )
-        }
+    fun clearPreview() {
+        target = null
+        frame?.let { removeCallbacks(it) }
+        frame = null
+        animate().cancel()
+        loading?.cancel()
+        loading = null
+        isVisible = false
+        alpha = 1f
+        binding.previewTitle.text = null
+        binding.previewThumbnail.setImageDrawable(null)
+        binding.previewIcon.isVisible = true
+    }
+
+    override fun onDetachedFromWindow() {
+        clearPreview()
+        super.onDetachedFromWindow()
     }
 }

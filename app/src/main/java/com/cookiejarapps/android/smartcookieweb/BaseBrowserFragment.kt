@@ -179,6 +179,16 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         val activity = activity as BrowserActivity
         val originalContext = ActivityContextWrapper.getOriginalContext(activity)
         binding.engineView.setActivityContext(originalContext)
+        // Pick the app palette before Gecko attaches a session. Never cover a live page mid-paint.
+        val engine = binding.engineView.asView() as? ViewGroup
+        if (engine != null) {
+            val surface = view.context.getColor(R.color.jian_browser_surface)
+            engine.setBackgroundColor(surface)
+            for (index in 0 until engine.childCount) {
+                val gecko = engine.getChildAt(index) as? org.mozilla.geckoview.GeckoView ?: continue
+                if (gecko.session == null) gecko.coverUntilFirstPaint(surface)
+            }
+        }
 
         browserFragmentStore = StoreProvider.get(this) {
             BrowserFragmentStore(

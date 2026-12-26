@@ -1,7 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser.toolbar
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.graphics.PointF
@@ -12,7 +12,6 @@ import androidx.core.animation.doOnEnd
 import androidx.core.graphics.contains
 import androidx.core.graphics.toPoint
 import androidx.core.view.isVisible
-import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.browser.FakeTab
 import com.cookiejarapps.android.smartcookieweb.browser.SwipeGestureListener
@@ -50,7 +49,7 @@ class ToolbarGestureHandler(
     }
 
     private val windowWidth: Int
-        get() = activity.resources.displayMetrics.widthPixels
+        get() = contentLayout.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
 
     private val previewOffset =
         activity.resources.getDimensionPixelSize(R.dimen.browser_fragment_gesture_preview_offset)
@@ -60,6 +59,9 @@ class ToolbarGestureHandler(
 
     private var gestureDirection = GestureDirection.LEFT_TO_RIGHT
     private var swipeStartTabId: String? = null
+    private var previewId: String? = null
+    private var atBoundary = false
+    private var motion: ValueAnimator? = null
 
     override fun onSwipeStarted(start: PointF, next: PointF): Boolean {
         val dx = next.x - start.x
@@ -77,6 +79,7 @@ class ToolbarGestureHandler(
             abs(dx) > touchSlop &&
             abs(dy) < abs(dx)
         ) {
+            resetGesture()
             swipeStartTabId = store.state.selectedTabId
             preparePreview(getDestination())
             true
@@ -86,8 +89,8 @@ class ToolbarGestureHandler(
     }
 
     override fun onSwipeUpdate(distanceX: Float, distanceY: Float) {
-        when (getDestination()) {
-            is Destination.Tab -> {
+        when {
+            previewId != null -> {
                 tabPreview.translationX = when (gestureDirection) {
                     GestureDirection.RIGHT_TO_LEFT -> min(
                         windowWidth.toFloat() + previewOffset,
@@ -109,7 +112,7 @@ class ToolbarGestureHandler(
                     ).coerceAtMost(windowWidth.toFloat() + previewOffset)
                 }
             }
-            is Destination.None -> {
+            else -> {
                 // If there is no "next" tab to swipe to in the gesture direction, only do a
                 // partial animation to show that we are at the end of the tab list
                 val maxContentHidden = contentLayout.width * OVERSCROLL_HIDE_PERCENT
@@ -123,6 +126,10 @@ class ToolbarGestureHandler(
                         contentLayout.translationX - distanceX
                     ).coerceAtLeast(0f)
                 }
+                if (!atBoundary && abs(contentLayout.translationX) >= maxContentHidden && maxContentHidden > 0) {
+                    atBoundary = true
+                    JianFeedback.boundary(toolbarLayout)
+                }
             }
         }
     }
@@ -135,7 +142,7 @@ class ToolbarGestureHandler(
         swipeStartTabId = null
         val destination = getDestination()
         if (sourceTabId != null && store.state.selectedTabId == sourceTabId &&
-            destination is Destination.Tab && isGestureComplete(velocityX)
+            destination is Destination.Tab && destination.tab.id == previewId && isGestureComplete(velocityX)
         ) {
             animateToNextTab(sourceTabId, destination.tab.id)
         } else {
@@ -146,14 +153,14 @@ class ToolbarGestureHandler(
     private fun getDestination(): Destination {
         val isLtr = activity.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR
         val currentTab = store.state.selectedTab ?: return Destination.None
-        val currentIndex = store.state.getNormalOrPrivateTabs(currentTab.content.private).indexOfFirst {
+        val tabs = store.state.getNormalOrPrivateTabs(currentTab.content.private)
+        val currentIndex = tabs.indexOfFirst {
             it.id == currentTab.id
         }
 
         return if (currentIndex == -1) {
             Destination.None
         } else {
-            val tabs = store.state.getNormalOrPrivateTabs(currentTab.content.private)
             val index = when (gestureDirection) {
                 GestureDirection.RIGHT_TO_LEFT -> if (isLtr) {
                     currentIndex + 1
@@ -175,19 +182,23 @@ class ToolbarGestureHandler(
         }
     }
 
-    override fun onSwipeCancelled() {
+    override fun onSwipeCancelled() = resetGesture()
+
+    private fun resetGesture() {
+        motion?.removeAllListeners()
+        motion?.cancel()
+        motion = null
         swipeStartTabId = null
+        atBoundary = false
+        previewId = null
         contentLayout.translationX = 0f
-        tabPreview.isVisible = false
+        tabPreview.clearPreview()
     }
 
     private fun preparePreview(destination: Destination) {
-        val thumbnailId = when (destination) {
-            is Destination.Tab -> destination.tab.id
-            is Destination.None -> return
-        }
-
-        tabPreview.loadPreviewThumbnail(thumbnailId)
+        if (destination !is Destination.Tab) return
+        previewId = destination.tab.id
+        tabPreview.loadPreview(destination.tab)
         tabPreview.alpha = 1f
         tabPreview.translationX = when (gestureDirection) {
             GestureDirection.RIGHT_TO_LEFT -> windowWidth.toFloat() + previewOffset
@@ -212,7 +223,8 @@ class ToolbarGestureHandler(
     private fun getAnimator(finalContextX: Float, duration: Long): ValueAnimator {
         return ValueAnimator.ofFloat(contentLayout.translationX, finalContextX).apply {
             this.duration = duration
-            this.interpolator = LinearOutSlowInInterpolator()
+            motion = this
+            this.interpolator = JianFeedback.ease
             addUpdateListener { animator ->
                 val value = animator.animatedValue as Float
                 contentLayout.translationX = value
@@ -239,22 +251,13 @@ class ToolbarGestureHandler(
                 if (!contentLayout.isAttachedToWindow || !contentLayout.hasWindowFocus() || source?.id != sourceTabId ||
                     state.tabs.none { it.id == targetTabId && it.content.private == source.content.private }
                 ) {
-                    tabPreview.isVisible = false
+                    resetGesture()
                     return@doOnEnd
                 }
 
+                JianFeedback.tick(toolbarLayout)
                 selectTab(targetTabId)
-
-                val shortAnimationDuration =
-                    activity.resources.getInteger(android.R.integer.config_shortAnimTime)
-                tabPreview.animate()
-                    .alpha(0f)
-                    .setDuration(shortAnimationDuration.toLong())
-                    .setListener(object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            tabPreview.isVisible = false
-                        }
-                    })
+                tabPreview.finishWhenSelected(targetTabId)
             }
         }.start()
     }
@@ -267,9 +270,7 @@ class ToolbarGestureHandler(
         }
 
         getAnimator(0f, duration).apply {
-            doOnEnd {
-                tabPreview.isVisible = false
-            }
+            doOnEnd { tabPreview.clearPreview() }
         }.start()
     }
 
@@ -303,21 +304,21 @@ class ToolbarGestureHandler(
          * The percentage of the content view that can be hidden by the tab switching gesture if
          * there is not tab available to switch to
          */
-        private const val OVERSCROLL_HIDE_PERCENT = 0.20
+        private const val OVERSCROLL_HIDE_PERCENT = 0.12
 
         /**
          * Animation duration when switching to another tab
          */
-        private const val FINISHED_GESTURE_ANIMATION_DURATION = 250L
+        private const val FINISHED_GESTURE_ANIMATION_DURATION = 195L
 
         /**
          * Animation duration gesture is canceled due to the swipe not being far enough
          */
-        private const val CANCELED_GESTURE_ANIMATION_DURATION = 200L
+        private const val CANCELED_GESTURE_ANIMATION_DURATION = 165L
 
         /**
          * Animation duration gesture is canceled due to a swipe in the opposite direction
          */
-        private const val CANCELED_FLING_ANIMATION_DURATION = 150L
+        private const val CANCELED_FLING_ANIMATION_DURATION = 135L
     }
 }

@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser.toolbar
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.graphics.PointF
 import android.view.View
 import android.view.ViewConfiguration
@@ -42,7 +44,10 @@ internal class ToolbarTabsGestureHandler(
         val completed = swipe.finish(velocityY, configuration.scaledMinimumFlingVelocity.toFloat())
         val sameTab = sourceTabId == store.state.selectedTabId
         sourceTabId = null
-        if (completed && sameTab && canOpen()) openTabs()
+        if (completed && sameTab && canOpen()) {
+            JianFeedback.tick(toolbar)
+            openTabs()
+        }
     }
 
     override fun onSwipeCancelled() {

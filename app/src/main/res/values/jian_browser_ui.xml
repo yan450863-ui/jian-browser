@@ -27,6 +27,7 @@
     <color name="jian_browser_private_fill">#EBEBEB</color>
     <color name="jian_browser_private_ink">#292929</color>
     <string name="jian_browser_back">后退</string>
+    <string name="jian_private_tab_preview">无痕标签页</string>
     <string name="jian_home_return_to_page">返回原网页</string>
     <string name="jian_browser_forward">前进</string>
     <string name="jian_tab_history_back">后退历史</string>
