@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { KeyCode } from '@kit.InputKit';
-import { promptAction } from '@kit.ArkUI';
+import { LengthMetrics, promptAction } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { preferences } from '@kit.ArkData';
 import { ConfigurationConstant, common } from '@kit.AbilityKit';
@@ -19,6 +19,7 @@ import { Transfer, running, TYPES, SORTS, STATES, DownloadFilter, readFilter, fi
 import { filteredIds } from '../model/FilterWorker';
 import { Reader, MediaPlayer, Translator } from './Tools';
 import { NativePlayer } from './NativePlayer';
+import { SiteScript, SCRIPT_COUNT, SCRIPT_LENGTH, scriptSite, readSiteScripts, pageScript } from '../model/SiteScripts';
 import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteRule, readSites, cleanLink } from '../model/Personal';
 import { savePdf, selectWallpaper } from '../model/Export';
 import { Playback, playbackKey } from '../model/Playback';
@@ -91,6 +92,7 @@ class Page {
   delegate?: webview.WebDownloadDelegate;
   handler?: ControllerHandler;
   generation: number = 0;
+  ranScript: boolean = false;
   offlineId: string = '';
   revision: string = '';
   packId: string = '';
@@ -219,6 +221,11 @@ struct Index {
   @State private settings: Options = new Options();
   @State private start: StartOptions = new StartOptions();
   @State private sites: SiteRule[] = [];
+  @State private siteScripts: SiteScript[] = [];
+  @State private scriptOrigin: string = '';
+  @State private scriptDraft: string = '';
+  private scriptFrom: string = '';
+  private writingScript: boolean = false;
   @State private startDraft: string = '';
   @State private searchDraft: string = '';
   @State private shortcutIndex: number = -1;
@@ -376,7 +383,14 @@ struct Index {
       this.sites = readSites(await this.lib.read('sites') || '[]');
     } catch {
       this.lib.lock('sites');
+      this.settings.systemFill = false;
       this.toast('站点设置读取失败，已保留原件');
+    }
+    try {
+      this.siteScripts = readSiteScripts(await this.lib.read('site-scripts') || '[]');
+    } catch {
+      this.lib.lock('site-scripts');
+      this.toast('用户脚本读取失败，已保留原件');
     }
     try {
       if (this.start.background === 3) { this.wallpaper = await this.lib.read('wallpaper'); }
@@ -965,7 +979,7 @@ struct Index {
   }
 
   private open(name: string): void {
-    if (this.current.incognito && ['历史', '书签', '下载', '离线资料', '最近关闭', '收集网页', '首页设置', '编辑快捷方式', '站点设置'].includes(name)) {
+    if (this.current.incognito && ['历史', '书签', '下载', '离线资料', '最近关闭', '收集网页', '首页设置', '编辑快捷方式', '站点设置', '用户脚本'].includes(name)) {
       this.toast('请切换到普通标签查看');
       return;
     }
@@ -980,6 +994,7 @@ struct Index {
     }
     if (name === '首页设置') { this.startDraft = this.start.address; }
     if (name === '自定义搜索') { this.searchDraft = this.start.search; }
+    if (name !== '用户脚本') { this.scriptDraft = ''; this.scriptOrigin = ''; }
     this.query = '';
     this.group = name === '下载' ? this.filterGroup : '';
     this.directory = '';
@@ -1479,11 +1494,13 @@ struct Index {
     if (!origin || this.current.incognito) { return; }
     const current = this.sites.find((v: SiteRule) => v.origin === origin);
     const next: SiteRule = { origin: origin, noScripts: !!current?.noScripts, noImages: !!current?.noImages,
-      noPopups: !!current?.noPopups, exemptAds: !!current?.exemptAds, blockSensors: !!current?.blockSensors };
+      noPopups: !!current?.noPopups, exemptAds: !!current?.exemptAds, blockSensors: !!current?.blockSensors,
+      blockFill: !!current?.blockFill };
     if (field === 0) { next.noScripts = !next.noScripts; }
     if (field === 1) { next.noImages = !next.noImages; }
     if (field === 2) { next.noPopups = !next.noPopups; }
     if (field === 3) { next.exemptAds = !next.exemptAds; }
+    if (field === 6) { next.blockFill = !next.blockFill; }
     if (field === 5) {
       next.blockSensors = !next.blockSensors;
       if (next.blockSensors) {
@@ -1491,7 +1508,7 @@ struct Index {
       }
     }
     const rules = this.sites.filter((entry: SiteRule) => entry.origin !== origin);
-    if (field !== 4 && (next.noScripts || next.noImages || next.noPopups || next.exemptAds || next.blockSensors)) {
+    if (field !== 4 && (next.noScripts || next.noImages || next.noPopups || next.exemptAds || next.blockSensors || next.blockFill)) {
       if (rules.length >= 500) { this.toast('已达 500 个网站上限'); return; }
       rules.unshift(next);
     }
@@ -1508,9 +1525,70 @@ struct Index {
       (rule?.noImages ? '✓ ' : '') + '禁止网络图片',
       (rule?.noPopups ? '✓ ' : '') + '禁止打开弹窗',
       (rule?.exemptAds ? '✓ ' : '') + '不使用基础广告过滤',
-      '恢复全局设置',
+      (rule?.blockFill ? '✓ ' : '') + '禁止系统自动填充',
       (rule?.blockSensors ? '✓ ' : '') + '禁止相机、麦克风和位置请求'
-    ], (index: number) => this.changeSite(site, index));
+    ], (index: number) => this.changeSite(site, index === 4 ? 6 : index));
+  }
+
+  private editScript(site: string): void {
+    if (this.current.incognito || !site || scriptSite(site) !== site) { return; }
+    this.scriptFrom = this.panel;
+    this.scriptOrigin = site;
+    this.scriptDraft = this.siteScripts.find((entry: SiteScript) => entry.origin === site)?.source || '';
+    this.open('用户脚本');
+  }
+
+  private async importScript(): Promise<void> {
+    const site = this.scriptOrigin;
+    try {
+      const content = await readSelectedText(0.25);
+      if (!content || this.panel !== '用户脚本' || this.scriptOrigin !== site || this.current.incognito) { return; }
+      if (content.length > SCRIPT_LENGTH) { this.toast('脚本不能超过 65536 字符'); return; }
+      this.scriptDraft = content;
+    } catch { this.toast('请选择 UTF-8 的 JavaScript 文本文件'); }
+  }
+
+  private async saveScript(remove: boolean): Promise<void> {
+    const site = this.scriptOrigin;
+    if (this.writingScript || this.current.incognito || !site || this.panel !== '用户脚本') { return; }
+    const next = this.siteScripts.filter((entry: SiteScript) => entry.origin !== site);
+    if (!remove) {
+      if (!this.scriptDraft.trim()) { this.toast('请先填写脚本'); return; }
+      if (next.length >= SCRIPT_COUNT) { this.toast('最多可保存 32 个网站的脚本'); return; }
+      next.unshift({ origin: site, source: this.scriptDraft });
+    }
+    this.writingScript = true;
+    try {
+      await this.lib.write('site-scripts', JSON.stringify(next));
+      this.siteScripts = next;
+      if (this.panel === '用户脚本' && site === this.scriptOrigin) {
+        this.toast(remove ? '已删除本站脚本' : '已保存在本机，需手动运行');
+        if (remove) { this.open(this.scriptFrom); }
+      }
+    } catch { this.toast('用户脚本保存失败'); }
+    finally { this.writingScript = false; }
+  }
+
+  private runScript(): void {
+    const tab = this.current;
+    const address = tab.address;
+    const version = tab.generation;
+    const item: SiteScript = { origin: this.scriptOrigin, source: this.scriptDraft };
+    const allowed = (): boolean => this.panel === '用户脚本' && !!item.origin && item.origin === this.scriptOrigin &&
+      item.origin === scriptSite(tab.address) && item.source === this.scriptDraft && this.current.id === tab.id &&
+      tab.generation === version && address === tab.address && this.webReady() && !tab.incognito &&
+      this.inForeground && this.allowScripts(tab) && !this.safety;
+    if (!allowed() || !item.source.trim()) { this.toast('请在允许脚本的本站普通网页中运行'); return; }
+    this.confirm('在 ' + item.origin + ' 运行一次？脚本能读取和更改网页内容。仅运行你信任的代码。', async () => {
+      try {
+        if (!allowed() || tab.controller.getUrl() !== address) { this.toast('网页已变化，请重新打开'); return; }
+        tab.ranScript = true;
+        const result = decodeResult(await tab.controller.runJavaScript(pageScript(item, address)));
+        if (!allowed()) { return; }
+        if (result === 'ok') { this.open(''); this.toast('已运行本站脚本'); }
+        else { this.toast(result === 'skip' ? '网页已变化或含有登录表单，已跳过' : '网页限制运行或脚本出错'); }
+      } catch { this.toast('此页无法运行脚本'); }
+    });
   }
 
   private stopCapture(tab: Page): void {
@@ -2112,6 +2190,8 @@ struct Index {
       this.open('关于与使用指南');
     } else if (this.panel === '编辑快捷方式') {
       this.open('首页设置');
+    } else if (this.panel === '用户脚本') {
+      this.open(this.scriptFrom);
     } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据', '过滤规则'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
@@ -2148,7 +2228,8 @@ struct Index {
       .onPermissionRequest((event) => { if (event) { this.requestMedia(tab, event.request); } })
       .onGeolocationShow((event) => { if (event) { this.requestLocation(tab, event); } })
       .onGeolocationHide(() => { tab.locationSerial++; })
-      .enableAutoFill(this.settings.systemFill && !this.safety && !tab.incognito && tab.id === this.current.id &&
+      .enableAutoFill(this.settings.systemFill && !this.safety && !tab.incognito && !tab.ranScript &&
+        !this.ruleFor(tab)?.blockFill && tab.id === this.current.id &&
         !tab.home && !tab.offlineId && !this.panel && this.inForeground && tab.address.startsWith('https://'))
       .fileAccess(false)
       .mixedMode(MixedMode.None)
@@ -2180,6 +2261,7 @@ struct Index {
           this.stopCapture(tab);
           tab.locationSerial++;
           tab.generation++;
+          tab.ranScript = false;
           tab.failed = false;
           tab.address = event.url;
           tab.blocked = 0;
@@ -3737,10 +3819,38 @@ struct Index {
             Row() {
               this.Item(rule.origin, (rule.noScripts ? '禁用脚本  ' : '') + (rule.noImages ? '禁用图片  ' : '') +
                 (rule.noPopups ? '禁用弹窗  ' : '') + (rule.exemptAds ? '广告过滤例外  ' : '') +
-                (rule.blockSensors ? '禁用设备权限' : ''), () => this.siteMenu(rule.origin))
+                (rule.blockSensors ? '禁用设备权限  ' : '') + (rule.blockFill ? '禁用系统填充' : ''), () => this.siteMenu(rule.origin))
               this.Action('重置', () => this.changeSite(rule.origin, 4))
             }.width('100%').padding({ right: 8 }).backgroundColor(CARD).borderRadius(14)
           }, (rule: SiteRule) => JSON.stringify(rule))
+          this.Hint('用户脚本 · ' + this.siteScripts.length + ' 个网站。打开普通 HTTPS 网页，在「网页信息」里添加。只在手动确认后运行。')
+          ForEach(this.siteScripts, (entry: SiteScript) => {
+            Row() {
+              this.Item(entry.origin, '编辑本站脚本', () => this.editScript(entry.origin))
+            }.width('100%').backgroundColor(CARD).borderRadius(14)
+          }, (entry: SiteScript) => entry.origin)
+        } else if (this.panel === '用户脚本') {
+          Text(this.scriptOrigin).fontColor(INK).fontSize(16).width('100%').fontWeight(FontWeight.Medium)
+          Text('仅支持普通 JavaScript。脚本可读取网页内容，请勿运行来源不明的代码。')
+            .fontColor(MUTED).fontSize(13).lineHeight(20).width('100%')
+          TextArea({ text: this.scriptDraft, placeholder: '例如 document.body.style.fontSize = "18px"' })
+            .height(158).width('100%').fontSize(14).fontFamily('monospace').backgroundColor(CARD)
+            .fontColor(INK).maxLength(SCRIPT_LENGTH).enableAutoFill(false)
+            .onChange((value: string) => { this.scriptDraft = value; })
+          Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
+            this.Action('从文件载入', () => {
+              if (this.scriptDraft) { this.confirm('替换编辑区里的脚本？保存后才会修改本机记录。', () => this.importScript()); }
+              else { this.importScript(); }
+            })
+            this.Action('保存', () => this.saveScript(false))
+            if (this.scriptOrigin === scriptSite(this.current.address) && this.allowScripts(this.current) && this.webReady()) {
+              Button('运行一次').height(35).fontSize(14).backgroundColor(ACCENT).onClick(() => this.runScript())
+            }
+            if (this.siteScripts.some((entry: SiteScript) => entry.origin === this.scriptOrigin)) {
+              this.Action('删除', () => this.confirm('删除本站的用户脚本？', () => this.saveScript(true)))
+            }
+          }.width('100%')
+          this.Hint('每个网站可保存一个脚本。关闭会放弃未保存的修改。脚本不会随设置备份导出。运行后本页暂停系统自动填充，重新加载网页后恢复。')
         } else if (this.panel === '网页信息') {
           Text(this.current.title).fontSize(21).fontColor(INK).width('100%').fontWeight(FontWeight.Medium)
           Text(displayAddress(this.current.address)).fontSize(15).fontColor(MUTED).width('100%').copyOption(CopyOptions.LocalDevice)
@@ -3754,7 +3864,15 @@ struct Index {
               Row() {
                 this.Item('本站设置', this.ruleFor(this.current) ? '已单独设置，点击修改' : originOf(this.current.address),
                   () => this.siteMenu(originOf(this.current.address)))
+                if (this.ruleFor(this.current)) {
+                  this.Action('重置', () => this.changeSite(originOf(this.current.address), 4))
+                }
               }.width('100%').backgroundColor(CARD).borderRadius(14)
+              if (scriptSite(this.current.address)) {
+                Row() {
+                  this.Item('用户脚本', '编辑、保存或在本站运行一次', () => this.editScript(scriptSite(this.current.address)))
+                }.width('100%').backgroundColor(CARD).borderRadius(14)
+              }
               Row({ space: 8 }) {
                 this.Action('复制网址', () => this.copyLink(this.current.address))
                 this.Action('添加到首页', () => this.editShortcut(-1, this.current.address, this.current.title))
