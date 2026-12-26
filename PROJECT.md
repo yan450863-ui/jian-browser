@@ -1,9 +1,13 @@
 # 简浏览器开发记录
 
-- 项目版本：2.57/code82（源码候选版），2.53/code78（正式版）
-- 最近实质修改日期：2026-12-26
+- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.1.0/code1（本地原型）
+- 最近实质修改日期：2026-12-27
 
 独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
+
+## OpenHarmony 0.1.0 原型
+
+[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。简模拟器的「鸿蒙功能验证」已安装本地调试 HAP。测试机运行时，双击 [启动.cmd](openharmony/启动.cmd) 打开。已验证在线网页、离线图文、标签切换和前进返回。调试包位置、实测范围和截图见[鸿蒙开发记录](openharmony/PROJECT.md)。华为 HarmonyOS 真机尚未验证。Android 正式下载与更新清单保持不变。
 
 ## 2.57 候选版
 
