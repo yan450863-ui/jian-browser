@@ -125,7 +125,10 @@ internal class BrowserUpdateDialog : DialogFragment() {
     }
 
     private fun openInstaller() {
-        val apk = verifiedApk?.takeIf(File::isFile) ?: return
+        val apk = verifiedApk?.takeIf(File::isFile) ?: run {
+            installFailed()
+            return
+        }
         try {
             startActivity(BrowserUpdater.installIntent(requireContext(), apk))
         } catch (_: ActivityNotFoundException) {
