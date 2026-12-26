@@ -1507,17 +1507,30 @@ struct Index {
 
   private async openTranslation(): Promise<void> {
     const tab = this.current;
+    const generation = tab.generation;
     const saved = tab.selected;
     let text = '';
-    try {
-      text = decodeResult(await tab.controller.runJavaScript(
-        'String(window.getSelection()).trim().slice(0,1500)'));
-    } catch {}
-    if (this.current.id === tab.id) {
+    if (this.webReady() && this.allowScripts(tab)) {
+      try {
+        text = decodeResult(await tab.controller.runJavaScript(
+          'String(window.getSelection()).trim().slice(0,1500)'));
+      } catch {}
+    }
+    if (this.current.id === tab.id && generation === tab.generation && this.inForeground) {
       this.translation = (text || saved).slice(0, 1500);
       tab.selected = '';
       this.open('翻译');
     }
+  }
+
+  private async translationBody(): Promise<string> {
+    const tab = this.current;
+    if (!this.webReady() || tab.incognito || !this.allowScripts(tab) || this.safety || this.panel !== '翻译') { return ''; }
+    const gen = tab.generation;
+    const address = tab.address;
+    const data = await extract(tab.controller, this.extraction, address);
+    if (this.panel !== '翻译' || this.current.id !== tab.id || gen !== tab.generation || address !== tab.address) { return ''; }
+    return data.text;
   }
 
   private async capture(save: boolean, automatic: boolean = false): Promise<void> {
@@ -1791,8 +1804,8 @@ struct Index {
 
   private async scan(): Promise<void> {
     const tab = this.current;
-    if (!this.webReady()) {
-      this.toast('请先打开网页');
+    if (!this.webReady() || !this.allowScripts(tab) || this.safety) {
+      this.toast('请先在允许脚本的网页打开视频');
       return;
     }
     tab.sniffing = true;
@@ -1988,7 +2001,7 @@ struct Index {
           this.count = (event.numberOfMatches ? event.activeMatchOrdinal + 1 : 0) + '/' + event.numberOfMatches;
         }
       })
-      .onResourceLoad((event) => { if (tab.sniffing && event) { this.addMedia(tab, event.url); } })
+      .onResourceLoad((event) => { if (!this.safety && tab.sniffing && event && this.allowScripts(tab)) { this.addMedia(tab, event.url); } })
       .onTextSelectionChange((value: string) => { tab.selected = value.slice(0, 1500); })
       .editMenuOptions(this.selection)
       .onShowFileSelector((event) => {
@@ -2371,6 +2384,7 @@ struct Index {
       this.Tile($r('app.media.chrome_advanced_video'), '视频资源', () => this.scan(), this.webReady())
     } else if (id === 21) {
       this.Tile($r('app.media.chrome_sniffer'), this.current.sniffing ? '停止嗅探' : '开启嗅探', () => {
+              if (!this.current.sniffing && (this.safety || !this.allowScripts(this.current))) { this.toast('当前页不允许嗅探'); return; }
               this.current.sniffing = !this.current.sniffing;
               if (!this.current.sniffing) { this.current.media = []; }
               this.open('');
@@ -3519,7 +3533,10 @@ struct Index {
             record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration)
           }).layoutWeight(1)
         } else if (this.panel === '翻译') {
-          Translator({ source: this.translation, copyText: (value: string) => this.copy(value) }).layoutWeight(1)
+          Translator({ source: this.translation, copyText: (value: string) => this.copy(value),
+            canRead: this.webReady() && !this.current.incognito && this.allowScripts(this.current) && !this.safety &&
+              (isLocalPage(this.current.address) || canRetain(this.current.address)),
+            readText: () => this.translationBody() }).layoutWeight(1)
         } else if (this.panel === '新手教程') {
           Practice().layoutWeight(1)
         } else if (this.panel === '首页设置' || this.panel === '编辑快捷方式' || this.panel === '自定义搜索') {

@@ -1,6 +1,8 @@
 import { webview } from '@kit.ArkWeb';
 import { Article, Link, Options } from '../model/Library';
-import { GUIDE, LAKE, isLocalPage, originOf } from '../model/Address';
+import { GUIDE, LAKE, isLocalPage } from '../model/Address';
+import { segments, translatorOrigin, resultScript } from '../model/Translation';
+import { decodeResult } from '../model/Archive';
 
 const INK: Resource = $r('app.color.ink');
 const MUTED: Resource = $r('app.color.muted');
@@ -143,13 +145,82 @@ export struct Reader {
 @Component
 export struct Translator {
   @Prop source: string;
+  @Prop canRead: boolean = false;
+  readText: () => Promise<string> = async () => '';
   copyText: (value: string) => void = () => {};
   @State private provider: number = 0;
   @State private language: number = 0;
   @State private selection: string = '';
   @State private url: string = '';
   @State private failed: boolean = false;
+  @State private output: string = '';
+  @State private pieces: string[] = [];
+  @State private piece: number = 0;
+  @State private loading: boolean = false;
+  @State private notice: string = '';
+  private timer: number = -1;
+  private serial: number = 0;
   private controller: webview.WebviewController = new webview.WebviewController();
+
+  aboutToDisappear(): void {
+    this.cancelPoll();
+  }
+
+  private cancelPoll(): void {
+    this.serial++;
+    if (this.timer !== -1) { clearTimeout(this.timer); this.timer = -1; }
+  }
+
+  private reset(): void {
+    this.cancelPoll();
+    this.url = '';
+    this.selection = '';
+    this.output = '';
+    this.notice = '';
+    this.failed = false;
+  }
+
+  private async checkResult(serial: number, attempt: number): Promise<void> {
+    if (serial !== this.serial || !this.url || this.failed) { return; }
+    try {
+      if (translatorOrigin(this.provider, this.controller.getUrl())) {
+        const text = decodeResult(await this.controller.runJavaScript(resultScript(this.provider))).trim();
+        if (serial !== this.serial) { return; }
+        if (text && !['...', '…', '正在翻译…', 'Translating...', 'null', 'undefined'].includes(text)) {
+          this.output = text.slice(0, 6000);
+          return;
+        }
+      }
+    } catch {}
+    if (serial !== this.serial) { return; }
+    if (attempt < 19) {
+      this.timer = setTimeout(() => this.checkResult(serial, attempt + 1), 600);
+    } else {
+      this.notice = '未能读取译文，可在下方网页中选择文字复制。';
+    }
+  }
+
+  private selectPiece(index: number): void {
+    if (index < 0 || index >= this.pieces.length) { return; }
+    this.reset();
+    this.piece = index;
+    this.source = this.pieces[index];
+  }
+
+  private async readPage(): Promise<void> {
+    if (this.loading) { return; }
+    this.loading = true;
+    const serial = this.serial;
+    try {
+      const values = segments(await this.readText());
+      if (serial !== this.serial) { return; }
+      if (!values.length) { throw new Error('empty'); }
+      this.pieces = values;
+      this.selectPiece(0);
+    } catch {
+      this.notice = '当前网页无法提取正文，可手动输入。';
+    } finally { this.loading = false; }
+  }
 
   private go(): void {
     if (!this.source.trim()) {
@@ -159,55 +230,96 @@ export struct Translator {
     const base = this.provider === 0 ? 'https://www.bing.com/translator?from=auto&to=' +
       (this.language ? code : 'zh-Hans') + '&text=' :
       'https://translate.google.com/?sl=auto&tl=' + code + '&op=translate&text=';
-    this.selection = '';
-    this.failed = false;
-    this.url = base + encodeURIComponent(this.source.trim().slice(0, 1500));
+    this.reset();
+    try {
+      this.url = base + encodeURIComponent(this.source.trim().slice(0, 1500));
+      const serial = this.serial;
+      this.timer = setTimeout(() => this.checkResult(serial, 0), 750);
+    } catch { this.notice = '文本格式有误，请检查后重试'; }
+  }
+
+  @Builder
+  private LinkButton(label: string, action: () => void, available: boolean = true) {
+    Button(label).fontSize(14).height(34).padding({ left: 12, right: 12 }).fontColor(INK)
+      .backgroundColor(FIELD).enabled(available).onClick(action)
+  }
+
+  @Builder
+  private Segments() {
+    Row({ space: 7 }) {
+      this.LinkButton('上一段', () => this.selectPiece(this.piece - 1), this.piece > 0)
+      Text((this.piece + 1) + ' / ' + this.pieces.length).fontColor(MUTED).fontSize(14)
+      this.LinkButton('下一段', () => this.selectPiece(this.piece + 1), this.piece + 1 < this.pieces.length)
+      Blank()
+      this.LinkButton('退出分段', () => {
+        this.reset();
+        this.pieces = [];
+        this.source = '';
+      })
+    }.width('100%')
   }
 
   build() {
-    Column({ space: 10 }) {
+    Column({ space: 8 }) {
+      if (this.pieces.length) { this.Segments() }
       if (!this.url || this.failed) {
         Scroll() {
-          Column({ space: 10 }) {
-          Row({ space: 8 }) {
-          ForEach(['Bing', 'Google'], (provider: string, index: number) => {
-            Button(provider).height(36).fontSize(15).backgroundColor(this.provider === index ? ACCENT : FIELD)
-              .fontColor(this.provider === index ? Color.White : INK).onClick(() => { this.provider = index; })
-          })
-          Blank()
-          Button(LANGUAGES[this.language] + '  ›').height(36).fontSize(14).fontColor(INK).backgroundColor(FIELD)
-            .onClick(() => { this.language = (this.language + 1) % LANGUAGES.length; })
-        }.width('100%')
-        TextArea({ text: this.source, placeholder: '选中网页文字后点翻译，或在这里输入' })
-          .backgroundColor(FIELD).fontColor(INK).fontSize(16).maxLength(1500).height(100)
-          .onChange((text: string) => { this.source = text; })
-        Text(this.failed ? '服务暂时无法打开，可重试或切换服务商。' :
-          '点击翻译会把上方文字发送给所选服务商。请勿输入敏感信息。')
-          .fontSize(13).fontColor(MUTED).width('100%')
-        Button('翻译成' + LANGUAGES[this.language]).backgroundColor(ACCENT).width('100%').enabled(!!this.source.trim())
-          .onClick(() => this.go())
+          Column({ space: 9 }) {
+            Row({ space: 6 }) {
+              ForEach(['Bing', 'Google'], (provider: string, index: number) => {
+                Button(provider).height(34).fontSize(14).backgroundColor(this.provider === index ? ACCENT : FIELD)
+                  .fontColor(this.provider === index ? Color.White : INK).onClick(() => { this.provider = index; })
+              })
+              Blank()
+              this.LinkButton(LANGUAGES[this.language] + '  ›', () => { this.language = (this.language + 1) % LANGUAGES.length; })
+            }.width('100%')
+            TextArea({ text: this.source, placeholder: '选中网页文字后点翻译，或直接输入' })
+              .backgroundColor(FIELD).fontColor(INK).fontSize(16).maxLength(1500).height(88)
+              .onChange((value: string) => {
+                this.source = value;
+                if (this.pieces.length) { this.pieces[this.piece] = value; }
+              })
+            Text(this.failed ? '服务暂时无法打开，可重试或切换服务商。' : this.notice ||
+              '点翻译后，仅将当前框内的文字发送给所选服务商。请勿输入敏感信息。')
+              .fontSize(13).fontColor(MUTED).width('100%')
+            Row({ space: 8 }) {
+              if (this.canRead && !this.pieces.length) {
+                this.LinkButton(this.loading ? '提取中…' : '提取正文', () => this.readPage(), !this.loading)
+              }
+              Button('翻译成' + LANGUAGES[this.language]).backgroundColor(ACCENT).layoutWeight(1).height(38)
+                .enabled(!!this.source.trim() && !this.loading).onClick(() => this.go())
+            }.width('100%')
           }.width('100%')
-        }.width('100%').height('100%').align(Alignment.Top)
+        }.width('100%').layoutWeight(1).align(Alignment.Top)
       } else {
-        Web({ src: this.url, controller: this.controller, incognitoMode: true })
-          .domStorageAccess(false).fileAccess(false).enableAutoFill(false).mixedMode(MixedMode.None)
-          .geolocationAccess(false).onPermissionRequest((event) => { if (event) { event.request.deny(); } })
-          .onTextSelectionChange((value: string) => { this.selection = value.slice(0, 6000); })
-          .onLoadIntercept((e) => {
-            if (!e || !e.data.isMainFrame()) {
-              return false;
-            }
-            const origin = originOf(e.data.getRequestUrl());
-            return this.provider === 0 ? !['https://www.bing.com', 'https://cn.bing.com'].includes(origin) :
-              origin !== 'https://translate.google.com';
-          })
-          .onErrorReceive((e) => { if (e && e.request.isMainFrame() && e.error.getErrorCode() !== -3) { this.failed = true; } })
-          .width('100%').layoutWeight(1)
+        if (this.output) {
+          Scroll() {
+            Column({ space: 10 }) {
+              Text(this.source).fontSize(14).lineHeight(21).fontColor(MUTED).width('100%')
+              Divider()
+              Text(this.output).fontSize(18).lineHeight(29).fontColor(INK).width('100%').copyOption(CopyOptions.LocalDevice)
+            }.width('100%')
+          }.width('100%').layoutWeight(1).align(Alignment.Top)
+        } else {
+          if (this.notice) { Text(this.notice).fontSize(13).fontColor(MUTED) }
+          Web({ src: this.url, controller: this.controller, incognitoMode: true })
+            .domStorageAccess(false).fileAccess(false).enableAutoFill(false).mixedMode(MixedMode.None)
+            .geolocationAccess(false).onPermissionRequest((event) => { if (event) { event.request.deny(); } })
+            .onTextSelectionChange((value: string) => { this.selection = value.slice(0, 6000); })
+            .onLoadIntercept((e) => {
+              if (!e || !e.data.isMainFrame()) { return false; }
+              return !translatorOrigin(this.provider, e.data.getRequestUrl());
+            })
+            .onErrorReceive((e) => {
+              if (e && e.request.isMainFrame() && e.error.getErrorCode() !== -3) { this.failed = true; this.cancelPoll(); }
+            })
+            .width('100%').layoutWeight(1)
+        }
         Row({ space: 6 }) {
-          Button('修改或切换服务').fontSize(14).backgroundColor(FIELD).fontColor(INK)
-            .onClick(() => { this.url = ''; })
-          Button(this.selection ? '复制所选' : '请选中译文').fontSize(14).backgroundColor(ACCENT)
-            .enabled(!!this.selection).onClick(() => this.copyText(this.selection))
+          this.LinkButton('修改或切换服务', () => this.reset())
+          Button(this.output ? '复制译文' : (this.selection ? '复制所选' : '请选中译文')).fontSize(14)
+            .backgroundColor(ACCENT).enabled(!!this.output || !!this.selection).height(35)
+            .onClick(() => this.copyText(this.output || this.selection))
         }
       }
     }.height('100%').width('100%').padding(12).backgroundColor(CARD)
