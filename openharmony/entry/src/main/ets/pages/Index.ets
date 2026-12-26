@@ -10,8 +10,10 @@ import { GUIDE, LAKE, ENGINES, destination, displayAddress, isLocalPage, isWebUr
 import { Library, Link, Copy, Article, Session, Options, matches, restoreLink, validLink, bookmarkHtml,
   parseBookmarks, readSelectedText, saveFile, stamp } from '../model/Library';
 import { Archive, extract, decodeResult, collectionSite, directoryOf } from '../model/Archive';
-import { Downloads, Transfer, sizeText, running, TYPES, SORTS, filterTasks } from '../model/Downloads';
+import { Downloads, Transfer, sizeText, running, TYPES, SORTS, filterTasks, safeName } from '../model/Downloads';
 import { Reader, MediaPlayer, Translator } from './Tools';
+import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteRule, readSites, cleanLink } from '../model/Personal';
+import { savePdf, selectWallpaper } from '../model/Export';
 import { Practice } from './Practice';
 import { androidBookmarks, readAndroidBookmarks } from '../model/Bookmarks';
 
@@ -158,6 +160,14 @@ struct Index {
   @State private visits: Link[] = [];
   @State private closed: Link[] = [];
   @State private settings: Options = new Options();
+  @State private start: StartOptions = new StartOptions();
+  @State private sites: SiteRule[] = [];
+  @State private startDraft: string = '';
+  @State private searchDraft: string = '';
+  @State private shortcutIndex: number = -1;
+  @State private shortcutTitle: string = '';
+  @State private shortcutUrl: string = '';
+  @State private wallpaper: string = '';
   @State private wide: boolean = false;
   @State private compact: boolean = false;
   @State private privateList: boolean = false;
@@ -217,6 +227,7 @@ struct Index {
   private selectedNormal: number = 1;
   private inForeground: boolean = true;
   private savingBook: boolean = false;
+  private printing: boolean = false;
   private selectionId: TextMenuItemId = TextMenuItemId.of('jian_translate');
   private downloads: Downloads = new Downloads(this.lib,
     (rows: Transfer[]) => { this.tasks = rows; }, (message: string) => this.toast(message),
@@ -271,6 +282,22 @@ struct Index {
       this.lib.lock('settings');
       this.toast('设置异常，已使用临时默认值');
     }
+    try {
+      const stored = await this.lib.read('start');
+      if (stored) { this.start = readStart(stored); }
+    } catch {
+      this.lib.lock('start');
+      this.toast('首页设置读取失败，已保留原件');
+    }
+    try {
+      this.sites = readSites(await this.lib.read('sites') || '[]');
+    } catch {
+      this.lib.lock('sites');
+      this.toast('站点设置读取失败，已保留原件');
+    }
+    try {
+      if (this.start.background === 3) { this.wallpaper = await this.lib.read('wallpaper'); }
+    } catch { this.toast('无法读取首页背景'); }
     this.applyTheme();
     try {
       const layout = await this.lib.read('layout');
@@ -346,6 +373,9 @@ struct Index {
       } catch {
         this.toast('上次的标签无法恢复');
       }
+    }
+    if (!this.pages.length && this.start.mode === 2 && !this.incoming) {
+      this.current.prepare(this.start.address);
     }
     this.selectedNormal = this.current.id;
     this.current.active = !this.current.offlineId;
@@ -509,7 +539,7 @@ struct Index {
     this.choose(originOf(link), labels, (index: number) => {
       if (tab.id !== this.current.id || generation !== tab.generation) { return; }
       if (index < 2) { this.newPage(tab.incognito, link, index === 1); }
-      else if (index === 2) { this.copy(link); }
+      else if (index === 2) { this.copyLink(link); }
       else if (labels[index] === '下载链接') { this.download(link); }
       else { this.newPage(tab.incognito, source); }
     });
@@ -543,10 +573,70 @@ struct Index {
       .catch(() => {});
   }
 
+  private engineName(): string {
+    return this.start.customSearch ? '自定义' : ENGINES[this.settings.engine];
+  }
+
   private chooseEngine(): void {
-    this.choose('选择搜索引擎', ENGINES, (index: number) => {
-      this.settings.engine = index;
-      this.saveSettings();
+    const presets = (): void => {
+      this.choose('选择搜索引擎', ENGINES, (index: number) => {
+        this.settings.engine = index;
+        this.start.customSearch = false;
+        this.saveStart();
+        this.saveSettings();
+      });
+    };
+    if (!this.start.search) { presets(); return; }
+    this.choose('当前使用' + this.engineName(), ['预设引擎', '使用自定义', '修改自定义搜索'], (index: number) => {
+      if (index === 0) { presets(); }
+      else if (index === 1) {
+        this.start.customSearch = true;
+        this.saveStart();
+      } else { this.open('自定义搜索'); }
+    });
+  }
+
+  private saveStart(): void {
+    this.put('start', JSON.stringify(this.start));
+  }
+
+  private editShortcut(index: number, link: string = '', title: string = ''): void {
+    this.shortcutIndex = index;
+    const item = this.start.shortcuts[index];
+    this.shortcutTitle = (item ? item.title : title).slice(0, 32);
+    this.shortcutUrl = item ? item.url : link;
+    this.open('编辑快捷方式');
+  }
+
+  private saveShortcut(): void {
+    const url = this.shortcutUrl.trim();
+    const title = this.shortcutTitle.trim() || originOf(url).split('/')[2]?.slice(0, 32) || '';
+    if (!canRetain(url) || !title) { this.toast('请填写普通网页的完整网址'); return; }
+    const list = this.start.shortcuts.slice();
+    if (list.some((item: Shortcut, i: number) => i !== this.shortcutIndex && item.url === url)) {
+      this.toast('首页已有这个网址');
+      return;
+    }
+    const entry: Shortcut = { title: title, url: url };
+    if (this.shortcutIndex >= 0) { list[this.shortcutIndex] = entry; }
+    else if (list.length < 12) { list.push(entry); }
+    else { this.toast('首页最多放 12 个快捷方式'); return; }
+    this.start.shortcuts = list;
+    this.saveStart();
+    this.open('首页设置');
+  }
+
+  private shortcutOptions(index: number): void {
+    const values = this.start.shortcuts.slice();
+    const item = values[index];
+    if (!item) { return; }
+    this.choose(item.title, ['新标签打开', '编辑', '移到最前', '从首页移除'], (choice: number) => {
+      if (choice === 0) { this.newPage(false, item.url); return; }
+      if (choice === 1) { this.editShortcut(index); return; }
+      values.splice(index, 1);
+      if (choice === 2) { values.unshift(item); }
+      this.start.shortcuts = values;
+      this.saveStart();
     });
   }
 
@@ -702,7 +792,7 @@ struct Index {
   }
 
   private open(name: string): void {
-    if (this.current.incognito && ['历史', '书签', '下载', '离线资料', '最近关闭', '收集网页'].includes(name)) {
+    if (this.current.incognito && ['历史', '书签', '下载', '离线资料', '最近关闭', '收集网页', '首页设置', '编辑快捷方式', '站点设置'].includes(name)) {
       this.toast('请切换到普通标签查看');
       return;
     }
@@ -715,6 +805,8 @@ struct Index {
     if (this.finding) {
       this.stopFind();
     }
+    if (name === '首页设置') { this.startDraft = this.start.address; }
+    if (name === '自定义搜索') { this.searchDraft = this.start.search; }
     this.query = '';
     this.group = '';
     this.directory = '';
@@ -812,7 +904,7 @@ struct Index {
   }
 
   private submit(): void {
-    const url = destination(this.draft, this.settings.engine);
+    const url = destination(this.draft, this.settings.engine, this.start.customSearch ? this.start.search : '');
     if (url) {
       this.visit(url);
     } else {
@@ -850,8 +942,9 @@ struct Index {
       return;
     }
     const tab = new Page(this.nextId++, incognito);
-    tab.prepare(url);
-    tab.home = !url && !handler;
+    const initial = !url && !incognito && !handler && this.start.mode === 2 ? this.start.address : url;
+    tab.prepare(initial);
+    tab.home = !initial && !handler;
     tab.active = true;
     tab.handler = handler;
     tab.parent = this.current.id;
@@ -1096,10 +1189,77 @@ struct Index {
     }
   }
 
+  private ruleFor(tab: Page): SiteRule | undefined {
+    if (tab.incognito || !this.sites.length) { return undefined; }
+    const site = originOf(tab.address);
+    return this.sites.find((rule: SiteRule) => rule.origin === site);
+  }
+
+  private allowScripts(tab: Page): boolean {
+    return isLocalPage(tab.address) || (this.settings.scripts && !this.safety && !this.ruleFor(tab)?.noScripts);
+  }
+
+  private changeSite(origin: string, field: number): void {
+    if (!origin || this.current.incognito) { return; }
+    const current = this.sites.find((v: SiteRule) => v.origin === origin);
+    const next: SiteRule = { origin: origin, noScripts: !!current?.noScripts, noImages: !!current?.noImages,
+      noPopups: !!current?.noPopups, exemptAds: !!current?.exemptAds };
+    if (field === 0) { next.noScripts = !next.noScripts; }
+    if (field === 1) { next.noImages = !next.noImages; }
+    if (field === 2) { next.noPopups = !next.noPopups; }
+    if (field === 3) { next.exemptAds = !next.exemptAds; }
+    const rules = this.sites.filter((entry: SiteRule) => entry.origin !== origin);
+    if (field !== 4 && (next.noScripts || next.noImages || next.noPopups || next.exemptAds)) {
+      if (rules.length >= 500) { this.toast('已达 500 个网站上限'); return; }
+      rules.unshift(next);
+    }
+    this.sites = rules;
+    this.put('sites', JSON.stringify(rules));
+    this.toast('已更新，刷新网页后生效');
+  }
+
+  private siteMenu(site: string): void {
+    const rule = this.sites.find((v: SiteRule) => v.origin === site);
+    this.choose(site, [
+      (rule?.noScripts ? '✓ ' : '') + '禁止网页脚本',
+      (rule?.noImages ? '✓ ' : '') + '禁止网络图片',
+      (rule?.noPopups ? '✓ ' : '') + '禁止打开弹窗',
+      (rule?.exemptAds ? '✓ ' : '') + '不使用基础广告过滤',
+      '恢复全局设置'
+    ], (index: number) => this.changeSite(site, index));
+  }
+
+  private async exportPdf(): Promise<void> {
+    const tab = this.current;
+    if (this.printing || !this.webReady() || tab.incognito) { return; }
+    const generation = tab.generation;
+    const source = tab.address;
+    this.printing = true;
+    try {
+      const result = await tab.controller.createPdf({ width: 8.27, height: 11.69, marginLeft: 0.35, marginRight: 0.35,
+        marginTop: 0.4, marginBottom: 0.4, scale: 1, shouldPrintBackground: true });
+      if (!result) { throw new Error('empty PDF'); }
+      if (generation !== tab.generation || source !== tab.address || tab.id !== this.current.id ||
+        !this.inForeground || this.panel !== '网页信息') { return; }
+      if (await savePdf(safeName(tab.title || '网页').slice(0, 76), result.pdfArrayBuffer())) {
+        this.toast('PDF 已保存');
+      }
+    } catch { this.toast('未能保存 PDF，请检查网页和保存位置'); }
+    finally { this.printing = false; }
+  }
+
+  private copyLink(url: string): void {
+    const cleaned = cleanLink(url);
+    if (url === cleaned) { this.copy(url); return; }
+    this.choose('复制网址', ['复制原网址', '移除跟踪参数后复制'], (choice: number) => {
+      this.copy(choice ? cleaned : url);
+    });
+  }
+
   private intercept(request: WebResourceRequest, tab: Page): boolean {
     const url = request.getRequestUrl();
     if (!request.isMainFrame()) {
-      if (this.settings.block &&
+      if (this.settings.block && (this.safety || !this.ruleFor(tab)?.exemptAds) &&
         /^https?:\/\/(?:[\w-]+\.)*(?:doubleclick\.net|googlesyndication\.com|google-analytics\.com|adservice\.google\.com|ads\.yahoo\.com|cpro\.baidu\.com|hm\.baidu\.com|pos\.baidu\.com|pagead2\.googlesyndication\.com)(?:[/:]|$)/i.test(url)) {
         this.blocked++;
         return true;
@@ -1168,7 +1328,7 @@ struct Index {
   private async capture(save: boolean, automatic: boolean = false): Promise<void> {
     const tab = this.current;
     if (!this.webReady() || (tab.incognito && save) || (!isLocalPage(tab.address) &&
-      (!this.settings.scripts || this.safety || !canRetain(tab.address)))) {
+      (!this.allowScripts(tab) || !canRetain(tab.address)))) {
       if (!automatic) {
         this.toast('当前页面暂不支持提取正文');
       }
@@ -1229,7 +1389,7 @@ struct Index {
       this.open('');
       this.toast('已停止收集');
     } else if (!this.webReady() || this.current.incognito || (!isLocalPage(this.current.address) &&
-      (!canRetain(this.current.address) || !this.settings.scripts || this.safety))) {
+      (!canRetain(this.current.address) || !this.allowScripts(this.current)))) {
       this.toast('请先在普通标签打开可阅读的网页');
     } else if (this.packs(collectionSite(this.current.address)).length) {
       this.open('收集网页');
@@ -1494,7 +1654,9 @@ struct Index {
       this.open('书签');
     } else if (this.panel === '新手教程') {
       this.open('关于与使用指南');
-    } else if (this.panel === '关于与使用指南') {
+    } else if (this.panel === '编辑快捷方式') {
+      this.open('首页设置');
+    } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
       this.open('视频资源');
@@ -1521,20 +1683,22 @@ struct Index {
         (this.current.id === tab.id && !this.current.offlineId && !this.current.home && !this.current.failed &&
         (!this.panel || this.panel === '菜单' || this.panel === '网页工具' || this.panel === '翻译')) ?
           Visibility.Visible : Visibility.Hidden)
-      .javaScriptAccess((this.settings.scripts && !this.safety) || isLocalPage(tab.address))
+      .javaScriptAccess(this.allowScripts(tab))
       .domStorageAccess(!tab.incognito)
       .enableAutoFill(false)
       .fileAccess(false)
       .mixedMode(MixedMode.None)
       .zoomAccess(true)
       .textZoomRatio(this.settings.zoom)
-      .onlineImageAccess(this.settings.images)
+      .onlineImageAccess(this.settings.images && !this.ruleFor(tab)?.noImages)
       .darkMode(this.settings.dark ? WebDarkMode.On : WebDarkMode.Off)
       .forceDarkAccess(this.settings.dark)
-      .multiWindowAccess(!this.safety)
+      .multiWindowAccess(!this.safety && !this.ruleFor(tab)?.noPopups)
       .onWindowNew((event) => {
-        if (!this.safety && event && event.isUserTrigger && tab.id === this.current.id &&
+        if (!this.safety && !this.ruleFor(tab)?.noPopups && event && event.isUserTrigger &&
+          (tab.id === this.current.id || tab.id === this.floating) &&
           (!event.targetUrl || event.targetUrl === 'about:blank' || isWebUrl(event.targetUrl))) {
+          if (this.floating === tab.id) { this.expandFloat(); }
           this.newPage(tab.incognito, '', false, event.handler);
         }
       })
@@ -1602,20 +1766,140 @@ struct Index {
       .onRenderExited(() => { if (!tab.offlineId) { tab.failed = true; tab.progress = 100; } })
   }
 
+  private shortcuts(): Shortcut[] {
+    return this.current.incognito ? defaultShortcuts() : this.start.shortcuts;
+  }
+
+  private async chooseWallpaper(): Promise<void> {
+    try {
+      const data = await selectWallpaper();
+      if (!data) { return; }
+      await this.lib.write('wallpaper', data);
+      this.wallpaper = data;
+      this.start.background = 3;
+      this.saveStart();
+      this.toast('背景已更新');
+    } catch { this.toast('未更换背景，已保留当前设置'); }
+  }
+
   @Builder
-  private Shortcut(letter: string, label: string, tint: string, link: string) {
-    Column({ space: 7 }) {
-      Text(letter).fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.settings.dark ? INK : tint)
-        .width(46).height(46).borderRadius(15).backgroundColor(CARD)
-        .textAlign(TextAlign.Center)
-      Text(label).fontSize(13).fontColor(INK)
-    }
-    .width('23%').padding({ top: 4, bottom: 4 })
-    .onClick(() => this.visit(link))
+  private ShortcutGrid() {
+    Flex({ wrap: FlexWrap.Wrap }) {
+      ForEach(this.shortcuts(), (item: Shortcut, index: number) => {
+        Column({ space: 6 }) {
+          Text(item.title.slice(0, 1)).fontSize(20).fontWeight(FontWeight.Bold)
+            .fontColor(this.settings.dark ? INK : ['#058581', '#384ED2', '#232D3D', '#39658F'][index % 4])
+            .width(46).height(46).borderRadius(15).backgroundColor(CARD).textAlign(TextAlign.Center)
+          Text(item.title).fontSize(13).fontColor(INK).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }.width('25%').padding({ left: 3, right: 3, top: 5, bottom: 7 })
+        .gesture(GestureGroup(GestureMode.Exclusive,
+          LongPressGesture().onAction(() => { if (!this.current.incognito) { this.shortcutOptions(index); } }),
+          TapGesture().onAction(() => this.visit(item.url))))
+      }, (item: Shortcut, i: number) => i.toString() + item.url + item.title)
+    }.width('100%')
+  }
+
+  @Builder
+  private HomeSettings() {
+    Scroll() {
+      Column({ space: 10 }) {
+        if (this.panel === '自定义搜索') {
+          this.Hint('输入以 https:// 开头的搜索网址，用 %s 标出搜索词的位置。搜索词会发送给此网站。')
+          TextInput({ text: this.searchDraft, placeholder: 'https://example.org/search?q=%s' }).maxLength(1024)
+            .backgroundColor(CARD).fontColor(INK).onChange((v: string) => { this.searchDraft = v; })
+          Row({ space: 10 }) {
+            if (this.start.search) {
+              this.Action('移除模板', () => {
+                this.start.search = '';
+                this.start.customSearch = false;
+                this.saveStart();
+                this.open('设置');
+              })
+            }
+            Blank()
+            Button('保存并启用').backgroundColor(ACCENT).onClick(() => {
+              if (!validSearch(this.searchDraft.trim())) { this.toast('请检查 HTTPS 地址和 %s 占位符'); return; }
+              this.start.search = this.searchDraft.trim();
+              this.start.customSearch = true;
+              this.saveStart();
+              this.open('设置');
+            })
+          }.width('100%')
+        } else if (this.panel === '编辑快捷方式') {
+          TextInput({ text: this.shortcutTitle, placeholder: '名称' }).maxLength(32).backgroundColor(CARD).fontColor(INK)
+            .onChange((v: string) => { this.shortcutTitle = v; })
+          TextInput({ text: this.shortcutUrl, placeholder: 'https://' }).maxLength(4096).backgroundColor(CARD).fontColor(INK)
+            .onChange((v: string) => { this.shortcutUrl = v; })
+          Button('保存到首页').backgroundColor(ACCENT).onClick(() => this.saveShortcut())
+        } else {
+          Row() {
+            this.Item('普通首页和新标签', ['简浏览器首页', '空白页', '指定网址'][this.start.mode], () => {
+              this.choose('普通首页和新标签', ['简浏览器首页', '空白页', '使用下方网址'], (choice: number) => {
+                if (choice === 2) { this.setHomeAddress(); return; }
+                this.start.mode = choice;
+                this.saveStart();
+              });
+            })
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+          Row({ space: 6 }) {
+            TextInput({ text: this.startDraft, placeholder: '自定义首页 https://' }).layoutWeight(1).maxLength(4096)
+              .backgroundColor(CARD).fontColor(INK).onChange((v: string) => { this.startDraft = v; })
+            this.Action('设为首页', () => this.setHomeAddress())
+          }.width('100%')
+          Row() {
+            this.Item('首页背景', ['跟随主题', '灯塔', '山湖', '本机图片'][this.start.background], () => {
+              this.choose('首页背景', ['跟随主题', '灯塔', '山湖', '从图库选择'], (choice: number) => {
+                if (choice === 3) { this.chooseWallpaper(); return; }
+                this.start.background = choice;
+                this.saveStart();
+                if (this.wallpaper) { this.wallpaper = ''; this.put('wallpaper', ''); }
+              });
+            })
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+          Row() {
+            Text('首页快捷方式').layoutWeight(1).fontColor(INK).fontWeight(FontWeight.Medium)
+            this.Action('添加', () => this.editShortcut(-1))
+          }.width('100%').padding(6)
+          ForEach(this.start.shortcuts, (item: Shortcut, index: number) => {
+            Row() {
+              this.Item(item.title, item.url, () => this.shortcutOptions(index))
+              this.Action('编辑', () => this.editShortcut(index))
+            }.width('100%').padding({ right: 10 }).backgroundColor(CARD).borderRadius(14)
+          }, (item: Shortcut, index: number) => item.url + item.title + index)
+          this.Action('恢复默认快捷方式', () => this.confirm('用默认的四个网站替换全部首页快捷方式？', () => {
+            this.start.shortcuts = defaultShortcuts();
+            this.saveStart();
+          }))
+        }
+      }.width('100%').padding({ bottom: 18 })
+    }.width('100%').layoutWeight(1).align(Alignment.Top)
+  }
+
+  private setHomeAddress(): void {
+    const url = this.startDraft.trim();
+    if (!canRetain(url)) { this.toast('请填写普通网页的完整网址'); return; }
+    this.start.address = url;
+    this.start.mode = 2;
+    this.saveStart();
+    this.toast('已设为普通首页');
   }
 
   @Builder
   private StartPage() {
+    Stack() {
+      if (!this.current.incognito && this.start.background && this.start.mode === 0) {
+        Image(this.start.background === 1 ? $rawfile('coast.jpg') :
+          (this.start.background === 2 ? $rawfile('lake.jpg') : this.wallpaper))
+          .width('100%').height('100%').objectFit(ImageFit.Cover).opacity(0.28)
+      }
+      if (this.current.incognito || this.start.mode !== 1) {
+        this.HomeContent()
+      }
+    }.width('100%').height('100%').backgroundColor(PAPER)
+  }
+
+  @Builder
+  private HomeContent() {
     Scroll() {
       Column() {
         Row({ space: 12 }) {
@@ -1623,12 +1907,7 @@ struct Index {
           Text(this.current.incognito ? '无痕浏览' : '简浏览器').fontSize(28).fontWeight(FontWeight.Bold).fontColor(INK)
         }.margin({ top: this.wide ? 22 : 65, bottom: 22 })
 
-        Row() {
-          this.Shortcut('必', '必应', '#058581', 'https://cn.bing.com/')
-          this.Shortcut('百', '百度', '#384ED2', 'https://www.baidu.com/')
-          this.Shortcut('G', 'GitHub', '#232D3D', 'https://github.com/yan450863-ui/jian-browser')
-          this.Shortcut('鸿', '开源鸿蒙', '#39658F', 'https://www.openharmony.cn/')
-        }.justifyContent(FlexAlign.SpaceBetween).width('100%')
+        this.ShortcutGrid()
 
         if (this.current.incognito) {
           Text('无痕网页不会加入历史、恢复列表或离线资料。网站和网络服务仍可看到访问。')
@@ -1648,7 +1927,7 @@ struct Index {
         if (!this.current.incognito && this.favorites.length > 0) {
           Text('书签').fontColor(INK).fontSize(16).fontWeight(FontWeight.Medium)
             .width('100%').margin({ top: 20, bottom: 8 })
-          ForEach(this.favorites.slice(0, 5), (item: Link) => {
+          ForEach(this.favorites.slice().sort((a: Link, b: Link) => Number(!!b.pinned) - Number(!!a.pinned)).slice(0, 5), (item: Link) => {
             Row({ space: 10 }) {
               Image($r('app.media.nav_bookmark_saved')).width(20).height(20)
               Column({ space: 3 }) {
@@ -1659,8 +1938,11 @@ struct Index {
             .backgroundColor(CARD).onClick(() => this.newPage(false, item.url))
           }, (item: Link) => item.url + item.title)
         }
+        if (!this.current.incognito) {
+          Text('自定义首页').fontColor(INK).fontSize(14).padding(12).onClick(() => this.open('首页设置'))
+        }
       }.width('90%').constraintSize({ maxWidth: 540 }).padding({ bottom: 24 })
-    }.width('100%').height('100%').align(Alignment.Top).backgroundColor(PAPER)
+    }.width('100%').height('100%').align(Alignment.Top)
   }
 
 
@@ -1688,17 +1970,20 @@ struct Index {
           }
           if (!this.compact || !this.current.canGoForward()) {
             ToolButton({ icon: $r('app.media.nav_home'), label: '首页', wide: this.wide, dark: this.settings.dark,
-              action: () => this.home(), hold: () => this.open('网页工具') })
+              action: () => {
+                if (this.start.mode === 2 && !this.current.incognito) { this.visit(this.start.address); }
+                else { this.home(); }
+              }, hold: () => this.open('网页工具') })
           }
         }
         Row() {
           if (this.editing || this.current.home) {
-            Text(ENGINES[this.settings.engine].slice(0, 1)).fontSize(16).fontWeight(FontWeight.Bold)
+            Text(this.engineName().slice(0, 1)).fontSize(16).fontWeight(FontWeight.Bold)
               .height(36).width(32).textAlign(TextAlign.Center).fontColor(INK)
               .onClick(() => this.chooseEngine())
           }
           TextInput({ text: this.editing ? this.draft : (this.current.home ? '' : displayAddress(this.current.address)),
-            placeholder: this.editing ? ENGINES[this.settings.engine] + '搜索或输入网址' : '搜索或输入网址',
+            placeholder: this.editing ? this.engineName() + '搜索或输入网址' : '搜索或输入网址',
             controller: this.input })
             .layoutWeight(1).height(40).fontSize(15).fontColor(INK).placeholderColor(MUTED)
             .backgroundColor(Color.Transparent).padding({ left: 6, right: 3 })
@@ -1817,7 +2102,7 @@ struct Index {
       this.Tile($r('app.media.chrome_search'), '页内查找', () => this.startFind(), this.webReady())
     } else if (id === 17) {
       this.Tile($r('app.media.chrome_share'), '复制网址',
-              () => { this.copy(this.current.address); this.open(''); }, this.webReady() && isWebUrl(this.current.address))
+              () => { this.copyLink(this.current.address); this.open(''); }, this.webReady() && isWebUrl(this.current.address))
     } else if (id === 18) {
       this.Tile($r('app.media.chrome_desktop'), this.current.desktop ? '手机版' : '电脑版', () => this.desktop())
     } else if (id === 19) {
@@ -2141,7 +2426,7 @@ struct Index {
       if (result.index === 0) { this.visit(item.url); }
       if (result.index === 1) { this.newPage(false, item.url, true); }
       if (result.index === 2) { this.editBook(item); }
-      if (result.index === 3) { this.copy(item.url); }
+      if (result.index === 3) { this.copyLink(item.url); }
       if (result.index === 4) {
         const updated: Link = { url: item.url, title: item.title, folder: item.folder, pinned: !item.pinned };
         const others = this.favorites.filter((entry: Link) => entry.url !== item.url);
@@ -2613,9 +2898,20 @@ struct Index {
       Column({ space: 8 }) {
         Row() {
           Text('搜索引擎').fontColor(INK).layoutWeight(1)
-          Button(ENGINES[this.settings.engine] + '  ›').backgroundColor(FIELD).fontColor(INK).height(36).fontSize(15)
+          Button(this.engineName() + '  ›').backgroundColor(FIELD).fontColor(INK).height(36).fontSize(15)
             .onClick(() => this.chooseEngine())
         }.width('100%').backgroundColor(CARD).padding(12).borderRadius(14)
+        Row() {
+          this.Item('自定义搜索', this.start.search ? originOf(this.start.search) : '设置 HTTPS 搜索模板', () => this.open('自定义搜索'))
+        }.width('100%').backgroundColor(CARD).borderRadius(14)
+        if (!this.current.incognito) {
+          Row() {
+            this.Item('首页设置', '快捷方式、背景和新标签页', () => this.open('首页设置'))
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+          Row() {
+            this.Item('站点设置', '管理单独设置过的网站', () => this.open('站点设置'))
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+        }
         Row({ space: 12 }) {
           Text('网页字号').fontColor(INK).layoutWeight(1)
           this.Action('−', () => { this.settings.zoom = Math.max(60, this.settings.zoom - 10); this.saveSettings(); })
@@ -2660,7 +2956,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.6.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.7.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -2691,16 +2987,39 @@ struct Index {
               } catch { this.toast('网站数据未完全清除'); }
             }))
           }.width('100%').backgroundColor(CARD).borderRadius(14)
+        } else if (this.panel === '站点设置') {
+          this.Hint('在「网页工具 → 网页信息」单独设置网站。规则仅用于协议、主机和端口都相同的普通网页。')
+          if (!this.sites.length) { this.Hint('目前没有单独设置的网站') }
+          ForEach(this.sites, (rule: SiteRule) => {
+            Row() {
+              this.Item(rule.origin, (rule.noScripts ? '禁用脚本  ' : '') + (rule.noImages ? '禁用图片  ' : '') +
+                (rule.noPopups ? '禁用弹窗  ' : '') + (rule.exemptAds ? '广告过滤例外' : ''), () => this.siteMenu(rule.origin))
+              this.Action('重置', () => this.changeSite(rule.origin, 4))
+            }.width('100%').padding({ right: 8 }).backgroundColor(CARD).borderRadius(14)
+          }, (rule: SiteRule) => JSON.stringify(rule))
         } else if (this.panel === '网页信息') {
           Text(this.current.title).fontSize(21).fontColor(INK).width('100%').fontWeight(FontWeight.Medium)
           Text(displayAddress(this.current.address)).fontSize(15).fontColor(MUTED).width('100%').copyOption(CopyOptions.LocalDevice)
           this.Hint(this.current.address.startsWith('https://') ? 'HTTPS 连接' :
             (isLocalPage(this.current.address) ? '内置离线页' : 'HTTP 明文连接'))
           this.Hint('本次运行已过滤 ' + this.blocked + ' 次匹配内置规则的请求。')
+          if (!this.current.incognito) {
+            if (isWebUrl(this.current.address)) {
+              Row() {
+                this.Item('本站设置', this.ruleFor(this.current) ? '已单独设置，点击修改' : originOf(this.current.address),
+                  () => this.siteMenu(originOf(this.current.address)))
+              }.width('100%').backgroundColor(CARD).borderRadius(14)
+              Row({ space: 8 }) {
+                this.Action('复制网址', () => this.copyLink(this.current.address))
+                this.Action('添加到首页', () => this.editShortcut(-1, this.current.address, this.current.title))
+              }.width('100%')
+            }
+            this.Action('保存为 PDF', () => this.exportPdf())
+          }
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.6.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.7.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑底栏切换。')
@@ -2759,6 +3078,8 @@ struct Index {
           Translator({ source: this.translation, copyText: (value: string) => this.copy(value) }).layoutWeight(1)
         } else if (this.panel === '新手教程') {
           Practice().layoutWeight(1)
+        } else if (this.panel === '首页设置' || this.panel === '编辑快捷方式' || this.panel === '自定义搜索') {
+          this.HomeSettings()
         } else if (this.panel === '设置') {
           this.Settings()
         } else {

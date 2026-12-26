@@ -34,7 +34,7 @@ export function canRetain(url: string): boolean {
   }
 }
 
-export function destination(input: string, engine: number = 0): string {
+export function destination(input: string, engine: number = 0, custom: string = ''): string {
   const text = input.trim();
   if (!text || text.length > 4096 || /[\u0000-\u001f\u007f\\]/.test(text)) {
     return '';
@@ -50,6 +50,10 @@ export function destination(input: string, engine: number = 0): string {
     return '';
   }
   try {
+    if (custom) {
+      const result = custom.replace('%s', encodeURIComponent(text));
+      return isWebUrl(result) && result.length <= 8192 ? result : '';
+    }
     return (SEARCH[engine] || SEARCH[0]) + encodeURIComponent(text);
   } catch {
     return '';
