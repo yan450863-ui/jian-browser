@@ -7,6 +7,10 @@ export interface Link {
   folder?: string;
   time?: number;
   offlineId?: string;
+  keepActive?: boolean;
+  parentIndex?: number;
+  trail?: string[];
+  step?: number;
   pinned?: boolean;
 }
 

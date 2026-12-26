@@ -53,9 +53,36 @@ export function validCopy(item: Copy): boolean {
     (item.packId === undefined || typeof item.packId === 'string');
 }
 
+interface Position {
+  id: string;
+  packId: string;
+  revision: string;
+  offset: number;
+  accessed: number;
+}
+
+function fileKey(item: Copy): string {
+  return item.revision || item.id;
+}
+
 export class Archive {
   items: Copy[] = [];
   private busy: boolean = false;
+  private changes: Map<string, Position> = new Map<string, Position>();
+
+  private totalSize(entries: Copy[]): number {
+    const sizes = new Map<string, number>();
+    entries.forEach((copy: Copy) => sizes.set(fileKey(copy), copy.size));
+    let total = 0;
+    sizes.forEach((bytes: number) => { total += bytes; });
+    return total;
+  }
+
+  private async releaseArticle(lib: Library, key: string): Promise<void> {
+    if (!this.items.some((entry: Copy) => fileKey(entry) === key)) {
+      await lib.deleteArticle(key).catch(() => {});
+    }
+  }
 
   async load(lib: Library): Promise<void> {
     const data = (JSON.parse(await lib.read('shelf') || '[]') as Copy[]);
@@ -64,6 +91,7 @@ export class Archive {
     }
     const origins = new Map<string, string>();
     const ids = new Set<string>();
+    const files = new Map<string, Copy>();
     for (const item of data) {
       if (item.packId === undefined) {
         item.packId = item.folder || '';
@@ -72,6 +100,9 @@ export class Archive {
       if (ids.has(item.id) || (item.packId && origins.has(item.packId) && origins.get(item.packId) !== site)) {
         throw new Error('inconsistent shelf');
       }
+      const file = files.get(fileKey(item));
+      if (file && (file.url !== item.url || file.size !== item.size)) { throw new Error('file conflict'); }
+      files.set(fileKey(item), item);
       ids.add(item.id);
       if (item.packId) {
         origins.set(item.packId, site);
@@ -96,29 +127,39 @@ export class Archive {
         throw new Error('stale copy');
       }
       const data = JSON.stringify(article);
-      const revision = stamp();
-      const item: Copy = { id: old?.id || revision, revision: revision, packId: packId,
+      const size = new util.TextEncoder().encodeInto(data).byteLength;
+      const sameUrl = this.items.find((entry: Copy) => entry.url === article.url && entry.id !== old?.id);
+      const candidate = old || sameUrl;
+      let shared = '';
+      if (candidate && candidate.size === size) {
+        try {
+          const key = fileKey(candidate);
+          if (await lib.read('article-' + key) === data) { shared = key; }
+        } catch { /* A new capture can replace a missing local body. */ }
+      }
+      const id = old?.id || stamp();
+      const revision = shared || (old ? stamp() : id);
+      const item: Copy = { id: id, revision: revision, packId: packId,
         title: article.title, url: article.url, folder: packId ? (owner?.folder || folder) : '',
-        offset: old?.offset || 0, time: Date.now(), accessed: old?.accessed || 0,
-        size: new util.TextEncoder().encodeInto(data).byteLength };
+        offset: old?.offset ?? (shared ? sameUrl?.offset || 0 : 0), time: Date.now(),
+        accessed: old?.accessed || 0, size: size };
       const next = [item, ...this.items.filter((c: Copy) => c.id !== old?.id)];
-      if (next.length > 200 || next.reduce((s: number, c: Copy) => s + c.size, 0) > 64 * 1024 * 1024) {
+      if (next.length > 200 || this.totalSize(next) > 64 * 1024 * 1024) {
         throw new Error('limit');
       }
-      await lib.write('article-' + revision, data);
+      if (!shared) { await lib.write('article-' + revision, data); }
       try {
         await lib.write('shelf', JSON.stringify(next));
       } catch {
-        await lib.deleteArticle(revision).catch(() => {});
+        if (!shared) { await lib.deleteArticle(revision).catch(() => {}); }
         throw new Error('index write failed');
       }
       this.items = next;
-      if (old) {
-        await lib.deleteArticle(old.revision || old.id).catch(() => {});
-      }
+      if (old) { await this.releaseArticle(lib, fileKey(old)); }
       return item;
     } finally {
       this.busy = false;
+      await this.flushPositions(lib).catch(() => {});
     }
   }
 
@@ -155,19 +196,34 @@ export class Archive {
       this.items = next;
     } finally {
       this.busy = false;
+      await this.flushPositions(lib).catch(() => {});
     }
   }
 
-  async progress(lib: Library, id: string, offset: number): Promise<void> {
-    if (this.busy || !this.items.some((c: Copy) => c.id === id)) {
-      return;
-    }
-    const item = this.items.find((c: Copy) => c.id === id);
-    if (item) {
-      item.offset = Math.max(0, offset);
-      item.accessed = Date.now();
-      await lib.write('shelf', JSON.stringify(this.items));
-    }
+  async progress(lib: Library, id: string, packId: string, revision: string, offset: number, opened: boolean): Promise<void> {
+    const item = this.items.find((c: Copy) => c.id === id && c.packId === packId && fileKey(c) === revision);
+    if (!item || !Number.isFinite(offset)) { return; }
+    const value = Math.max(0, Math.round(offset));
+    const last = this.changes.get(id);
+    if (!opened && (last ? last.offset : item.offset) === value) { return; }
+    this.changes.set(id, { id: id, packId: packId, revision: revision, offset: value, accessed: Date.now() });
+    await this.flushPositions(lib);
+  }
+
+  private async flushPositions(lib: Library): Promise<void> {
+    if (this.busy || !this.changes.size) { return; }
+    let changed = false;
+    this.changes.forEach((request: Position) => {
+      const item = this.items.find((entry: Copy) => entry.id === request.id && fileKey(entry) === request.revision &&
+        entry.packId === request.packId);
+      if (item) {
+        item.offset = request.offset;
+        item.accessed = request.accessed;
+        changed = true;
+      }
+    });
+    this.changes.clear();
+    if (changed) { await lib.write('shelf', JSON.stringify(this.items)); }
   }
 
   async remove(lib: Library, id: string): Promise<void> {
@@ -180,9 +236,10 @@ export class Archive {
       const next = this.items.filter((c: Copy) => c.id !== id);
       await lib.write('shelf', JSON.stringify(next));
       this.items = next;
-      await lib.deleteArticle(old?.revision || id).catch(() => {});
+      if (old) { await this.releaseArticle(lib, fileKey(old)); }
     } finally {
       this.busy = false;
+      await this.flushPositions(lib).catch(() => {});
     }
   }
 }

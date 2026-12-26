@@ -20,6 +20,7 @@ export class Options {
   showSuggestions: boolean = true;
   showShortcuts: boolean = true;
   darkPages: boolean = true;
+  systemFill: boolean = false;
   backgroundSleep: boolean = true;
   chooseDownload: boolean = false;
 }
@@ -63,9 +64,10 @@ export function parseSettings(raw: string): Options {
   if (s.tabletTopBar === undefined) { s.tabletTopBar = false; }
   if (s.showShortcuts === undefined) { s.showShortcuts = true; }
   if (s.showSuggestions === undefined) { s.showSuggestions = true; }
+  if (s.systemFill === undefined) { s.systemFill = false; }
   if (s.darkPages === undefined) { s.darkPages = true; }
   if (s.backgroundSleep === undefined) { s.backgroundSleep = true; }
-  if (![s.chooseDownload, s.topBar, s.tabletTopBar, s.showShortcuts, s.showSuggestions, s.darkPages, s.backgroundSleep]
+  if (![s.chooseDownload, s.topBar, s.tabletTopBar, s.showShortcuts, s.showSuggestions, s.darkPages, s.systemFill, s.backgroundSleep]
     .every((v: boolean) => typeof v === 'boolean')) { throw new Error('invalid preferences'); }
   return s;
 }
