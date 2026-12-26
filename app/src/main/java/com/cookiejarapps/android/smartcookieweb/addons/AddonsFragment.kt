@@ -30,11 +30,11 @@ import com.cookiejarapps.android.smartcookieweb.databinding.FragmentAddOnsBindin
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.cookiejarapps.android.smartcookieweb.ext.isAppInDarkTheme
 import com.cookiejarapps.android.smartcookieweb.preferences.UserPreferences
-import com.cookiejarapps.android.smartcookieweb.settings.ThemeChoice
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import mozilla.components.concept.engine.webextension.InstallationMethod
 import mozilla.components.feature.addons.Addon
@@ -46,7 +46,6 @@ import mozilla.components.feature.addons.ui.translateName
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.ktx.android.content.res.resolveAttribute
 import org.mozilla.gecko.util.ThreadUtils
-import java.util.Locale
 import java.util.concurrent.CancellationException
 
 
@@ -55,9 +54,11 @@ import java.util.concurrent.CancellationException
 class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
     private lateinit var recyclerView: RecyclerView
     private lateinit var spinner: Spinner
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private var loadJob: Job? = null
+    private var queryText = ""
+    private var handledInstall = false
     private var adapter: AddonsAdapter? = null
-    private lateinit var addons: List<Addon>
+    private var addons: List<Addon> = emptyList()
     private val webExtensionPromptFeature = ViewBoundFeatureWrapper<WebExtensionPromptFeature>()
 
     private var _binding: FragmentAddOnsBinding? = null
@@ -78,7 +79,10 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
 
     override fun onViewCreated(rootView: View, savedInstanceState: Bundle?) {
         super.onViewCreated(rootView, savedInstanceState)
-        bindRecyclerView()
+        recyclerView = binding.addOnsList
+        recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        bindSpinner(rootView)
+        bindMoreButton(rootView)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.addOnsContainer) { v, insets ->
             val bars = insets.getInsets(
@@ -115,11 +119,7 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
     override fun onStart() {
         super.onStart()
 
-        this@AddonsFragment.view?.let { view ->
-            bindRecyclerView()
-            bindSpinner(view)
-            bindMoreButton(view)
-        }
+        reloadAddons()
 
         findPreviousPermissionDialogFragment()?.let { dialog ->
             dialog.onPositiveButtonClicked = onConfirmPermissionButtonClicked
@@ -149,6 +149,10 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
         val searchView: SearchView = searchItem.actionView as SearchView
         searchView.imeOptions = EditorInfo.IME_ACTION_DONE
         searchView.queryHint = getString(R.string.search)
+        if (queryText.isNotEmpty()) {
+            searchItem.expandActionView()
+            searchView.setQuery(queryText, false)
+        }
 
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {
@@ -163,28 +167,15 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
 
 
     private fun filterAddonByQuery(query: String): Boolean {
-        val filteredList = arrayListOf<Addon>()
-
-        addons.forEach { addon ->
-            addon.translateName(requireContext()).let { name ->
-                if (name.lowercase(Locale.ENGLISH).contains(query.lowercase(Locale.ENGLISH))) {
-                    filteredList.add(addon)
-                }
-            }
+        queryText = query
+        val ui = _binding ?: return true
+        if (ui.addOnsLoading.isVisible) return true
+        val filtered = if (query.isEmpty()) addons else addons.filter {
+            it.translateName(ui.root.context).contains(query, ignoreCase = true)
         }
-
-        adapter?.updateAddons(filteredList)
-
-        if (filteredList.isEmpty()) {
-            binding.addOnsNoResults.visibility = View.VISIBLE
-            binding.addOnsList.visibility = View.GONE
-        } else {
-            view?.let { _ ->
-                binding.addOnsNoResults.visibility = View.GONE
-                binding.addOnsList.visibility = View.VISIBLE
-            }
-        }
-
+        adapter?.updateAddons(filtered)
+        ui.addOnsNoResults.isVisible = filtered.isEmpty()
+        ui.addOnsList.isVisible = filtered.isNotEmpty()
         return true
     }
 
@@ -221,60 +212,60 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
         }
     }
 
-    private fun bindRecyclerView() {
-        recyclerView = binding.addOnsList
-        recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        scope.launch {
+    private fun reloadAddons() {
+        val ui = _binding ?: return
+        val manager = components.addonManager
+        loadJob?.cancel()
+        ui.addOnsLoading.isVisible = adapter == null
+        ui.addOnsNoResults.isVisible = false
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                addons = requireContext().components.addonManager.getAddons()
-
-                scope.launch(Dispatchers.Main) {
-                    context?.let {
-                        val addonCollectionProvider =
-                            requireContext().components.addonCollectionProvider
-
-                        val style = AddonsAdapter.Style(
-                            dividerColor = requireContext().theme.resolveAttribute(android.R.attr.textColorSecondary),
-                            dividerHeight = R.dimen.mozac_browser_menu_item_divider_height,
-                            addonNameTextColor = requireContext().theme.resolveAttribute(android.R.attr.textColorPrimary),
-                            sectionsTextColor = requireContext().theme.resolveAttribute(android.R.attr.textColorPrimary)
-                        )
-
-                        binding.addOnsNoResults.isVisible = false
-                        binding.addOnsLoading.isVisible = false
-
-                        if (adapter == null) {
-                            adapter = AddonsAdapter(
-                                addonCollectionProvider = addonCollectionProvider,
-                                addonsManagerDelegate = this@AddonsFragment,
-                                addons = addons,
-                                style = style,
-                                context = requireContext()
-                            )
-                            recyclerView.adapter = adapter
-
-                            val bundle: Bundle? = arguments
-                            if (bundle?.getString("ADDON_ID") != null) {
-                                val addonId = bundle.getString("ADDON_ID", "")
-                                val addonUrl = bundle.getString("ADDON_URL", "")
-                                installAddonById(addons, addonId, addonUrl)
-                            }
-                        } else {
-                            adapter?.updateAddons(addons)
-                        }
-                    }
-                }
+                addons = withContext(Dispatchers.IO) { manager.getAddons() }
             } catch (e: AddonManagerException) {
-                scope.launch(Dispatchers.Main) {
-                    Toast.makeText(
-                        activity,
-                        R.string.mozac_feature_addons_failed_to_load_extensions,
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    binding.addOnsNoResults.isVisible = true
-                }
+                ui.addOnsLoading.isVisible = false
+                filterAddonByQuery(queryText)
+                Toast.makeText(ui.root.context, R.string.mozac_feature_addons_failed_to_load_extensions,
+                    Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (adapter == null) {
+                val theme = requireContext().theme
+                val style = AddonsAdapter.Style(
+                    dividerColor = theme.resolveAttribute(android.R.attr.textColorSecondary),
+                    dividerHeight = R.dimen.mozac_browser_menu_item_divider_height,
+                    addonNameTextColor = theme.resolveAttribute(android.R.attr.textColorPrimary),
+                    sectionsTextColor = theme.resolveAttribute(android.R.attr.textColorPrimary)
+                )
+                adapter = AddonsAdapter(
+                    addonCollectionProvider = components.addonCollectionProvider,
+                    addonsManagerDelegate = this@AddonsFragment,
+                    addons = addons,
+                    style = style,
+                    context = requireContext()
+                )
+                recyclerView.adapter = adapter
+            }
+            ui.addOnsLoading.isVisible = false
+            filterAddonByQuery(queryText)
+            val args = arguments
+            val id = args?.getString("ADDON_ID")
+            if (!handledInstall && id != null) {
+                handledInstall = true
+                installAddonById(addons, id, args.getString("ADDON_URL", ""))
             }
         }
+    }
+
+    override fun onStop() {
+        loadJob?.cancel()
+        super.onStop()
+    }
+
+    override fun onDestroyView() {
+        recyclerView.adapter = null
+        adapter = null
+        _binding = null
+        super.onDestroyView()
     }
 
     @VisibleForTesting
@@ -292,17 +283,10 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
                     components.engine.installWebExtension(url,
                         InstallationMethod.FROM_FILE,
                         onSuccess = {
-                            CoroutineScope(Dispatchers.IO).launch {
-                                addons = requireContext().components.addonManager.getAddons()
-                                ThreadUtils.runOnUiThread {
-                                    loadingDialog.dismiss()
-                                    Toast.makeText(
-                                        requireContext(),
-                                        requireContext().resources.getString(R.string.installed),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    adapter?.updateAddons(addons)
-                                }
+                            ThreadUtils.runOnUiThread {
+                                loadingDialog.dismiss()
+                                context?.let { Toast.makeText(it, R.string.installed, Toast.LENGTH_LONG).show() }
+                                reloadAddons()
                             }
                         },
                         onError = {
@@ -346,14 +330,19 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
         installAddon(addon)
     }
 
+    private fun updateInstalledAddon(installed: Addon) {
+        addons = addons.map { if (it.id == installed.id) installed else it }
+        filterAddonByQuery(queryText)
+    }
+
     internal fun installAddon(addon: Addon) {
         requireContext().components.addonManager.installAddon(
             addon.downloadUrl,
             InstallationMethod.MANAGER,
             onSuccess = {
                 isInstallationInProgress = false
-                adapter?.updateAddon(it)
-                binding.addonProgressOverlay.root.visibility = View.GONE
+                updateInstalledAddon(it)
+                _binding?.addonProgressOverlay?.root?.visibility = View.GONE
             },
             onError = { e ->
                 this.view?.let {
@@ -421,8 +410,8 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
             InstallationMethod.MANAGER,
             onSuccess = { installedAddon ->
                 context?.let {
-                    adapter?.updateAddon(installedAddon)
-                    binding.addonProgressOverlay.root.visibility = View.GONE
+                    updateInstalledAddon(installedAddon)
+                    _binding?.addonProgressOverlay?.root?.visibility = View.GONE
                     isInstallationInProgress = false
                     showInstallationDialog(installedAddon)
                 }
@@ -439,7 +428,7 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
                     ).show()
                 }
 
-                binding.addonProgressOverlay.root.visibility = View.GONE
+                _binding?.addonProgressOverlay?.root?.visibility = View.GONE
                 isInstallationInProgress = false
             }
         )
@@ -452,7 +441,7 @@ class AddonsFragment : Fragment(), AddonsManagerAdapterDelegate {
         }
 
         binding.addonProgressOverlay.cancelButton.setOnClickListener {
-            MainScope().launch {
+            viewLifecycleOwner.lifecycleScope.launch {
                 // Hide the installation progress overlay once cancellation is successful.
                 if (installOperation.cancel().await()) {
                     binding.addonProgressOverlay.root.visibility = View.GONE

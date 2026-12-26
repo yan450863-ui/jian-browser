@@ -87,7 +87,7 @@ class UserPreferences(appContext: Context): PreferencesHolder {
     var swipeToolbarForTabs by booleanPreference("jian_swipe_toolbar_tabs", true)
     var remoteDebugging by booleanPreference(REMOTE_DEBUGGING, false)
     var promptExternalDownloader by booleanPreference(PROMPT_EXTERNAL_DOWNLOADER, false)
-    var addonSort by intPreference(WEB_THEME_CHOICE, AddonSortType.RATING.ordinal)
+    var addonSort by intPreference("jian_addon_sort", AddonSortType.RATING.ordinal)
     var showUrlProtocol by booleanPreference(SHOW_URL_PROTOCOL, false)
     var searchSuggestionsEnabled by booleanPreference(SEARCH_SUGGESTIONS, true)
     var safeBrowsing by booleanPreference(SAFE_BROWSING, true)
