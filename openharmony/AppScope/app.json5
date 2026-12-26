@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cn.jianbrowser.openharmony",
     "vendor": "Jian Browser",
-    "versionCode": 18,
-    "versionName": "0.15.1",
+    "versionCode": 19,
+    "versionName": "0.15.2",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

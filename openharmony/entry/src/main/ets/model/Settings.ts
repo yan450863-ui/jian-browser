@@ -23,6 +23,7 @@ export class Options {
   systemFill: boolean = false;
   backgroundSleep: boolean = true;
   chooseDownload: boolean = false;
+  autoUpdateCheck: boolean = true;
 }
 
 // JSON.parse alone silently replaces duplicate object keys, including escaped spellings.
@@ -67,6 +68,8 @@ export function parseSettings(raw: string): Options {
   if (s.systemFill === undefined) { s.systemFill = false; }
   if (s.darkPages === undefined) { s.darkPages = true; }
   if (s.backgroundSleep === undefined) { s.backgroundSleep = true; }
+  if (s.autoUpdateCheck === undefined) { s.autoUpdateCheck = true; }
+  if (typeof s.autoUpdateCheck !== 'boolean') { throw new Error('invalid update preference'); }
   if (![s.chooseDownload, s.topBar, s.tabletTopBar, s.showShortcuts, s.showSuggestions, s.darkPages, s.systemFill, s.backgroundSleep]
     .every((v: boolean) => typeof v === 'boolean')) { throw new Error('invalid preferences'); }
   return s;

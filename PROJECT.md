@@ -1,13 +1,13 @@
 # 简浏览器开发记录
 
-- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.15.1/code18（本地调试版）
+- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.15.2/code19（预览版）
 - 最近实质修改日期：2026-12-27
 
 独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
 
-## OpenHarmony 0.15.1
+## OpenHarmony 0.15.2
 
-[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。简模拟器的「鸿蒙功能验证」已安装 0.15.1 调试 HAP，测试机运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。本版修复横屏搜索结果受键盘遮挡和关闭标签后丢失筛选的问题，合并指向同一网址的地址建议，复用压缩缩略图。原机已验证标签和离线资料搜索。调试包、视频下载与 MP4 导出等功能的验证范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
+[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。0.15.2 接入 [GitHub 预览版](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2)和[独立更新清单](updates/openharmony.json)。原测试机已覆盖安装，运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。在「设置 → 关于与使用指南」检查更新。安装说明、签名和测试范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
 
 ## 2.57 候选版
 

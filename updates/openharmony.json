@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "bundleName": "cn.jianbrowser.openharmony",
+  "versionName": "0.15.2",
+  "versionCode": 19,
+  "releaseUrl": "https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2",
+  "downloadUrl": "https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.2/jian-browser-openharmony-0.15.2.hap",
+  "size": 1419536,
+  "sha256": "29c25cd7ef9c5adcfe4e9be04d5e2f749861f7fc9847262a72d200100c792495"
+}

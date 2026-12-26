@@ -10,6 +10,8 @@ import { util, taskpool } from '@kit.ArkTS';
 import { picker } from '@kit.CoreFileKit';
 import { GUIDE, LAKE, ENGINES, destination, suggestionKey, displayAddress, isLocalPage, isWebUrl, originOf, canRetain } from '../model/Address';
 import { parseSettings, Options, RestoredSettings } from '../model/Settings';
+import { checkDue, PROJECT_URL, readUpdateRecord, releasePage, UpdateRecord } from '../model/UpdateFeed';
+import { githubRelease } from '../model/UpdateCheck';
 import { Library, Link, Copy, Article, Session, matches, restoreLink, validLink,
   readSelectedText, saveFile, stamp } from '../model/Library';
 import { Archive, extract, decodeResult, collectionSite, directoryOf } from '../model/Archive';
@@ -222,7 +224,13 @@ struct Index {
   @State private settings: Options = new Options();
   @State private start: StartOptions = new StartOptions();
   @State private sites: SiteRule[] = [];
-  private appVersion: string = '';
+  @State private appVersion: string = '';
+  private appCode: number = 0;
+  @State private updateRecord: UpdateRecord | undefined = undefined;
+  @State private checkingUpdate: boolean = false;
+  @State private updateFailed: boolean = false;
+  private updateTimer: number = -1;
+  private lastAttempt: number = 0;
   @State private siteScripts: SiteScript[] = [];
   @State private scriptOrigin: string = '';
   @State private scriptDraft: string = '';
@@ -355,7 +363,9 @@ struct Index {
 
   private async initialize(): Promise<void> {
     try {
-      this.appVersion = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName;
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      this.appVersion = info.versionName;
+      this.appCode = info.versionCode;
     } catch {}
     const ctx = this.getUIContext().getHostContext();
     if (!ctx) {
@@ -528,8 +538,72 @@ struct Index {
     if (!this.pages.length) {
       this.pages = [this.current];
     }
+    try {
+      this.updateRecord = readUpdateRecord(await this.lib.read('update-check'), this.appCode);
+    } catch { /* A missing cache does not affect browsing. */ }
     this.busy = false;
     this.acceptLink();
+    this.scheduleUpdateCheck();
+  }
+
+  private hasUpdate(): boolean {
+    return !!this.updateRecord && this.updateRecord.release.versionCode > this.appCode;
+  }
+
+  private scheduleUpdateCheck(): void {
+    clearTimeout(this.updateTimer);
+    if (this.busy || !this.inForeground || !this.settings.autoUpdateCheck || this.current.incognito ||
+      this.safety || !this.appCode || this.checkingUpdate) { return; }
+    const now = Date.now();
+    const delay = this.updateRecord && !checkDue(this.updateRecord, now) ?
+      this.updateRecord.checkedAt + 86400000 - now : 0;
+    const retry = this.lastAttempt <= now ? this.lastAttempt + 3600000 - now : 0;
+    this.updateTimer = setTimeout(() => this.checkUpdate(false), Math.max(1800, delay, retry));
+  }
+
+  private async checkUpdate(manual: boolean): Promise<void> {
+    if (this.checkingUpdate || this.busy || !this.inForeground || this.current.incognito || !this.appCode) { return; }
+    const now = Date.now();
+    if (!manual && (this.safety || !this.settings.autoUpdateCheck || !checkDue(this.updateRecord, now) ||
+      (now >= this.lastAttempt && now - this.lastAttempt < 3600000))) { return; }
+    clearTimeout(this.updateTimer);
+    this.lastAttempt = now;
+    this.checkingUpdate = true;
+    this.updateFailed = false;
+    try {
+      const release = await githubRelease();
+      if (!manual && (!this.settings.autoUpdateCheck || this.safety || this.current.incognito)) { return; }
+      const record: UpdateRecord = { checkedAt: Date.now(), installedCode: this.appCode, release: release };
+      this.updateRecord = record;
+      this.lib.write('update-check', JSON.stringify(record)).catch(() => {});
+      if (this.inForeground && !this.current.incognito && this.hasUpdate()) {
+        this.toast('发现鸿蒙版 ' + release.versionName + '，请在菜单中查看');
+      } else if (manual && this.panel === '关于与使用指南' && this.inForeground) {
+        this.toast('当前已是最新版本');
+      }
+    } catch {
+      this.updateFailed = true;
+    } finally {
+      this.checkingUpdate = false;
+      this.scheduleUpdateCheck();
+    }
+  }
+
+  private updateLabel(): string {
+    if (!this.appCode) { return '无法读取当前版本'; }
+    if (this.checkingUpdate) { return '正在从 GitHub 检查更新…'; }
+    if (this.updateFailed) { return '未能读取 GitHub 更新清单，请稍后重试'; }
+    if (!this.updateRecord) { return '从 GitHub 获取鸿蒙版更新'; }
+    const date = new Date(this.updateRecord.checkedAt);
+    const time = (date.getMonth() + 1) + '月' + date.getDate() + '日 ' +
+      date.getHours().toString().padStart(2, '0') + ':' + date.getMinutes().toString().padStart(2, '0');
+    return (this.hasUpdate() ? '发现新版本 ' + this.updateRecord.release.versionName : '已是最新版本') + '  ·  ' + time + ' 检查';
+  }
+
+  private viewRelease(): void {
+    const url = this.hasUpdate() && this.updateRecord ? this.updateRecord.release.releaseUrl : releasePage(this.appVersion);
+    if (this.pages.length < LIMIT) { this.newPage(false, url); }
+    else { this.confirm('标签已满，在当前标签打开 GitHub 发布页？', () => this.visit(url)); }
   }
 
   private acceptLink(): void {
@@ -588,6 +662,7 @@ struct Index {
 
   onPageHide(): void {
     this.inForeground = false;
+    clearTimeout(this.updateTimer);
     clearTimeout(this.pictureTimer);
     this.previews.trim(1024 * 1024);
     this.pages.forEach((page: Page) => this.stopCapture(page));
@@ -602,6 +677,7 @@ struct Index {
     this.updateActivePages();
     this.acceptLink();
     this.queuePicture(this.current);
+    this.scheduleUpdateCheck();
   }
 
   private updateActivePages(): void {
@@ -1185,6 +1261,7 @@ struct Index {
     this.current = tab;
     this.updateActivePages();
     this.queuePicture(tab);
+    this.scheduleUpdateCheck();
     this.saveTabs();
   }
 
@@ -2754,7 +2831,10 @@ struct Index {
         Row() {
           Text(this.panel === '网页工具' || this.menuPage === 1 ? '网页工具' :
             (this.current.incognito ? '无痕浏览' : '简浏览器')).fontSize(17).fontWeight(FontWeight.Medium)
-            .fontColor(INK).layoutWeight(1)
+            .fontColor(INK).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.panel === '菜单' && !this.current.incognito && this.hasUpdate()) {
+            Button('有更新').fontSize(13).height(31).backgroundColor(ACCENT).onClick(() => this.open('关于与使用指南'))
+          }
           if (this.panel === '菜单') {
             Text(this.menuPage === 0 ? '网页工具  ›' : '‹  常用').fontSize(14).fontColor(MUTED).padding(12)
               .onClick(() => { this.menuPage = 1 - this.menuPage; })
@@ -3775,6 +3855,7 @@ struct Index {
       options.systemFill = this.settings.systemFill;
       await this.lib.write('settings', JSON.stringify(options));
       this.settings = options;
+      this.scheduleUpdateCheck();
       this.applyTheme();
       this.applyTracking();
       this.pages.forEach((tab: Page) => this.applyFilter(tab));
@@ -3857,6 +3938,7 @@ struct Index {
         this.Switch('允许网页 JavaScript', this.settings.scripts, (v: boolean) => { this.settings.scripts = v; })
         this.Switch('安全模式（本次运行）', this.safety, (v: boolean) => {
           this.safety = v;
+          this.scheduleUpdateCheck();
           this.pages.forEach((tab: Page) => this.applyFilter(tab));
           if (v) { this.pages.forEach((page: Page) => { this.stopCapture(page); page.preview = ''; }); }
           this.toast('刷新页面后应用脚本和弹窗限制');
@@ -3893,7 +3975,8 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 ' + this.appVersion + '  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 ' + this.appVersion +
+            (!this.current.incognito && this.hasUpdate() ? '  ·  有新版本' : '  ·  OpenHarmony'), () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -4027,6 +4110,19 @@ struct Index {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
           Text('简浏览器  ' + this.appVersion).fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
+          if (!this.current.incognito) {
+            Text(this.updateLabel()).fontSize(14).fontColor(this.hasUpdate() ? ACCENT : MUTED).textAlign(TextAlign.Center)
+            Row({ space: 8 }) {
+              Button('检查更新').height(38).fontSize(15).backgroundColor(ACCENT)
+                .enabled(!this.checkingUpdate && this.appCode > 0).onClick(() => this.checkUpdate(true))
+              Button(this.hasUpdate() ? '查看新版 HAP' : 'GitHub 发布页').height(38).fontSize(15)
+                .fontColor(INK).backgroundColor(FIELD).enabled(!!this.appVersion).onClick(() => this.viewRelease())
+            }
+            this.Switch('每天自动检查更新', this.settings.autoUpdateCheck, (on: boolean) => {
+              this.settings.autoUpdateCheck = on;
+              this.scheduleUpdateCheck();
+            })
+          }
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')
           this.Hint('键盘可用 Ctrl+L 定位地址栏，Ctrl+T 新建，Ctrl+W 关闭，Ctrl+Shift+T 恢复，Ctrl+Tab 切换。Ctrl+F 查找，Ctrl+B 打开书签，Ctrl+H 历史，Ctrl+J 下载。')
@@ -4034,7 +4130,7 @@ struct Index {
           this.Hint('播放时可在「字幕」载入 UTF-8 的 SRT 或 WebVTT 文件。音轨和画质按片源显示。点画中画小窗的关闭或还原按钮可回到播放器。')
           this.Hint('开始收集后，同一标签的同源页面会按站点保存。可拖动浮条，点「停止」结束收集。')
           this.Hint('无痕标签不会出现在恢复列表中。无痕模式无法隐藏网络连接。')
-          this.Action('打开项目主页', () => this.newPage(this.current.incognito, 'https://github.com/yan450863-ui/jian-browser'))
+          this.Action('打开项目主页', () => this.newPage(this.current.incognito, PROJECT_URL))
         }
       }.width('100%').padding({ top: 10, bottom: 14 })
     }.width('100%').layoutWeight(1)

@@ -1,18 +1,23 @@
 # 简浏览器 · OpenHarmony
 
-- 项目版本：0.15.1/code18（本地调试版）
+- 项目版本：0.15.2/code19（OpenHarmony 预览版）
 - 最近实质修改日期：2026-12-27
 
-简浏览器鸿蒙版使用 ArkTS 和 ArkWeb，提供在线浏览、书签和历史、离线资料、视频资源及下载管理。0.15.1 已编译、验签并覆盖安装在原测试机，主要改进横屏搜索、地址建议和标签切换。
+简浏览器鸿蒙版使用 ArkTS 和 ArkWeb，提供在线浏览、书签和历史、离线资料、视频资源及下载管理。0.15.2 增加了 GitHub 自动检查更新和手动检查入口。
+
+## 0.15.2 GitHub 预览版
+
+- [发布页](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2) · [下载 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.2/jian-browser-openharmony-0.15.2.hap) · [更新清单](../updates/openharmony.json)。包名为 `cn.jianbrowser.openharmony`，入口为 `EntryAbility`。构建方式、发布步骤和使用限制见 [README.md](README.md)。
+- 预览包共 1,419,536 字节，SHA-256 为 `29c25cd7ef9c5adcfe4e9be04d5e2f749861f7fc9847262a72d200100c792495`。采用 OpenHarmony SDK 测试签名，未绑定测试机标识。兼容性验证仅覆盖 OpenHarmony 7.0 模拟器。
+- 普通模式下，每次成功检查后间隔 24 小时再查。通过「菜单 → 设置 → 关于与使用指南」可关闭自动检查、手动重试或打开发布页。应用使用 `main/updates/openharmony.json`，只提示更高的 `versionCode`。下载和安装由用户操作。
 
 ## 在本机试用
 
 在简模拟器启动「鸿蒙功能验证」（`ohos-ede905e1`，OpenHarmony 7.0.0.39，800 × 500），双击 [启动.cmd](启动.cmd)，也可直接点设备桌面的「简浏览器」。从首页点「去看灯塔」能在断网时试读两篇图文。联网后可在底栏输入网址。
 
-- [本机调试包](../本地安装包/jian-browser-openharmony-0.15.1-code18-debug.hap)共 2,189,662 字节。本机留档包与传至测试机的 HAP 的 SHA-256 均为 `cfb06eda3bbd7d71155abd83890d427d11bca51d3f330ab1d1ad172dd0371c34`。
-- 包名为 `cn.jianbrowser.openharmony`，启动入口为 `EntryAbility`。调试描述文件只登记了这台测试机。
-
 ## 0.15.1 横屏搜索和标签切换
+
+- 仅本机留档的调试包 `../本地安装包/jian-browser-openharmony-0.15.1-code18-debug.hap` 共 2,189,662 字节，SHA-256 为 `cfb06eda3bbd7d71155abd83890d427d11bca51d3f330ab1d1ad172dd0371c34`。调试描述文件只登记了原测试机。
 
 - 打开至少 4 个标签后，点底栏的标签数即可搜索。横屏高度不足时，标签网格暂时切换为列表，收起键盘后恢复原布局。关闭单个匹配项会保留搜索词和分组。批量关闭前显示数量和范围。
 - 书签、历史、最近关闭、离线资料和下载的搜索框适配软键盘。高度不足时暂时收起部分筛选和管理按钮。下载列表省略未知总大小，已完成的文件只显示一次大小。
@@ -22,7 +27,7 @@
 
 ## 0.15.0 生成 MP4
 
-- [0.15.0 调试包](../本地安装包/jian-browser-openharmony-0.15.0-code17-debug.hap)共 2,192,677 字节，SHA-256 为 `22685ea2a74127dcfc536fde4f9b87a805d4f7fdaf62f24524e592214a278551`。
+- 仅本机留档的调试包 `../本地安装包/jian-browser-openharmony-0.15.0-code17-debug.hap` 共 2,192,677 字节，SHA-256 为 `22685ea2a74127dcfc536fde4f9b87a805d4f7fdaf62f24524e592214a278551`。
 - 在普通网页打开「网页工具 → 视频资源 → 下载」。对已完成的 HLS 点播 `.ts` 文件，点「下载 → 生成 MP4」。确认后在同一列表生成副本，保留原件。点副本的「播放」或「另存」即可使用。
 - [封装模块](entry/src/main/cpp/Remux.c)在后台处理一条 H.264 视频轨及可选的一条 AAC 音轨，保留音画时间差，无需重新编码。设备缺少解封装或封装能力时隐藏入口。遇到其他轨道组合可另存 TS 原件。已下载的分段 MP4 可直接另存。
 - 原机实测从网页下载 3 段无声视频，下载页同时显示 109.1 KB 的 TS 和 100.1 KB 的 MP4。内置播放器播放到 00:03 并显示「重播」。另以一段带 AAC 静音轨的 H.264 样片在原机调用同一封装模块，生成的 MP4 从零起播，解码后视频和音频各自的 SHA-256 均与原片一致。

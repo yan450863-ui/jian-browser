@@ -10,6 +10,8 @@
 
 **[下载 2.53 正式版](https://github.com/yan450863-ui/jian-browser/releases/latest)**　适用于 Android 8.0 及以上的 ARM64 手机和平板，支持 Redmi K Pad 横竖屏布局。[更新说明](RELEASE_NOTES_BROWSER_2.53.md)
 
+**[下载 OpenHarmony 0.15.2 预览版 HAP](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2)**　适用于接受 OpenHarmony SDK 测试签名的 API 23 及以上环境。已在 OpenHarmony 7.0 模拟器验证，华为 HarmonyOS 手机尚未验证。[安装与自动更新](openharmony/README.md)
+
 ## 在网页上就能做的事
 
 <p align="center">
@@ -76,7 +78,8 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。发布签名材料请保存在
 | [media/](media/) | 播放手势、HLS 处理和媒体依赖 |
 | [docs/](docs/) | [界面截图](docs/screenshots/2.57/)、使用指南和[集成说明](docs/browser-core-integration.md) |
 | [tools/](tools/) | 本地检查和维护工具 |
-| [updates/](updates/) | 正式版更新清单 |
+| [openharmony/](openharmony/) | OpenHarmony 预览版、ArkWeb 界面和打包说明 |
+| [updates/](updates/) | [Android 正式版](updates/browser.json)和 [OpenHarmony 预览版](updates/openharmony.json)的独立更新清单 |
 
 [依赖与源码](DEPENDENCIES.md) · [APK 体积审计](docs/apk-size-audit.md)
 
