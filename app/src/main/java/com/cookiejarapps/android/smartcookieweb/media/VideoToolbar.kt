@@ -194,7 +194,7 @@ internal class VideoToolbar(private val toolbar: BrowserToolbar, private val pag
     fun toggle(showFeedback: Boolean = true) {
         media.setActive(!media.enabled.value)
         if (showFeedback) {
-            Toast.makeText(context, if (media.enabled.value) "完整嗅探已开启，仅当前标签" else "完整嗅探已关闭，保留轻量检测", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (media.enabled.value) "完整嗅探跟随当前普通标签，应用退到后台后关闭" else "完整嗅探已关闭，保留轻量检测", Toast.LENGTH_LONG).show()
         }
     }
 

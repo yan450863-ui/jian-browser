@@ -143,6 +143,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
     private var audioOverride: TrackSelectionOverride? = null
     private var subtitleOverride: TrackSelectionOverride? = null
     private var subtitlesOff = false
+    private var pendingAudio: String? = null
+    private var pendingSubtitle: String? = null
     private var pipActions: PipActions? = null
     private val liveWindow = Timeline.Window()
     private val timelineTick = Runnable { renderTimeline() }
@@ -321,6 +323,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         preferredSpeed = (savedInstanceState?.getFloat(SPEED, 1f) ?: preferences.getFloat("speed", 1f)).takeIf { it in SPEEDS } ?: 1f
         muted = savedInstanceState?.getBoolean(MUTED) ?: false
         subtitlesOff = savedInstanceState?.getBoolean(SUBTITLES_OFF) ?: false
+        pendingAudio = savedInstanceState?.getString(AUDIO_CHOICE)
+        if (!subtitlesOff) pendingSubtitle = savedInstanceState?.getString(SUBTITLE_CHOICE)
         val size = JianChromeStyle.dp(this, 48)
         surface = SurfaceView(this)
         subtitles = SubtitleView(this).apply {
@@ -595,6 +599,11 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         if (pip.isVisible) pipActions = PipActions()
         engine.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                if (this@HlsPlaybackActivity.player !== player) return
+                if (!failed && (pendingAudio != null || pendingSubtitle != null) &&
+                    (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED))) {
+                    restoreTrackChoices(player)
+                }
                 if (events.contains(Player.EVENT_TRACKS_CHANGED) && requestedHeight != 0 && !failed) {
                     val available = videoQualities(player)
                     val target = available.map { it.height }.resolveQuality(requestedHeight)
@@ -1253,6 +1262,46 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         }
     }
 
+    // Rebuild overrides from the new player's supported tracks. Keep media data out of the Bundle.
+    private fun TrackSelectionOverride.choiceKey(): String {
+        val format = mediaTrackGroup.getFormat(trackIndices.first())
+        return org.json.JSONArray(listOf(mediaTrackGroup.id.take(256), format.id?.take(256),
+            format.language?.take(64), format.label?.take(256), format.roleFlags, format.channelCount)).toString()
+    }
+
+    private fun restoreTrackChoices(current: Player) {
+        val ready = current.playbackState == Player.STATE_READY
+        val parameters = current.trackSelectionParameters.buildUpon()
+        var changed = false
+        var unavailable = false
+        pendingAudio?.let { key ->
+            val match = audioChoices(current).singleOrNull { it.override.choiceKey() == key }
+            if (match != null) {
+                pendingAudio = null
+                audioOverride = match.override
+                parameters.setOverrideForType(match.override)
+                changed = true
+            } else if (ready) {
+                pendingAudio = null
+                unavailable = true
+            }
+        }
+        pendingSubtitle?.let { key ->
+            val match = subtitleChoices(current).singleOrNull { it.override.choiceKey() == key }
+            if (match != null) {
+                pendingSubtitle = null
+                subtitleOverride = match.override
+                parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setOverrideForType(match.override)
+                changed = true
+            } else if (ready) {
+                pendingSubtitle = null
+                unavailable = true
+            }
+        }
+        if (changed) current.trackSelectionParameters = parameters.build()
+        if (unavailable) Toast.makeText(this, R.string.jian_track_restore_failed, Toast.LENGTH_LONG).show()
+    }
+
     private fun trackLabels(choices: List<TrackChoice>): List<String> {
         val totals = choices.groupingBy { it.name }.eachCount()
         val used = mutableMapOf<String, Int>()
@@ -1282,6 +1331,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.jian_hls_audio_changed, Toast.LENGTH_SHORT).show()
                     return@setSingleChoiceItems
                 }
+                pendingAudio = null
                 audioOverride = choice?.override
                 val parameters = current.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 choice?.let { parameters.setOverrideForType(it.override) }
@@ -1308,6 +1358,7 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
                     Toast.makeText(this, R.string.jian_hls_subtitles_changed, Toast.LENGTH_SHORT).show()
                     return@setSingleChoiceItems
                 }
+                pendingSubtitle = null
                 val turnOff = index == 1
                 if (subtitlesOff == turnOff && subtitleOverride == choice?.override) return@setSingleChoiceItems
                 subtitlesOff = turnOff
@@ -1785,6 +1836,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         outState.putInt("qualityHeight", requestedHeight)
         outState.putBoolean(MUTED, muted)
         outState.putBoolean(SUBTITLES_OFF, subtitlesOff)
+        outState.putString(AUDIO_CHOICE, pendingAudio ?: audioOverride?.choiceKey())
+        if (!subtitlesOff) outState.putString(SUBTITLE_CHOICE, pendingSubtitle ?: subtitleOverride?.choiceKey())
         super.onSaveInstanceState(outState)
     }
 
@@ -1800,6 +1853,8 @@ internal class HlsPlaybackActivity : AppCompatActivity() {
         private const val PLAY = "hls_play"
         private const val SPEED = "hls_speed"
         private const val MUTED = "hls_muted"
+        private const val AUDIO_CHOICE = "hls_audio_choice"
+        private const val SUBTITLE_CHOICE = "hls_subtitle_choice"
         private const val SUBTITLES_OFF = "hls_subtitles_off"
         private const val PIP_CONTROL = "hls_pip_control"
         private const val SEEK_INTERVAL_MS = 10_000L

@@ -66,6 +66,7 @@
     <string name="jian_hls_more_controls">更多播放操作</string>
     <string name="jian_hls_audio_track">音轨</string>
     <string name="jian_hls_track_numbered">%1$s（%2$d）</string>
+    <string name="jian_track_restore_failed">部分音轨或字幕无法恢复，已改为自动选择。</string>
     <string name="jian_hls_audio_changed">可用音轨已变化，请重试。</string>
     <string name="jian_hls_subtitles">字幕</string>
     <string name="jian_hls_subtitles_off">关闭字幕</string>
