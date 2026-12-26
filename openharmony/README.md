@@ -1,4 +1,4 @@
-# 简浏览器 OpenHarmony 原型
+# 简浏览器 OpenHarmony
 
 在本机启动简模拟器里的「鸿蒙功能验证」后，双击 [启动.cmd](启动.cmd) 打开已安装的应用。脚本通过简模拟器自带的 HDC 连接本机端口 `16560`，只启动应用。版本、调试包路径和验收范围见 [PROJECT.md](PROJECT.md)。
 
@@ -14,6 +14,7 @@
 | [entry](entry/src/main/) | 模块清单、入口、页面及资源 |
 | [EntryAbility.ets](entry/src/main/ets/entryability/EntryAbility.ets) | 创建窗口，载入首页 |
 | [Index.ets](entry/src/main/ets/pages/Index.ets) | 浏览器界面、标签、网页导航和书签 |
+| [Downloads.ets](entry/src/main/ets/model/Downloads.ets)、[Hls.ets](entry/src/main/ets/model/Hls.ets) | 下载记录、断点和 MPEG-TS 点播分片 |
 | [Address.ts](entry/src/main/ets/model/Address.ts) | 地址识别、搜索和离线页名称 |
 | [rawfile](entry/src/main/resources/rawfile/) | 两篇离线图文、图片和排版样式 |
 | [hvigor](hvigor/) | 构建配置，依赖版本见 [package.json](package.json) |
@@ -35,4 +36,4 @@ node node_modules/@ohos/hvigor/bin/hvigor.js --mode module -p product=default -p
 
 本机通过 SDK 的 `toolchains/lib/hap-sign-tool.jar` 在构建后执行 `sign-app` 和 `verify-app`。调试签名使用本机的 `build/signing/application-release-chain-2.cer` 证书链及 `build/signing/jian-browser-debug-profile-v2.p7b`。其他设备需要匹配的签名和调试描述文件。
 
-这台测试机的 HDC 常规文件传输曾超时。本次通过 HDC shell 将调试包按 12,000 字节分块传至 `/data/local/tmp/`，核对两端 SHA-256 一致后用 `bm install -r -p` 覆盖安装。后续如遇超时，先查 `bm dump -n cn.jianbrowser.openharmony` 的安装状态与更新时间，避免重复提交。
+这台测试机的 HDC 常规文件传输曾超时。本机部署脚本通过 HDC shell 将调试包按 12,000 字节分块传至 `/data/local/tmp/`，核对两端 SHA-256 一致后用 `bm install -r -p` 覆盖安装。后续如遇超时，先查 `bm dump -n cn.jianbrowser.openharmony` 的安装状态与更新时间，避免重复提交。

@@ -14,6 +14,7 @@ import { Library, Link, Copy, Article, Session, matches, restoreLink, validLink,
   readSelectedText, saveFile, stamp } from '../model/Library';
 import { Archive, extract, decodeResult, collectionSite, directoryOf } from '../model/Archive';
 import { Downloads, sizeText, safeName } from '../model/Downloads';
+import { isHls } from '../model/Hls';
 import { Transfer, running, TYPES, SORTS, STATES, DownloadFilter, readFilter, filterTasks, fileType } from '../model/TransferRows';
 import { filteredIds } from '../model/FilterWorker';
 import { Reader, MediaPlayer, Translator } from './Tools';
@@ -2056,6 +2057,14 @@ struct Index {
     }
   }
 
+  private downloadMedia(url: string): void {
+    if (!isHls(url)) {
+      this.download(url);
+    } else if (!this.current.incognito && !this.safety) {
+      this.downloads.startHls(url, this.current.controller);
+    }
+  }
+
   private async chooseFiles(result: FileSelectorResult): Promise<void> {
     try {
       const paths = await new picker.DocumentViewPicker().select();
@@ -3330,6 +3339,8 @@ struct Index {
         Checkbox().select(this.checked.includes(item.id)).onChange((selected: boolean) => this.markTask(item.id, selected))
         if (item.status === '等待重试') {
           this.Action('取消重试', () => this.downloads.cancelRetry(item))
+        } else if (item.status === '正在取消') {
+          Text('正在结束当前分片').fontSize(13).fontColor(MUTED)
         } else if (running(item)) {
           this.Action(item.status === '已暂停' ? '继续' : '暂停', () => this.downloads.control(item, false))
           this.Action('取消', () => this.confirm('取消这个下载？', () => this.downloads.control(item, true)))
@@ -3346,7 +3357,7 @@ struct Index {
               this.Action('尝试续传', () => this.downloads.restore(item))
             }
             if (item.url) {
-              this.Action('重新下载', () => this.download(item.url))
+              this.Action('重新下载', () => item.hls ? this.downloadMedia(item.url) : this.download(item.url))
             }
           }
           if (!item.hidden || item.status !== '已完成') {
@@ -3417,7 +3428,14 @@ struct Index {
             Text(item.label || item.name).fontSize(16).maxLines(1).fontColor(INK).width('100%')
             Text(item.status + '  ·  ' + sizeText(item.received) + ' / ' + sizeText(item.total) +
               (item.speed > 0 ? '  ·  ' + sizeText(item.speed) + '/s' : '')).fontSize(13).fontColor(MUTED).width('100%')
-            if (running(item) && item.total > 0) {
+            if (item.error) {
+              Text(item.error).fontSize(13).fontColor(MUTED).width('100%')
+            }
+            if (running(item) && item.segments) {
+              Text('分片 ' + (item.parts || 0) + ' / ' + item.segments).fontSize(13).fontColor(MUTED).width('100%')
+              Progress({ value: item.parts || 0, total: item.segments, type: ProgressType.Linear })
+                .width('100%').color(ACCENT)
+            } else if (running(item) && item.total > 0) {
               Progress({ value: item.received, total: item.total, type: ProgressType.Linear }).width('100%').color(ACCENT)
             }
             this.TaskActions(item)
@@ -3443,8 +3461,8 @@ struct Index {
           Row({ space: 7 }) {
             this.Item(entry.url.split(/[?#]/)[0].split('/').pop() || '视频', this.mediaInfo(entry), () => this.play(entry.url))
             this.Action('播放', () => this.play(entry.url))
-            if (!this.current.incognito && !/\.m3u8([?#]|$)/i.test(entry.url)) {
-              this.Action('下载', () => this.download(entry.url))
+            if (!this.current.incognito && (!isHls(entry.url) || canRetain(entry.url))) {
+              this.Action('下载', () => this.downloadMedia(entry.url))
             }
           }.width('100%').padding({ right: 9 }).backgroundColor(CARD).borderRadius(14)
         }
@@ -3648,7 +3666,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.11.1  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.12.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3744,7 +3762,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.11.1').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.12.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')

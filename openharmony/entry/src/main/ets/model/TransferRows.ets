@@ -9,6 +9,10 @@ export interface Transfer {
   time: number;
   hidden?: boolean;
   checkpoint?: boolean;
+  hls?: boolean;
+  parts?: number;
+  segments?: number;
+  error?: string;
   label?: string;
 }
 

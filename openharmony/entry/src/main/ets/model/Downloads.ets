@@ -4,6 +4,7 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { Library, stamp, saveFile, saveDestination } from './Library';
 import { isWebUrl, canRetain } from './Address';
+import { HlsCheckpoint, HlsJob, validHlsCheckpoint } from './Hls';
 
 import { Transfer, running } from './TransferRows';
 
@@ -26,6 +27,7 @@ export class Downloads {
   private lib: Library;
   private rows: Transfer[] = [];
   private jobs: Map<string, webview.WebDownloadItem> = new Map<string, webview.WebDownloadItem>();
+  private hlsJobs: Map<string, HlsJob> = new Map<string, HlsJob>();
   private last: Map<string, number> = new Map<string, number>();
   private savedAt: Map<string, number> = new Map<string, number>();
   private attempts: Map<string, number> = new Map<string, number>();
@@ -133,7 +135,9 @@ export class Downloads {
         row.status = '已中断';
         row.speed = 0;
       }
-      if (row.checkpoint && row.status !== '已完成') {
+      if (row.hls && !['已完成', '已取消', '文件缺失', '暂不可用'].includes(row.status)) {
+        await this.recoverHls(row);
+      } else if (!row.hls && row.checkpoint && row.status !== '已完成') {
         try {
           const saved = await this.resumeItem(row);
           row.received = saved.getReceivedBytes();
@@ -159,6 +163,124 @@ export class Downloads {
     this.notify(this.rows.slice());
     if (save) {
       this.lib.write('downloads', JSON.stringify(this.rows)).catch(() => this.warn('下载记录保存失败'));
+    }
+  }
+
+  startHls(url: string, controller: webview.WebviewController): void {
+    if (!this.loaded || !canRetain(url) || url.includes('#') || !this.allow(controller)) {
+      this.warn('此链接不可作为公开 HLS 下载');
+      return;
+    }
+    const stem = url.split('?')[0].split('/').pop()?.replace(/\.m3u8$/i, '') || 'video';
+    const name = safeName(stem.slice(0, 150) + '.ts');
+    const choose = this.chooseDestination();
+    this.ask('下载「' + name + '」？\n仅支持公开、未加密的 MPEG-TS 点播', async () => {
+      try {
+        if (!this.allow(controller)) { return; }
+        const uri = choose ? await this.destination(name) : '';
+        if ((choose && !uri) || !this.allow(controller)) { return; }
+        const row: Transfer = { id: stamp(), name: name, status: '下载中', received: 0, time: Date.now(),
+          total: -1, speed: 0, url: url, hls: true };
+        if (uri) { this.destinations.set(row.id, uri); }
+        this.rows.unshift(row);
+        this.runHls(row);
+      } catch {
+        this.warn('下载未开始，请检查保存位置');
+      }
+    }, () => {});
+  }
+
+  private partialHls(row: Transfer): string {
+    return this.lib.dir + '/hls-' + row.id + '.part';
+  }
+
+  private async readHls(row: Transfer): Promise<HlsCheckpoint | undefined> {
+    const body = await this.lib.read('resume-' + row.id);
+    if (!body) { return undefined; }
+    const value = JSON.parse(body) as HlsCheckpoint;
+    if (!validHlsCheckpoint(value) || !canRetain(row.url)) { throw new Error('分片断点损坏'); }
+    return value;
+  }
+
+  private applyHls(row: Transfer, value: HlsCheckpoint): void {
+    row.checkpoint = true;
+    row.received = value.bytes;
+    row.parts = value.parts;
+    row.segments = value.segments;
+  }
+
+  private async recoverHls(row: Transfer): Promise<void> {
+    try {
+      const saved = await this.readHls(row);
+      if (!saved) { row.checkpoint = false; return; }
+      if (saved.parts === saved.segments && await fs.access(this.path(row)) &&
+        (await fs.stat(this.path(row))).size === saved.bytes) {
+        this.applyHls(row, saved);
+        row.status = '已完成';
+        row.total = saved.bytes;
+      } else {
+        if ((await fs.stat(this.partialHls(row))).size < saved.bytes) { throw new Error('断点不完整'); }
+        this.applyHls(row, saved);
+      }
+    } catch {
+      row.checkpoint = false;
+      row.status = '断点不可用';
+    }
+  }
+
+  private discardHls(row: Transfer): void {
+    fs.unlink(this.partialHls(row)).catch(() => {});
+    this.forget(row);
+  }
+
+  private async runHls(row: Transfer): Promise<void> {
+    if (this.hlsJobs.has(row.id)) { return; }
+    const job = new HlsJob();
+    this.hlsJobs.set(row.id, job);
+    row.status = '下载中';
+    row.error = undefined;
+    this.refresh(true);
+    try {
+      const saved = row.checkpoint ? await this.readHls(row) : undefined;
+      if (row.checkpoint && !saved) { throw new Error('分片断点已丢失，请重新下载'); }
+      await job.download(row.url, this.partialHls(row), saved, async (value: HlsCheckpoint) => {
+        await this.lib.write('resume-' + row.id, JSON.stringify(value));
+        const first = !row.checkpoint;
+        this.applyHls(row, value);
+        this.refresh(first);
+      });
+      await job.ready();
+      job.finishing = true;
+      await fs.rename(this.partialHls(row), this.path(row));
+      row.status = '已完成';
+      row.total = row.received;
+      row.checkpoint = false;
+      // Keep the checkpoint until the completed index is durably saved.
+      const uri = this.destinations.get(row.id);
+      this.destinations.delete(row.id);
+      this.lib.write('downloads', JSON.stringify(this.rows)).then(() => this.forget(row))
+        .catch(() => this.warn('下载记录保存失败'));
+      if (uri) {
+        saveFile(row.name, this.path(row), false, uri).then(() => this.warn('已另存到所选位置'))
+          .catch(() => this.warn('另存失败，文件已保存在应用内'));
+      } else {
+        this.warn('下载完成');
+      }
+      this.refresh(false);
+    } catch (error) {
+      if (job.cancelled) {
+        row.status = '已取消';
+        this.discardHls(row);
+        this.destinations.delete(row.id);
+      } else {
+        row.status = '失败';
+        row.error = error instanceof Error ? error.message : '无法保存视频';
+        if (!row.checkpoint) { this.discardHls(row); }
+        this.warn(row.error);
+      }
+      this.refresh(true);
+    } finally {
+      this.hlsJobs.delete(row.id);
     }
   }
 
@@ -293,6 +415,10 @@ export class Downloads {
   }
 
   async restore(row: Transfer): Promise<void> {
+    if (row.hls) {
+      if (row.checkpoint && this.rows.includes(row)) { await this.runHls(row); }
+      return;
+    }
     if (!this.manager) { this.warn('请先打开一个网页再尝试续传'); return; }
     if (!row.checkpoint || this.jobs.has(row.id) || this.restoring.has(row.id)) { return; }
     this.restoring.add(row.id);
@@ -374,6 +500,21 @@ export class Downloads {
   }
 
   control(row: Transfer, cancel: boolean): void {
+    const hls = this.hlsJobs.get(row.id);
+    if (hls) {
+      if (hls.finishing || hls.cancelled) { return; }
+      if (cancel) {
+        hls.cancel();
+        row.status = '正在取消';
+        this.refresh(false);
+      } else {
+        const pause = row.status !== '已暂停';
+        hls.pause(pause);
+        row.status = pause ? '已暂停' : '下载中';
+        this.refresh(true);
+      }
+      return;
+    }
     const job = this.jobs.get(row.id);
     if (!job) {
       return;
@@ -426,7 +567,7 @@ export class Downloads {
   async remove(ids: string[], files: boolean): Promise<void> {
     const removed = new Set<string>();
     for (const row of this.rows) {
-      if (running(row) || this.restoring.has(row.id) || !ids.includes(row.id)) { continue; }
+      if (running(row) || this.hlsJobs.has(row.id) || this.restoring.has(row.id) || !ids.includes(row.id)) { continue; }
       if (row.status === '已完成') {
         if (!files) {
           row.hidden = true;
@@ -441,7 +582,8 @@ export class Downloads {
         }
       }
       if (files && row.status !== '已完成') { continue; }
-      this.forget(row);
+      if (row.hls) { this.discardHls(row); }
+      else { this.forget(row); }
       this.destinations.delete(row.id);
       removed.add(row.id);
     }
