@@ -18,6 +18,7 @@ import { isHls } from '../model/Hls';
 import { Transfer, running, TYPES, SORTS, STATES, DownloadFilter, readFilter, filterTasks, fileType } from '../model/TransferRows';
 import { filteredIds } from '../model/FilterWorker';
 import { Reader, MediaPlayer, Translator } from './Tools';
+import { NativePlayer } from './NativePlayer';
 import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteRule, readSites, cleanLink } from '../model/Personal';
 import { savePdf, selectWallpaper } from '../model/Export';
 import { Playback, playbackKey } from '../model/Playback';
@@ -265,6 +266,8 @@ struct Index {
   private playback: Playback = new Playback();
   private videoKey: string = '';
   private videoFrom: string = '';
+  @State private videoExpanded: boolean = false;
+  @State private videoLegacy: boolean = false;
   private videoStart: number = 0;
   @State private fullscreen: boolean = false;
   @State private chromeHidden: boolean = false;
@@ -2037,6 +2040,8 @@ struct Index {
       this.videoKey = key;
       this.videoStart = seconds;
       this.video = url;
+      this.videoExpanded = false;
+      this.videoLegacy = false;
       this.open('播放');
     };
     if (resume > 0) {
@@ -2108,7 +2113,8 @@ struct Index {
     } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据', '过滤规则'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
-      this.open(this.videoFrom);
+      if (this.videoExpanded) { this.videoExpanded = false; }
+      else { this.open(this.videoFrom); }
     } else if (this.panel) {
       this.open('');
     } else if (!this.current.home) {
@@ -3787,11 +3793,13 @@ struct Index {
     } else {
       Column({ space: 9 }) {
         if (this.panel === '标签页') { this.TrayGrip() }
-        Row() {
-          Text(this.panel).fontSize(22).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
-          ToolButton({ icon: $r('app.media.nav_close'), label: '关闭', wide: this.wide, dark: this.settings.dark,
-            action: () => this.onBackPress() })
-        }.height(49).width('100%').padding({ left: 6 })
+        if (this.panel !== '播放' || !this.videoExpanded) {
+          Row() {
+            Text(this.panel).fontSize(22).fontWeight(FontWeight.Bold).fontColor(INK).layoutWeight(1)
+            ToolButton({ icon: $r('app.media.nav_close'), label: '关闭', wide: this.wide, dark: this.settings.dark,
+              action: () => this.onBackPress() })
+          }.height(49).width('100%').padding({ left: 6 })
+        }
         if (this.panel === '当前标签的历史') {
           List({ space: 7 }) {
             ForEach(this.tabHistory, (entry: HistoryStep) => {
@@ -3818,9 +3826,22 @@ struct Index {
         } else if (this.panel === '视频资源') {
           this.MediaList()
         } else if (this.panel === '播放') {
-          MediaPlayer({ source: this.video, resumeAt: this.videoStart, recordId: this.videoKey,
-            record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration)
-          }).layoutWeight(1)
+          if (this.videoLegacy) {
+            MediaPlayer({ source: this.video, resumeAt: this.videoStart, recordId: this.videoKey,
+              record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration)
+            }).layoutWeight(1)
+          } else {
+            NativePlayer({ source: this.video, resumeAt: this.videoStart, recordId: this.videoKey,
+              record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration),
+              expanded: this.videoExpanded, expand: () => { this.videoExpanded = !this.videoExpanded; },
+              notice: (message: string) => this.toast(message),
+              fallback: (seconds: number) => {
+                this.videoStart = seconds;
+                this.videoExpanded = false;
+                this.videoLegacy = true;
+              }
+            }).layoutWeight(1)
+          }
         } else if (this.panel === '翻译') {
           Translator({ source: this.translation, copyText: (value: string) => this.copy(value),
             canRead: this.webReady() && !this.current.incognito && this.allowScripts(this.current) && !this.safety &&
@@ -3840,7 +3861,7 @@ struct Index {
         (this.panel === '标签页' ? this.trayHeight() : '100%'))
       .borderRadius(this.panel === '翻译' || this.panel === '标签页' ? 18 : 0).clip(true)
       .margin({ bottom: this.panel === '翻译' ? 12 : 0 })
-      .padding({ left: 13, right: 13, bottom: 10 }).backgroundColor(PAPER)
+      .padding(this.panel === '播放' && this.videoExpanded ? 0 : { left: 13, right: 13, bottom: 10 }).backgroundColor(PAPER)
     }
   }
 
