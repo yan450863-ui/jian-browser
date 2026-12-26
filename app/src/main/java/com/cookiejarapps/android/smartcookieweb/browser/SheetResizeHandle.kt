@@ -137,8 +137,11 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
                 } ?: 0f
                 cancelMotion()
                 if (wasDrag) {
-                    settle(sheetShouldExpand(minimum, maximum, startHeight, current, speed,
-                        flingSpeed, JianChromeStyle.dp(context, 40)), speed)
+                    val open = sheetShouldExpand(minimum, maximum, startHeight, current, speed,
+                        flingSpeed, JianChromeStyle.dp(context, 40))
+                    // A short flick can settle without ever reaching either edge under the finger.
+                    if (open != expanded && lastEdge == 0) JianFeedback.tick(this)
+                    settle(open, speed)
                 } else performClick()
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {

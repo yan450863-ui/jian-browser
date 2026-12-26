@@ -74,7 +74,8 @@ class TabsTrayFragment : BrowserBottomSheet() {
     private var tabActionDialog: AlertDialog? = null
     private var tabActionsPopup: PopupMenu? = null
     private var revealSelectedTab = false
-    private data class TrayPosition(val id: String, val offset: Int, val atEnd: Boolean)
+    // A null offset reveals the selected row without forcing it to the top.
+    private data class TrayPosition(val id: String, val offset: Int?, val atEnd: Boolean)
     private var searchOrigin: TrayPosition? = null
     private var pendingOrigin: TrayPosition? = null
     private var resetSearchScroll = false
@@ -168,11 +169,9 @@ class TabsTrayFragment : BrowserBottomSheet() {
                         revealSelectedTab = false
                         // If this group has no selected tab, show its recent end in auto mode.
                         val fallback = if (UserPreferences(current.root.context).manualTabOrder(privateGroup)) 0 else rows.lastIndex
-                        pendingOrigin = origin
-                        if (origin == null || !restorePosition(origin)) {
-                            pendingOrigin = null
-                            current.tabsTray.scrollToPosition(if (position >= 0) position else fallback.coerceAtLeast(0))
-                        }
+                        val target = if (position >= 0) position else fallback
+                        val selected = TrayPosition(rows[target].tab.id, null, target == rows.lastIndex)
+                        positionTray(origin ?: selected, fallback = selected)
                     }
                 }
             }
@@ -391,26 +390,42 @@ class TabsTrayFragment : BrowserBottomSheet() {
             !tray.canScrollVertically(1) && tray.canScrollVertically(-1))
     }
 
-    private fun restorePosition(origin: TrayPosition, changingLayout: Boolean = false): Boolean {
+    private fun positionTray(origin: TrayPosition, fallback: TrayPosition? = null) {
+        val rows = listAdapter?.currentList ?: return
+        val target = if (rows.any { it.tab.id == origin.id }) origin else fallback ?: return
+        pendingOrigin = target
+        applyPosition(target, finalSize = false)
+    }
+
+    private fun applyPosition(origin: TrayPosition, finalSize: Boolean) {
         val tray = binding.tabsTray
-        val manager = tray.layoutManager as? LinearLayoutManager ?: return false
-        val rows = listAdapter?.currentList ?: return false
-        val position = rows.indexOfFirst { it.tab.id == origin.id }
-        if (position < 0) return false
-        if (origin.atEnd) {
-            // Anchor at the newest row even if the IME still has the sheet at full height.
-            manager.scrollToPositionWithOffset(rows.lastIndex, tray.height)
-        } else {
+        val manager = tray.layoutManager as? LinearLayoutManager ?: return
+        val rows = listAdapter?.currentList ?: return
+        val position = if (origin.atEnd) rows.lastIndex else rows.indexOfFirst { it.tab.id == origin.id }
+        if (position < 0) return
+        if (!origin.atEnd && origin.offset != null) {
             val columns = (manager as? GridLayoutManager)?.spanCount ?: 1
-            manager.scrollToPositionWithOffset(position - position % columns, if (changingLayout) 0 else origin.offset)
+            manager.scrollToPositionWithOffset(position - position % columns, origin.offset)
+            return
         }
-        return true
+        // The first layout estimates the height before insets and the grip are measured.
+        // Correct only clipped rows, before drawing. An offset equal to tray.height would
+        // place the last row entirely outside the viewport when switching layout modes.
+        val row = if (finalSize) manager.findViewByPosition(position) else null
+        if (row == null) {
+            tray.scrollToPosition(position)
+        } else {
+            val top = manager.getDecoratedTop(row) - tray.paddingTop
+            val bottom = manager.getDecoratedBottom(row) - (tray.height - tray.paddingBottom)
+            if (bottom > 0) tray.scrollBy(0, bottom)
+            else if (top < 0) tray.scrollBy(0, top)
+        }
     }
 
     override fun onSheetViewportReady() {
         val origin = pendingOrigin ?: return
         pendingOrigin = null
-        if (!binding.tabSearchRow.isVisible) restorePosition(origin)
+        if (!binding.tabSearchRow.isVisible) applyPosition(origin, finalSize = true)
     }
 
     private fun openSearch() {
@@ -906,6 +921,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
     private fun openTabFromTray(tab: TabSessionState): Boolean {
         if (!canActOnTab(tab)) return false
         val browser = requireActivity() as BrowserActivity
+        if (components.store.state.selectedTabId != tab.id) JianFeedback.tick(binding.tabsTray)
         closeTabsTray()
         browser.showJianTab(tab.id)
         return true
@@ -944,7 +960,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
             if (grid.spanCount != columns) {
                 val anchor = grid.findFirstVisibleItemPosition()
                 grid.spanCount = columns
-                if (anchor >= 0 && !revealSelectedTab) grid.scrollToPosition(anchor)
+                if (anchor >= 0 && !revealSelectedTab && pendingOrigin == null) grid.scrollToPosition(anchor)
             }
         }
 
@@ -964,7 +980,9 @@ class TabsTrayFragment : BrowserBottomSheet() {
         adapter.setGridMode(showGrid)
         applyTabLayout(tray, showGrid, preferences.stackFromBottom)
         preferences.showTabsInGrid = showGrid
-        if (origin == null || !restorePosition(origin, changingLayout = true)) {
+        if (origin != null) {
+            positionTray(origin.copy(offset = 0))
+        } else {
             adapter.currentList.indexOfFirst { it.selected }.takeIf { it >= 0 }?.let(tray::scrollToPosition)
         }
         JianFeedback.reveal(tray)
@@ -980,7 +998,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         adapter.setGridMode(preferences.showTabsInGrid)
         tray.recycledViewPool.clear()
         applyTabLayout(tray, adapter.showsGrid, preferences.stackFromBottom)
-        origin?.let { restorePosition(it, changingLayout = true) }
+        origin?.let { positionTray(it.copy(offset = 0)) }
     }
 
     private fun applyTabLayout(tray: RecyclerView, showGrid: Boolean, stackFromBottom: Boolean) {
@@ -997,7 +1015,8 @@ class TabsTrayFragment : BrowserBottomSheet() {
     }
 
     private fun tabGridColumns(tray: RecyclerView): Int {
-        val available = tray.width - tray.paddingLeft - tray.paddingRight
+        val width = tray.width.takeIf { it > 0 } ?: tray.resources.displayMetrics.widthPixels
+        val available = width - tray.paddingLeft - tray.paddingRight
         val titleSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, tray.resources.displayMetrics)
         val minimumCardWidth = JianChromeStyle.dp(tray.context, 78) + ceil(titleSize * 5).toInt()
         val maxColumns = if (resources.getBoolean(R.bool.jian_wide_window)) 3 else 2
