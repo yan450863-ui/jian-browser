@@ -272,6 +272,8 @@
     <string name="jian_password_offer_save">询问是否保存密码</string>
     <string name="jian_password_manage">已保存的密码</string>
     <string name="jian_password_accounts">已保存的账号</string>
+    <string name="jian_saved_account_count">选择账号（%1$d）</string>
+    <string name="jian_saved_update_detail">将替换此账号之前保存的密码。</string>
     <string name="jian_password_unnamed">未命名账号</string>
     <string name="jian_password_masked_hint">••••••••　验证后填入</string>
     <string name="jian_password_unlock_fill">填充已保存的账号</string>

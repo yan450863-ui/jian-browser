@@ -58,9 +58,15 @@ private class PasswordPromptWindow(
         val title = if (update) R.string.jian_password_update_prompt else R.string.jian_password_save_prompt
         val button = if (update) R.string.jian_password_update_action else R.string.jian_password_save_action
         val account = offer.entry.username.lineSequence().first().take(100)
+        val summary = buildString {
+            append(offer.site)
+            if (account.isNotBlank()) append("\n").append(android.text.BidiFormatter.getInstance().unicodeWrap(account))
+            if (update) append("\n\n").append(context.getString(R.string.jian_saved_update_detail))
+        }
         val opened = MaterialAlertDialogBuilder(context)
+            .setIcon(R.drawable.ic_baseline_lock)
             .setTitle(title)
-            .setMessage(if (account.isBlank()) offer.site else "${offer.site}\n$account")
+            .setMessage(summary)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(button) { _, _ ->
                 if (this.offer !== offer) return@setPositiveButton

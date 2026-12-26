@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.app.Activity
 import android.app.Dialog
 import android.app.KeyguardManager
@@ -135,6 +137,8 @@ internal class AccountPicker(private val fragment: Fragment) {
             }
             addView(label(14f, R.color.jian_browser_ink).apply {
                 setText(R.string.jian_password_accounts)
+                if (rows.size > 1) text = context.getString(R.string.jian_saved_account_count, rows.size)
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 setPadding(dp(10), dp(4), dp(10), 0)
             })
             addView(label(12f, R.color.jian_browser_muted).apply {
@@ -149,26 +153,43 @@ internal class AccountPicker(private val fragment: Fragment) {
                 setBackgroundColor(context.getColor(R.color.jian_browser_menu_divider))
             }, LinearLayout.LayoutParams(-1, dp(1)))
             val row = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(56)
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 isFocusable = true
                 background = JianChromeStyle.background(context, 10)
                 setOnClickListener {
+                    JianFeedback.tick(this)
                     dialog.dismiss()
                     onSelected(index)
                 }
-                addView(label(16f, R.color.jian_browser_ink).apply {
+                addView(android.widget.ImageView(context).apply {
+                    setImageResource(R.drawable.ic_baseline_lock)
+                    setColorFilter(context.getColor(R.color.jian_browser_focus))
+                    setPadding(dp(7), dp(7), dp(7), dp(7))
+                    background = JianChromeStyle.shape(context, context.getColor(R.color.jian_browser_selected), 10)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) })
+                val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                labels.addView(label(16f, R.color.jian_browser_ink).apply {
                     text = account.username.ifBlank { context.getString(R.string.jian_password_unnamed) }
+                    // Retain both the prefix and domain when similar accounts are long.
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                    setSingleLine()
                 })
-                addView(label(12f, R.color.jian_browser_muted).apply {
+                labels.addView(label(12f, R.color.jian_browser_muted).apply {
                     setText(R.string.jian_password_masked_hint)
                 })
+                addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             }
             list.addView(row)
         }
-        panel.addView(ScrollView(context).apply { addView(list) })
+        panel.addView(ScrollView(context).apply {
+            addView(list)
+            isVerticalScrollBarEnabled = rows.size > 1
+            isScrollbarFadingEnabled = false
+        }, LinearLayout.LayoutParams(-1, -2, 1f))
         dialog.setContentView(panel)
         dialog.setCanceledOnTouchOutside(true)
         dialog.window?.apply {
@@ -200,8 +221,8 @@ internal class AccountPicker(private val fragment: Fragment) {
         val fieldBottom = location[1] + px(click.bottom, engine.height)
         val above = (fieldTop - gap - bounds.top).coerceAtLeast(0)
         val below = (bounds.bottom - fieldBottom - gap).coerceAtLeast(0)
-        val width = minOf(dp(280), bounds.width())
-        val maxHeight = minOf(dp(264), bounds.height())
+        val width = minOf(dp(if (engine.resources.configuration.fontScale > 1.1f) 340 else 302), bounds.width())
+        val maxHeight = minOf(dp(if (engine.resources.configuration.fontScale > 1.1f) 320 else 264), bounds.height())
         val content = dialog.findViewById<View>(android.R.id.content) ?: return false
         content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
