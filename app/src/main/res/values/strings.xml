@@ -133,6 +133,9 @@
   <string name="sites">(%1$s) 站点</string>
 
   <string name="app_restart">重启应用后生效</string>
+  <string name="jian_settings_exported">设置已导出</string>
+  <string name="jian_settings_export_failed">设置导出失败，未生成可用备份</string>
+  <string name="jian_settings_import_failed">设置备份导入失败，现有设置未修改</string>
 
   <string name="mozac_reader_view_description">Enable Reader View</string>
   <string name="mozac_reader_view_description_selected">Disable Reader View</string>

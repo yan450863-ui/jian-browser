@@ -168,78 +168,151 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         alertDialog.show()
     }
 
-    private fun exportSettings(uri: Uri) {
+    private fun exportSettings(uri: Uri): Boolean {
         val userPref = requireActivity().getSharedPreferences(SCW_PREFERENCES, 0)
-        val allEntries: Map<String, *> = userPref!!.all
-        var string = "{"
-        for (entry in allEntries.entries) {
-            string += "\"${entry.key}\"=\"${entry.value}\","
+        val values = JSONObject()
+        for ((key, value) in userPref.all) {
+            val item = JSONObject()
+            when (value) {
+                is Boolean -> item.put("type", "boolean").put("value", value)
+                is Int -> item.put("type", "int").put("value", value)
+                is Long -> item.put("type", "long").put("value", value)
+                is Float -> item.put("type", "float").put("value", value.toDouble())
+                is String -> item.put("type", "string").put("value", value)
+                is Set<*> -> {
+                    val set = org.json.JSONArray()
+                    value.forEach { member ->
+                        if (member !is String) throw IOException("Unsupported preference set")
+                        set.put(member)
+                    }
+                    item.put("type", "string_set").put("value", set)
+                }
+                else -> throw IOException("Unsupported preference type")
+            }
+            values.put(key, item)
         }
-
-        string = string.substring(0, string.length - 1) + "}"
-
-        try {
-            val output: OutputStream? = requireActivity().contentResolver.openOutputStream(uri)
-
-            output?.write(string.toByteArray())
-            output?.flush()
-            output?.close()
-        } catch (e: IOException) {
-            Log.e("Exception", "File write failed: " + e.toString())
+        val document = JSONObject().put("format", 2).put("values", values)
+        val output = requireActivity().contentResolver.openOutputStream(uri) ?: return false
+        output.use {
+            it.write(document.toString().toByteArray(Charsets.UTF_8))
+            it.flush()
         }
+        return true
     }
 
-    private fun importSettings(uri: Uri) {
-        val input: InputStream? = requireActivity().contentResolver.openInputStream(uri)
-
-        val bufferSize = 1024
-        val buffer = CharArray(bufferSize)
-        val out = StringBuilder()
-        val `in`: Reader = InputStreamReader(input, "UTF-8")
-        while (true) {
-            val rsz = `in`.read(buffer, 0, buffer.size)
-            if (rsz < 0) break
-            out.appendRange(buffer, 0, rsz)
+    private fun importSettings(uri: Uri): Boolean {
+        val input = requireActivity().contentResolver.openInputStream(uri)
+            ?: throw IOException("Unable to open settings backup")
+        val content = input.use { stream ->
+            InputStreamReader(stream, Charsets.UTF_8).use { reader -> reader.readText() }
         }
 
-        val content = out.toString()
-
-        val answer = JSONObject(content)
-        val keys: JSONArray = answer.names()
-        val userPref = requireActivity().getSharedPreferences(SCW_PREFERENCES, 0)
-        for (i in 0 until keys.length()) {
-            val key: String = keys.getString(i) // Here's your key
-            val value: String = answer.getString(key) // Here's your value
-            with(userPref.edit()) {
-                if (value.matches("-?\\d+".toRegex())) {
-                    putInt(key, value.toInt())
-                } else if (value == "true" || value == "false") {
-                    putBoolean(key, value.toBoolean())
-                } else {
-                    putString(key, value)
-                }
-                apply()
+        val document = JSONObject(content)
+        if (document.optInt("format", -1) != 2) {
+            throw IOException("Unsupported settings backup format")
+        }
+        val values = document.optJSONObject("values")
+            ?: throw IOException("Settings backup has no values")
+        val preferences = requireActivity().getSharedPreferences(SCW_PREFERENCES, 0)
+        val editor = preferences.edit()
+        val keys = values.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val item = values.optJSONObject(key)
+                ?: throw IOException("Invalid settings entry: $key")
+            if (!item.has("value")) {
+                throw IOException("Settings entry has no value: $key")
             }
-
+            val raw = item.get("value")
+            when (item.optString("type")) {
+                "boolean" -> {
+                    if (raw !is Boolean) throw IOException("Invalid boolean setting: $key")
+                    editor.putBoolean(key, raw)
+                }
+                "int" -> editor.putInt(key, parseInt(raw, key))
+                "long" -> editor.putLong(key, parseLong(raw, key))
+                "float" -> editor.putFloat(key, parseFloat(raw, key))
+                "string" -> {
+                    if (raw !is String) throw IOException("Invalid string setting: $key")
+                    editor.putString(key, raw)
+                }
+                "string_set" -> {
+                    if (raw !is JSONArray) throw IOException("Invalid string set: $key")
+                    val set = LinkedHashSet<String>(raw.length())
+                    for (index in 0 until raw.length()) {
+                        val member = raw.get(index)
+                        if (member !is String) throw IOException("Invalid string set member: $key")
+                        set.add(member)
+                    }
+                    editor.putStringSet(key, set)
+                }
+                else -> throw IOException("Unsupported setting type: $key")
+            }
         }
-        Toast.makeText(
-            context,
-            requireContext().resources.getText(R.string.app_restart),
-            Toast.LENGTH_LONG
-        ).show()
+        if (!editor.commit()) {
+            throw IOException("Unable to save imported settings")
+        }
+        return true
+    }
+
+    private fun parseInt(raw: Any, key: String): Int {
+        return numericText(raw).toIntOrNull()
+            ?: throw IOException("Invalid integer setting: $key")
+    }
+
+    private fun parseLong(raw: Any, key: String): Long {
+        return numericText(raw).toLongOrNull()
+            ?: throw IOException("Invalid long setting: $key")
+    }
+
+    private fun parseFloat(raw: Any, key: String): Float {
+        val value = numericText(raw).toFloatOrNull()
+            ?: throw IOException("Invalid float setting: $key")
+        if (!value.isFinite()) throw IOException("Invalid float setting: $key")
+        return value
+    }
+
+    private fun numericText(raw: Any): String {
+        return when (raw) {
+            is Number -> raw.toString()
+            is String -> raw
+            else -> throw IOException("Invalid numeric setting")
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri: Uri? = data?.data
         if (requestCode == EXPORT_SETTINGS && resultCode == Activity.RESULT_OK) {
             if (uri != null) {
-                exportSettings(uri)
+                try {
+                    val success = exportSettings(uri)
+                    Toast.makeText(
+                        requireContext(),
+                        if (success) R.string.jian_settings_exported else R.string.jian_settings_export_failed,
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (error: Exception) {
+                    Log.e(TAG, "Failed to export settings", error)
+                    Toast.makeText(requireContext(), R.string.jian_settings_export_failed, Toast.LENGTH_LONG).show()
+                }
             }
         } else if (requestCode == IMPORT_SETTINGS && resultCode == Activity.RESULT_OK) {
             if (uri != null) {
-                importSettings(uri)
+                try {
+                    if (importSettings(uri)) {
+                        Toast.makeText(
+                            requireContext(),
+                            R.string.app_restart,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } catch (error: Exception) {
+                    Log.e(TAG, "Failed to import settings", error)
+                    Toast.makeText(requireContext(), R.string.jian_settings_import_failed, Toast.LENGTH_LONG).show()
+                }
             }
         }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     companion object {
@@ -247,5 +320,6 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         const val IMPORT_SETTINGS = 3
 
         const val SCW_PREFERENCES = "scw_preferences"
+        private const val TAG = "ImportExportSettings"
     }
 }
