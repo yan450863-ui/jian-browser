@@ -18,7 +18,8 @@
 | [Mp4Worker.ets](entry/src/main/ets/model/Mp4Worker.ets)、[原生模块](entry/src/main/cpp/) | 后台调用系统解封装和封装接口，从已完成的 TS 点播生成 MP4 副本 |
 | [NativePlayer.ets](entry/src/main/ets/pages/NativePlayer.ets)、[Captions.ts](entry/src/main/ets/model/Captions.ts) | 独立播放器、画中画、音轨、画质和本地字幕 |
 | [SiteScripts.ts](entry/src/main/ets/model/SiteScripts.ts)、[Personal.ts](entry/src/main/ets/model/Personal.ts) | 本地脚本、站点权限与自动填充例外 |
-| [Address.ts](entry/src/main/ets/model/Address.ts) | 地址识别、搜索和离线页名称 |
+| [Address.ts](entry/src/main/ets/model/Address.ts) | 地址识别、地址建议去重、搜索和离线页名称 |
+| [check-interop.mjs](tools/check-interop.mjs) | 在本目录运行 `node tools/check-interop.mjs`，检查地址、历史、书签、设置和下载筛选等逻辑 |
 | [rawfile](entry/src/main/resources/rawfile/) | 两篇离线图文、图片和排版样式 |
 | [hvigor](hvigor/) | 构建配置，依赖版本见 [package.json](package.json) |
 | [docs/screenshots](docs/screenshots/) | OpenHarmony 模拟器原始截图 |
