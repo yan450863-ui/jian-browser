@@ -39,7 +39,8 @@ internal class DownloadRecovery(
                     val restored = when (old.status) {
                         Status.COMPLETED -> {
                             part?.exclusive { part.clear() }
-                            if (!files.fileExists(old.directoryPath, old.fileName)) continue
+                            // A record outlives the local file or a temporary loss of directory access.
+                            // The downloads screen checks availability off the UI thread when opened.
                             old
                         }
                         Status.CANCELLED -> { part?.exclusive { part.clear() }; old }

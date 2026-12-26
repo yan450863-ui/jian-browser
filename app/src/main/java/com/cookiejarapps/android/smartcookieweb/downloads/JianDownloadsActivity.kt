@@ -50,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,6 +74,9 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     private val pendingRequests = MutableStateFlow<Map<String, TransferRequest>>(emptyMap())
     private val renamingIds = MutableStateFlow<Set<String>>(emptySet())
     private val searchState = MutableStateFlow(DownloadSearch())
+    private val unavailable = MutableStateFlow<Set<String>>(emptySet())
+    private var scan: kotlinx.coroutines.Job? = null
+    private var lastFiles: List<CompletedFile>? = null
     private lateinit var actionStrip: LinearLayout
 
     private var restoredScroll: Parcelable? = null
@@ -235,6 +239,10 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 setSingleLine()
                 setPadding(dp(8), 0, dp(8), 0)
                 setOnClickListener {
+                    if (searchState.value.tab != i) {
+                        JianFeedback.tick(this)
+                        JianFeedback.reveal(list)
+                    }
                     searchState.value = searchState.value.copy(tab = i)
                     list.scrollToPosition(0)
                 }
@@ -452,11 +460,40 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         if (search.active && !privateMode) outState.putString(SEARCH_QUERY, search.query)
     }
 
+    private data class CompletedFile(val id: String, val directory: String, val name: String?)
+
+    private fun checkFiles(tasks: Collection<DownloadState>, retry: String? = null) {
+        val files = tasks.filter { it.status == Status.COMPLETED && it.private == privateMode }
+            .map { CompletedFile(it.id, it.directoryPath, it.fileName) }
+        if (retry == null && lastFiles == files) return
+        val previous = lastFiles
+        lastFiles = files
+        val utils = components.downloadFileUtils
+        val known = unavailable.value
+        val reuse = if (scan?.isActive == true) emptySet() else previous.orEmpty().toHashSet()
+        scan?.cancel()
+        scan = lifecycleScope.launch {
+            val missing = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                files.filter { file ->
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (file.id != retry && file in reuse) file.id in known
+                    else !runCatching { utils.fileExists(file.directory, file.name) }.getOrDefault(false)
+                }.mapTo(mutableSetOf()) { it.id }
+            }
+            unavailable.value = missing
+            if (retry != null && currentDownload(retry)?.status == Status.COMPLETED) {
+                Snackbar.make(root, if (retry in missing) R.string.jian_downloads_check_failed
+                    else R.string.jian_downloads_available, Snackbar.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         scope = components.store.flowScoped(dispatcher = Dispatchers.Main) { flow ->
-            val queue = flow.map { state ->
-                val downloads = state.downloads.values.filter { it.private == privateMode }
+            val queue = flow.map { it.downloads }.distinctUntilChanged().map { all ->
+                val downloads = all.values.filter { it.private == privateMode }
+                checkFiles(downloads)
                 val sources = duplicateDownloadSources(downloads)
                 downloads
                     .sortedWith(compareByDescending<DownloadState> { it.createdTime }.thenBy { it.id })
@@ -467,7 +504,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                                 it.currentBytesCopied == it.contentLength && MediaDownloads.marker(this@JianDownloadsActivity, it)?.startsWith("hls\n") == true)
                     }
             }.distinctUntilChanged()
-            combine(queue, pendingRequests, searchState, renamingIds) { downloads, pending, search, renaming ->
+            combine(queue, pendingRequests, searchState, renamingIds, unavailable) { downloads, pending, search, renaming, missing ->
                 val matches = downloadFilenameFilter(search.query)
                 val filtered = downloads.filter { matches(displayName(it.name)) && (search.type == 0 || category(it.name) == search.type) }
                 val counts = tabLabels.indices.map { i -> filtered.count { i == 0 || downloadStatusTab(it.status) == i } }
@@ -481,7 +518,8 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
                     .map { row ->
                         val request = pending[row.id]?.kind?.takeIf { it.accepts(row.status) }
-                        row.copy(requested = request, renaming = row.id in renaming)
+                        row.copy(requested = request, renaming = row.id in renaming,
+                            missing = row.status == Status.COMPLETED && row.id in missing)
                     })
             }.collect { (search, counts, downloads) ->
 
@@ -494,8 +532,8 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 if (title.text != caption) title.text = caption
                 val previous = rows.currentList
                 rows.submitList(downloads) {
-                    if (selected.isNotEmpty() && (previous.size != downloads.size || previous.filter { it.id in selected }.map { Triple(it.id, it.status, it.requested to it.renaming) } !=
-                        downloads.filter { it.id in selected }.map { Triple(it.id, it.status, it.requested to it.renaming) })) {
+                    if (selected.isNotEmpty() && (previous.size != downloads.size || previous.filter { it.id in selected }.map { Triple(it.id, it.status, it.requested to (it.renaming || it.missing)) } !=
+                        downloads.filter { it.id in selected }.map { Triple(it.id, it.status, it.requested to (it.renaming || it.missing)) })) {
                         select(selected.intersect(downloads.map { it.id }.toSet()))
                     }
 
@@ -517,6 +555,9 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        scan?.cancel()
+        scan = null
+        lastFiles = null
         scope?.cancel()
         scope = null
         super.onStop()
@@ -538,7 +579,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     private fun actions(ids: List<String>, single: Boolean, add: (String, () -> Unit) -> Unit) {
         val tasks = ids.mapNotNull(::available)
-        val done = tasks.filter { it.status == Status.COMPLETED }
+        val done = tasks.filter { it.status == Status.COMPLETED && it.id !in unavailable.value }
+        val missing = tasks.singleOrNull()?.takeIf { it.id in unavailable.value }
+        if (missing != null) add("重新检查文件") {
+            checkFiles(components.store.state.downloads.values, missing.id)
+        }
         val deletable = done.filterNot { it.directoryPath.startsWith("content:") }
         if (ids.size == 1 && done.size == 1) {
             val task = done.first()
@@ -868,7 +913,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             holder.source.text = source
             holder.source.isVisible = source != null
             bindProgress(holder, row)
-            val canOpen = row.status == Status.COMPLETED && !row.renaming
+            val canOpen = row.status == Status.COMPLETED && !row.renaming && !row.missing
             holder.menu.isVisible = selected.isEmpty()
             holder.menu.isEnabled = row.requested == null && !row.renaming
             holder.menu.setOnClickListener { anchor -> showTaskMenu(anchor, row.id) }
@@ -892,7 +937,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             holder.layout.setOnLongClickListener { toggle(row.id); true }
             holder.layout.setOnClickListener {
                 when {
-                    selected.isNotEmpty() -> toggle(row.id)
+                    selected.isNotEmpty() -> { JianFeedback.tick(it); toggle(row.id) }
                     canOpen -> openDownload(row.id)
                     else -> showTaskMenu(it, row.id)
                 }
@@ -908,13 +953,13 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                 Status.PAUSED -> R.string.jian_downloads_paused
                 Status.CANCELLED -> R.string.jian_downloads_cancelled
                 Status.FAILED -> row.failure?.label ?: R.string.jian_downloads_failed
-                Status.COMPLETED -> R.string.jian_downloads_completed
+                Status.COMPLETED -> if (row.missing) R.string.jian_downloads_unavailable else R.string.jian_downloads_completed
             })
             val total = row.total?.takeIf { it > 0 }
             holder.details.setTextColor(getColor(if (row.requested != null) R.color.jian_browser_muted else when (row.status) {
                 Status.DOWNLOADING -> R.color.jian_download_queue_active
                 Status.FAILED -> R.color.jian_download_queue_failed
-                Status.COMPLETED -> R.color.jian_browser_muted
+                Status.COMPLETED -> if (row.missing) R.color.jian_download_queue_failed else R.color.jian_browser_muted
                 else -> R.color.jian_browser_muted
             }))
             val bytes = Formatter.formatShortFileSize(this@JianDownloadsActivity, row.bytes.coerceAtLeast(0))
@@ -932,7 +977,9 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             val duration = metrics?.let {
                 if (it.elapsed < 1000) "<1秒" else android.text.format.DateUtils.formatElapsedTime(it.elapsed / 1000)
             }
+            val retry = if (active && row.requested == null) com.cookiejarapps.android.smartcookieweb.downloads.ac.DownloadRetry.waiting(row.id) else null
             holder.details.text = when {
+                retry != null -> getString(R.string.jian_downloads_reconnecting, retry)
                 row.status == Status.FAILED -> status
                 finished -> listOfNotNull(size, status).joinToString("  ·  ")
                 else -> listOfNotNull(percent, size, status).joinToString("  ·  ")
@@ -999,7 +1046,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     private data class DownloadRow(val id: String, val name: String?, val bytes: Long, val total: Long?, val status: Status,
         val http: Boolean, val created: Long, val source: String?, val requested: RequestKind? = null, val renaming: Boolean = false,
-        val failure: DownloadFailureReason? = null, val merging: Boolean = false)
+        val failure: DownloadFailureReason? = null, val merging: Boolean = false, val missing: Boolean = false)
     private object ProgressChanged
 
     companion object {

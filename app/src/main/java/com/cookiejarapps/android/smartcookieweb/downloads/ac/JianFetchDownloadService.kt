@@ -553,20 +553,22 @@ abstract class JianFetchDownloadService : Service() {
     }
 
     @Suppress("TooGenericExceptionCaught")
-    internal fun startDownloadJob(currentDownloadJobState: DownloadJobState) {
+    internal suspend fun startDownloadJob(currentDownloadJobState: DownloadJobState) {
         val task = currentDownloadJobState
         try {
             if (task.state.isHttpTransfer()) {
                 val part = HttpDownloadPart(context, task.state)
-                part.exclusive {
-                    val marker = MediaDownloads.marker(context, task.state)
-                    when {
-                        marker?.startsWith("hls\n") == true -> performVodDownload(task, part, marker.substringAfter('\n'))
-                        marker == "video" && copyPreview(task, part) -> publishPart(task, part)
-                        canWrite(task) -> performHttpDownload(task, part)
-                    }
+                val marker = MediaDownloads.marker(context, task.state)
+                if (marker?.startsWith("hls\n") == true) {
+                    part.exclusive { performVodDownload(task, part, marker.substringAfter('\n')) }
+                } else if (marker == "video" && part.exclusive { copyPreview(task, part) }) {
+                    part.exclusive { if (canWrite(task)) publishPart(task, part) }
+                } else {
+                    transferWithRetry(task, part)
                 }
             } else performDownload(task)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             synchronized(context) {
                 if (task.status == DOWNLOADING && !task.pauseRequested) {
@@ -772,11 +774,44 @@ abstract class JianFetchDownloadService : Service() {
         }
     }
 
-    private fun performHttpDownload(task: DownloadJobState, part: HttpDownloadPart) {
+    private suspend fun transferWithRetry(task: DownloadJobState, part: HttpDownloadPart) {
+        var attempts = 0
+        while (canWrite(task)) {
+            try {
+                part.exclusive {
+                    if (canWrite(task)) performHttpDownload(task, part, retrying = attempts > 0)
+                }
+                return
+            } catch (error: IOException) {
+                if (task.publishing || !canWrite(task)) throw error
+                val offset = part.size()
+                val resumable = part.checkpoint()?.let {
+                    it.url == task.state.url.sanitizeURL() && offset in 1 until it.total
+                } == true
+                val wait = DownloadRetry.delayMs(error, ++attempts, task.state.private, offset, resumable) ?: throw error
+                DownloadRetry.mark(task.state.id, attempts)
+                try {
+                    // Do not hold the file lock during backoff. Honour pause and cancellation promptly.
+                    var remaining = wait
+                    while (remaining > 0) {
+                        if (!canWrite(task)) return
+                        val slice = minOf(remaining, 150L)
+                        delay(slice)
+                        remaining -= slice
+                    }
+                } finally {
+                    DownloadRetry.clear(task.state.id)
+                }
+            }
+        }
+    }
+
+    private fun performHttpDownload(task: DownloadJobState, part: HttpDownloadPart, retrying: Boolean) {
         val start = task.state
         if (start.url.length > 8192) throw IOException("Download address is too long")
         val offset = part.size()
         val checkpoint = part.checkpoint()?.takeIf { offset in 1 until it.total && it.url == start.url.sanitizeURL() }
+        if (retrying && offset > 0 && checkpoint == null) throw DownloadIncompleteException()
         var acceptedOffset = 0L
         var response = start.response.takeIf { offset == 0L }
         if (!canWrite(task)) { response?.close(); return }
@@ -787,6 +822,10 @@ abstract class JianFetchDownloadService : Service() {
             if (ResumePolicy.accepts(candidate, checkpoint, offset)) {
                 response = candidate
                 acceptedOffset = offset
+            } else if (retrying) {
+                candidate.close()
+                if (candidate.status >= 400) throw DownloadHttpException(candidate.status)
+                throw DownloadIncompleteException()
             } else if (candidate.status == 200) {
                 response = candidate
             } else {

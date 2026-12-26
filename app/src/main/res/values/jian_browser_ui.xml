@@ -152,6 +152,10 @@
     <string name="jian_downloads_cancelled">已取消</string>
     <string name="jian_downloads_failed">下载失败</string>
     <string name="jian_downloads_completed">已完成</string>
+    <string name="jian_downloads_unavailable">文件暂不可用</string>
+    <string name="jian_downloads_check_failed">未找到文件，请检查保存位置和访问权限</string>
+    <string name="jian_downloads_available">文件已可用</string>
+    <string name="jian_downloads_reconnecting">连接中断，准备重试 %1$d/2</string>
     <string name="jian_downloads_bytes">%1$s · %2$s</string>
     <string name="jian_downloads_pair">%1$s · %2$s / %3$s</string>
     <string name="jian_downloads_missing">找不到文件，可能已移动或删除</string>
