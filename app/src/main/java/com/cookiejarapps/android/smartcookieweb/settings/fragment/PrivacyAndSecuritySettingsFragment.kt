@@ -18,7 +18,9 @@ import com.cookiejarapps.android.smartcookieweb.ssl.siteControlResult
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import mozilla.components.concept.engine.Engine
 import java.util.concurrent.TimeUnit
@@ -112,7 +114,7 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 val cutoff = if (duration == 0L) 0L else System.currentTimeMillis() - duration
                 components.recentlyClosed.clearSince(cutoff)
                 com.cookiejarapps.android.smartcookieweb.search.RecentInputs.clearSince(requireContext(), cutoff)
-                com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(requireContext(), cutoff)
+                val appContext = requireContext().applicationContext
                 com.cookiejarapps.android.smartcookieweb.history.HistoryImages.clear()
                 val progress = MaterialAlertDialogBuilder(requireContext())
                     .setMessage(R.string.jian_site_data_clearing)
@@ -121,6 +123,9 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 progress.show()
                 viewLifecycleOwner.lifecycleScope.launch {
                     val completed = try {
+                        withContext(Dispatchers.IO) {
+                            com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(appContext, cutoff)
+                        }
                         components.historyStorage.deleteVisitsSince(cutoff)
                         true
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }

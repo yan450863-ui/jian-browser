@@ -11,6 +11,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkFolderItem
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkItem
@@ -112,17 +114,27 @@ abstract class AddBookmarkDialog<S : BookmarkItem, T>(
                 return@setOnClickListener
             }
 
-            if (saveItem(title, url)) {
-                Toast.makeText(mDialog.context, R.string.successful, Toast.LENGTH_SHORT).show()
-                mOnClickListener?.onClick(mDialog, DialogInterface.BUTTON_POSITIVE)
-                mDialog.dismiss()
-            } else {
-                saveError.isVisible = true
+            mDialog.runBookmarkChange {
+                titleEditText.isEnabled = false
+                urlEditText.isEnabled = false
+                folderButton.isEnabled = false
+                addToTopCheckBox.isEnabled = false
+                if (saveItem(title, url)) {
+                    Toast.makeText(mDialog.context, R.string.successful, Toast.LENGTH_SHORT).show()
+                    mOnClickListener?.onClick(mDialog, DialogInterface.BUTTON_POSITIVE)
+                    mDialog.dismiss()
+                } else {
+                    titleEditText.isEnabled = true
+                    urlEditText.isEnabled = true
+                    folderButton.isEnabled = true
+                    addToTopCheckBox.isEnabled = true
+                    saveError.isVisible = true
+                }
             }
         }
     }
 
-    protected abstract fun saveItem(title: String, url: String): Boolean
+    protected abstract suspend fun saveItem(title: String, url: String): Boolean
 
     fun setOnClickListener(l: DialogInterface.OnClickListener): AddBookmarkDialog<S, T> {
         mOnClickListener = l
@@ -137,5 +149,25 @@ abstract class AddBookmarkDialog<S : BookmarkItem, T>(
     override fun onFolderSelected(dialog: DialogInterface, folder: BookmarkFolderItem): Boolean {
         setDestination(folder)
         return false
+    }
+}
+
+internal fun AlertDialog.runBookmarkChange(action: suspend () -> Unit) {
+    val confirm = getButton(DialogInterface.BUTTON_POSITIVE)
+    val cancel = getButton(DialogInterface.BUTTON_NEGATIVE)
+    if (!confirm.isEnabled) return
+    confirm.isEnabled = false
+    cancel.isEnabled = false
+    setCancelable(false)
+    lifecycleScope.launch {
+        try {
+            action()
+        } finally {
+            if (isShowing) {
+                confirm.isEnabled = true
+                cancel.isEnabled = true
+                setCancelable(true)
+            }
+        }
     }
 }

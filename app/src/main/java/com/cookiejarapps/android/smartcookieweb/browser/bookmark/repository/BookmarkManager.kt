@@ -25,6 +25,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     var root = BookmarkFolderItem(null, null, -1)
         private set
     private var storageReady = false
+    private var savingFolder = false
     private var revision = 0L
     private var siteIndex = ArrayList<BookmarkSiteItem>()
     private val siteComparator: Comparator<BookmarkSiteItem> = Comparator { s1, s2 -> s1.url.hashCode().compareTo(s2.url.hashCode()) }
@@ -74,7 +75,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
 
     // Work on a private snapshot. Only the atomic rename and the in-memory swap run on the UI thread.
     internal suspend fun importBookmarks(merge: (BookmarkFolderItem) -> Boolean) {
-        if (!storageReady) return
+        check(storageReady) { "Bookmark storage unavailable" }
         val originalRevision = revision
         withContext(Dispatchers.IO) {
             val snapshot = readSaved()
@@ -84,7 +85,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
             try {
                 writePending(snapshot, pending)
                 withContext(Dispatchers.Main.immediate) {
-                    check(revision == originalRevision) { "Bookmarks changed during import" }
+                    check(storageReady && revision == originalRevision) { "Bookmarks changed during import" }
                     Os.rename(pending.absolutePath, file.absolutePath)
                     root = snapshot
                     siteIndex = index
@@ -126,7 +127,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
         return false
     }
 
-    internal fun addCurrentPage(title: String, url: String, preferredFolderId: Long): SavePageResult {
+    internal suspend fun addCurrentPage(title: String, url: String, preferredFolderId: Long): SavePageResult {
         if (isBookmarked(url)) return SavePageResult.ALREADY_SAVED
         val folder = get(preferredFolderId) as? BookmarkFolderItem ?: root
         val item = BookmarkSiteItem(title.ifBlank { url }, url, BookmarkUtils.getNewId())
@@ -135,16 +136,65 @@ class BookmarkManager private constructor(context: Context) : Serializable {
 
     internal enum class SavePageResult { SAVED, ALREADY_SAVED, FAILED }
 
-    internal fun insertAndSave(folder: BookmarkFolderItem, item: BookmarkItem, atTop: Boolean): Boolean {
-        if (!containsFolder(folder)) return false
-        val index = if (atTop) 0 else folder.list.size
-        folder.list.add(index, item)
-        if (save()) return true
-        folder.list.removeAt(index)
-        return false
+    // Stage only the edited folder and its ancestors. Existing dialogs keep their folder references.
+    // All mutations enter on Main. While IO reads the unchanged subtrees, in-place edits are blocked.
+    private suspend fun saveFolderChange(
+        folder: BookmarkFolderItem,
+        change: (MutableList<BookmarkItem>) -> Boolean,
+    ): Boolean {
+        if (savingFolder || !storageReady || !containsFolder(folder)) return false
+        val originalRevision = revision
+        savingFolder = true
+        try {
+            return withContext(Dispatchers.IO) {
+                val edited = BookmarkFolderItem(folder.title, folder.parent, folder.id)
+                edited.list.addAll(folder.list)
+                if (!change(edited.list)) return@withContext false
+                var original = folder
+                var snapshot = edited
+                while (true) {
+                    val parent = original.parent ?: break
+                    val copy = BookmarkFolderItem(parent.title, parent.parent, parent.id)
+                    copy.list.addAll(parent.list)
+                    copy.list[parent.list.indexOf(original)] = snapshot
+                    original = parent
+                    snapshot = copy
+                }
+                val index = buildIndex(snapshot)
+                val pending = File.createTempFile("bookmarks-", ".tmp", file.parentFile)
+                try {
+                    writePending(snapshot, pending)
+                    withContext(Dispatchers.Main.immediate) commit@ {
+                        if (!storageReady || revision != originalRevision) return@commit false
+                        Os.rename(pending.absolutePath, file.absolutePath)
+                        folder.list.clear()
+                        folder.list.addAll(edited.list)
+                        siteIndex = index
+                        revision++
+                        true
+                    }
+                } finally {
+                    pending.delete()
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d("BookmarkManager", "Could not save bookmark change", e)
+            return false
+        } finally {
+            savingFolder = false
+        }
     }
 
+    internal suspend fun insertAndSave(folder: BookmarkFolderItem, item: BookmarkItem, atTop: Boolean): Boolean =
+        saveFolderChange(folder) { items ->
+            items.add(if (atTop) 0 else items.size, item)
+            true
+        }
+
     internal fun editSiteAndSave(item: BookmarkSiteItem, title: String, url: String): Boolean {
+        if (savingFolder) return false
         if (siteIndex.none { it === item }) return false
         val previousTitle = item.title
         val previousUrl = item.url
@@ -157,6 +207,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     }
 
     internal fun renameFolderAndSave(folder: BookmarkFolderItem, title: String): Boolean {
+        if (savingFolder) return false
         if (folder === root || !containsFolder(folder)) return false
         val previousTitle = folder.title
         folder.title = title
@@ -165,17 +216,11 @@ class BookmarkManager private constructor(context: Context) : Serializable {
         return false
     }
 
-    internal fun removeAndSave(folder: BookmarkFolderItem, item: BookmarkItem): Boolean {
-        if (!containsFolder(folder)) return false
-        val index = folder.list.indexOf(item)
-        if (index < 0) return false
-        folder.list.removeAt(index)
-        if (save()) return true
-        folder.list.add(index, item)
-        return false
-    }
+    internal suspend fun removeAndSave(folder: BookmarkFolderItem, item: BookmarkItem): Boolean =
+        saveFolderChange(folder) { it.remove(item) }
 
     internal fun moveAndSave(from: BookmarkFolderItem, to: BookmarkFolderItem, item: BookmarkItem): Boolean {
+        if (savingFolder) return false
         if (!containsFolder(from) || !containsFolder(to)) return false
         val index = from.list.indexOf(item)
         if (index < 0) return false
@@ -190,6 +235,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     }
 
     internal fun reorderAndSave(folder: BookmarkFolderItem, original: List<BookmarkItem>, reordered: List<BookmarkItem>): Boolean {
+        if (savingFolder) return false
         if (!containsFolder(folder) || folder.list != original) return false
         if (reordered == original) return true
         if (reordered.size != original.size ||
@@ -242,6 +288,7 @@ class BookmarkManager private constructor(context: Context) : Serializable {
     }
 
     fun removeAll(url: String) {
+        if (savingFolder) return
         val it = siteIndex.iterator()
         while (it.hasNext()) {
             val site = it.next()

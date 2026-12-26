@@ -21,7 +21,7 @@ class AddBookmarkSiteDialog : AddBookmarkDialog<BookmarkSiteItem, String> {
         urlEditText.setText(url)
     }
 
-    override fun saveItem(title: String, url: String): Boolean {
+    override suspend fun saveItem(title: String, url: String): Boolean {
         val item = mItem ?: return mManager.insertAndSave(
             mParent, BookmarkSiteItem(title, url, BookmarkUtils.getNewId()), addToTopCheckBox.isChecked,
         )

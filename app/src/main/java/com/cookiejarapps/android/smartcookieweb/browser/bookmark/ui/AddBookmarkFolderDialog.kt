@@ -61,18 +61,24 @@ class AddBookmarkFolderDialog @JvmOverloads constructor(context: Context, privat
 
             val manager = mManager ?: BookmarkManager.getInstance(mDialog.context)
             val parent = mParent ?: manager.root
-            val saved = if (item == null) {
-                manager.insertAndSave(parent, BookmarkFolderItem(title, parent, BookmarkUtils.getNewId()), addToTopCheckBox.isChecked)
-            } else {
-                manager.renameFolderAndSave(item, title)
-            }
+            mDialog.runBookmarkChange {
+                titleEditText.isEnabled = false
+                addToTopCheckBox.isEnabled = false
+                val saved = if (item == null) {
+                    manager.insertAndSave(parent, BookmarkFolderItem(title, parent, BookmarkUtils.getNewId()), addToTopCheckBox.isChecked)
+                } else {
+                    manager.renameFolderAndSave(item, title)
+                }
 
-            if (saved) {
-                Toast.makeText(mDialog.context, R.string.successful, Toast.LENGTH_SHORT).show()
-                mOnClickListener?.onClick(mDialog, DialogInterface.BUTTON_POSITIVE)
-                mDialog.dismiss()
-            } else {
-                saveError.isVisible = true
+                if (saved) {
+                    Toast.makeText(mDialog.context, R.string.successful, Toast.LENGTH_SHORT).show()
+                    mOnClickListener?.onClick(mDialog, DialogInterface.BUTTON_POSITIVE)
+                    mDialog.dismiss()
+                } else {
+                    titleEditText.isEnabled = true
+                    addToTopCheckBox.isEnabled = true
+                    saveError.isVisible = true
+                }
             }
         }
     }

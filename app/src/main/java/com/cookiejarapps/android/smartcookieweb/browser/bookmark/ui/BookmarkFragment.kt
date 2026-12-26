@@ -747,12 +747,14 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             .setNegativeButton(R.string.cancel, null)
             .show()
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            if (manager.removeAndSave(folder, item)) {
-                dialog.dismiss()
-                refreshRows()
-            } else {
-                dialog.setMessage("$message\n\n${context.getString(R.string.jian_bookmark_delete_failed)}")
-                dialog.findViewById<View>(android.R.id.message)?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            dialog.runBookmarkChange {
+                if (manager.removeAndSave(folder, item)) {
+                    dialog.dismiss()
+                    refreshRows()
+                } else {
+                    dialog.setMessage("$message\n\n${context.getString(R.string.jian_bookmark_delete_failed)}")
+                    dialog.findViewById<View>(android.R.id.message)?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
             }
         }
     }
