@@ -14,7 +14,10 @@
 | [entry](entry/src/main/) | 模块清单、入口、页面及资源 |
 | [EntryAbility.ets](entry/src/main/ets/entryability/EntryAbility.ets) | 创建窗口，载入首页 |
 | [Index.ets](entry/src/main/ets/pages/Index.ets) | 浏览器界面、标签、网页导航和书签 |
-| [Downloads.ets](entry/src/main/ets/model/Downloads.ets)、[Hls.ets](entry/src/main/ets/model/Hls.ets) | 下载记录、断点和 MPEG-TS 点播分片 |
+| [Downloads.ets](entry/src/main/ets/model/Downloads.ets)、[Hls.ets](entry/src/main/ets/model/Hls.ets) | 下载记录、断点续传、MPEG-TS 和分段 MP4 点播 |
+| [Mp4Worker.ets](entry/src/main/ets/model/Mp4Worker.ets)、[原生模块](entry/src/main/cpp/) | 后台调用系统解封装和封装接口，从已完成的 TS 点播生成 MP4 副本 |
+| [NativePlayer.ets](entry/src/main/ets/pages/NativePlayer.ets)、[Captions.ts](entry/src/main/ets/model/Captions.ts) | 独立播放器、画中画、音轨、画质和本地字幕 |
+| [SiteScripts.ts](entry/src/main/ets/model/SiteScripts.ts)、[Personal.ts](entry/src/main/ets/model/Personal.ts) | 本地脚本、站点权限与自动填充例外 |
 | [Address.ts](entry/src/main/ets/model/Address.ts) | 地址识别、搜索和离线页名称 |
 | [rawfile](entry/src/main/resources/rawfile/) | 两篇离线图文、图片和排版样式 |
 | [hvigor](hvigor/) | 构建配置，依赖版本见 [package.json](package.json) |
@@ -24,7 +27,7 @@
 
 ## 构建
 
-本机使用 Node.js 24、JDK 21、Hvigor 6.23.7、OpenHarmony SDK 6.1.0.31（API 23）。应用最低兼容 API 12。进入本目录，初次安装依赖时运行 `npm ci`。本机依赖已就绪。
+本机使用 Node.js 24、JDK 21、Hvigor 6.23.7、OpenHarmony SDK 6.1.0.31（API 23）。[构建配置](build-profile.json5)中的最低兼容版本和目标版本均为 API 23。SDK 需包含 `native` 组件。Hvigor 按[模块配置](entry/build-profile.json5)调用 CMake 构建 MP4 封装模块。进入本目录，初次安装依赖时运行 `npm ci`。本机依赖已就绪。
 
 ```powershell
 $env:OHOS_BASE_SDK_HOME = (Resolve-Path -LiteralPath 'build/deps/sdk').Path

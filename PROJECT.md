@@ -1,13 +1,13 @@
 # 简浏览器开发记录
 
-- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.12.0/code13（本地调试版）
+- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.15.0/code17（本地调试版）
 - 最近实质修改日期：2026-12-27
 
 独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
 
-## OpenHarmony 0.12.0
+## OpenHarmony 0.15.0
 
-[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。简模拟器的「鸿蒙功能验证」已安装 0.12.0 调试 HAP，测试机运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。本版增加公开 MPEG-TS 点播下载，已在原测试机核对分片重试、暂停、重启续传及应用内播放。调试包和验证范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
+[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。简模拟器的「鸿蒙功能验证」已安装 0.15.0 调试 HAP，测试机运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。已支持公开 MPEG-TS 和分段 MP4 点播下载、系统画中画、本地字幕、按站点手动运行脚本和系统自动填充开关。原机已验证从下载页生成 MP4 副本并播放，原 TS 文件保留。调试包、格式限制和验证范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
 
 ## 2.57 候选版
 
