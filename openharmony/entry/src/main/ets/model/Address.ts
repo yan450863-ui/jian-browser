@@ -10,10 +10,11 @@ export function isWebUrl(url: string): boolean {
   return /^https?:\/\/[^\s\\/?#@]+([/?#][^\s\\]*)?$/i.test(url);
 }
 
-export const ENGINES: string[] = ['必应', '百度', 'Google', 'DuckDuckGo', '搜狗', '360 搜索'];
+export const ENGINES: string[] = ['必应', '百度', 'Google', 'DuckDuckGo', '搜狗', '360 搜索', 'Yandex', 'Naver', 'Qwant', 'StartPage', '必应国际'];
 const SEARCH: string[] = ['https://cn.bing.com/search?q=', 'https://www.baidu.com/s?wd=',
   'https://www.google.com/search?q=', 'https://duckduckgo.com/?q=', 'https://www.sogou.com/web?query=',
-  'https://www.so.com/s?q='];
+  'https://www.so.com/s?q=', 'https://yandex.com/search/?text=', 'https://m.search.naver.com/search.naver?query=',
+  'https://qwant.com/?q=', 'https://startpage.com/sp/search?query=', 'https://www.bing.com/search?ensearch=1&q='];
 
 export function originOf(url: string): string {
   if (!isWebUrl(url)) {

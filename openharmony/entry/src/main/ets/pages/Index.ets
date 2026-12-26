@@ -7,8 +7,9 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { util, taskpool } from '@kit.ArkTS';
 import { picker } from '@kit.CoreFileKit';
 import { GUIDE, LAKE, ENGINES, destination, displayAddress, isLocalPage, isWebUrl, originOf, canRetain } from '../model/Address';
-import { Library, Link, Copy, Article, Session, Options, matches, restoreLink, validLink, bookmarkHtml,
-  parseBookmarks, readSelectedText, saveFile, stamp } from '../model/Library';
+import { parseSettings, Options, RestoredSettings } from '../model/Settings';
+import { Library, Link, Copy, Article, Session, matches, restoreLink, validLink,
+  readSelectedText, saveFile, stamp } from '../model/Library';
 import { Archive, extract, decodeResult, collectionSite, directoryOf } from '../model/Archive';
 import { Downloads, sizeText, safeName } from '../model/Downloads';
 import { Transfer, running, TYPES, SORTS, STATES, DownloadFilter, readFilter, filterTasks, fileType } from '../model/TransferRows';
@@ -18,7 +19,7 @@ import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteR
 import { savePdf, selectWallpaper } from '../model/Export';
 import { Playback, playbackKey } from '../model/Playback';
 import { Practice } from './Practice';
-import { androidBookmarks, readAndroidBookmarks } from '../model/Bookmarks';
+import { readOptions, writeOptions, readBooks, writeBooksText } from '../model/BackupWorker';
 
 const INK: Resource = $r('app.color.ink');
 const MUTED: Resource = $r('app.color.muted');
@@ -287,7 +288,7 @@ struct Index {
     try {
       const raw = await this.lib.read('settings');
       if (raw) {
-        this.settings = this.parseSettings(raw);
+        this.settings = parseSettings(raw);
       }
     } catch {
       this.lib.lock('settings');
@@ -421,21 +422,6 @@ struct Index {
     }
   }
 
-  private parseSettings(raw: string): Options {
-    const s = JSON.parse(raw) as Options;
-    if (!s || Object.keys(s).some((field: string) => !Object.keys(new Options()).includes(field)) ||
-      !Number.isInteger(s.engine) || s.engine < 0 || s.engine >= ENGINES.length ||
-      !Number.isInteger(s.zoom) || s.zoom < 60 || s.zoom > 200 || !Number.isInteger(s.font) ||
-      s.font < 14 || s.font > 32 || ![0, 1, 2].includes(s.paper) ||
-      ![s.serif, s.dark, s.restore, s.images, s.scripts, s.tracking, s.block, s.history, s.gesture, s.homeCard]
-        .every((v: boolean) => typeof v === 'boolean')) {
-      throw new Error('invalid settings');
-    }
-    if (s.chooseDownload === undefined) { s.chooseDownload = false; }
-    if (typeof s.chooseDownload !== 'boolean') { throw new Error('invalid download settings'); }
-    return s;
-  }
-
   private applyTheme(): void {
     try {
       this.getUIContext().getHostContext()?.getApplicationContext().setColorMode(this.settings.dark ?
@@ -485,7 +471,7 @@ struct Index {
       if (!page.ready) { continue; }
       const visible = page.id === this.current.id || page.id === this.floating;
       const active = !page.home && !page.offlineId &&
-        (this.inForeground && visible || (page.keepActive && !page.incognito));
+        (this.inForeground && (visible || !this.settings.backgroundSleep && !page.incognito) || (page.keepActive && !page.incognito));
       if (page.live === active) { continue; }
       try {
         if (active) { page.controller.onActive(); } else { page.controller.onInactive(); }
@@ -596,18 +582,18 @@ struct Index {
   }
 
   private chooseEngine(): void {
-    const presets = (): void => {
-      this.choose('选择搜索引擎', ENGINES, (index: number) => {
-        this.settings.engine = index;
-        this.start.customSearch = false;
-        this.saveStart();
-        this.saveSettings();
-      });
-    };
-    if (!this.start.search) { presets(); return; }
-    this.choose('当前使用' + this.engineName(), ['预设引擎', '使用自定义', '修改自定义搜索'], (index: number) => {
-      if (index === 0) { presets(); }
-      else if (index === 1) {
+    const options = ['常用搜索引擎', '更多搜索引擎', this.start.search ? '使用自定义' : '添加自定义'];
+    if (this.start.search) { options.push('修改自定义搜索'); }
+    this.choose('当前使用' + this.engineName(), options, (index: number) => {
+      if (index < 2) {
+        const offset = index * 6;
+        this.choose('选择搜索引擎', ENGINES.slice(offset, offset + 6), (choice: number) => {
+          this.settings.engine = offset + choice;
+          this.start.customSearch = false;
+          this.saveStart();
+          this.saveSettings();
+        });
+      } else if (index === 2 && this.start.search) {
         this.start.customSearch = true;
         this.saveStart();
       } else { this.open('自定义搜索'); }
@@ -677,6 +663,10 @@ struct Index {
 
 
   private async writeBooks(links: Link[], message: string): Promise<boolean> {
+    if (links.some((link: Link) => (link.folder || '').split(' / ').length > 32)) {
+      this.toast('文件夹最多支持 32 层');
+      return false;
+    }
     if (this.savingBook) {
       this.toast('书签正在保存');
       return false;
@@ -740,18 +730,21 @@ struct Index {
     const result = old ? this.favorites.map((link: Link) => link.url === this.originalURL ? item : link) :
       [item, ...this.favorites];
     if (await this.writeBooks(result, old ? '书签已更新' : '已添加书签') && this.panel === '编辑书签') {
-      this.open(old ? '书签' : '');
+      this.open('书签');
     }
   }
 
   private async importBooks(native: boolean = false): Promise<void> {
     try {
-      const raw = await readSelectedText();
+      const raw = await readSelectedText(32);
       if (!raw) {
         return;
       }
+      const source = this.favorites;
+      const result = await taskpool.execute(readBooks, raw, native, native ? [] : source.slice()) as Link[];
+      if (this.panel !== '书签' || this.current.incognito || source !== this.favorites) { return; }
       if (native) {
-        const imported = readAndroidBookmarks(raw);
+        const imported = result;
         this.choose('已验证 ' + imported.length + ' 条书签', ['合并并保留已有网址', '替换全部书签'], (index: number) => {
           if (index === 0) {
             const known = new Set<string>(this.favorites.map((item: Link) => item.url));
@@ -765,7 +758,7 @@ struct Index {
         });
         return;
       }
-      const additions = parseBookmarks(raw, this.favorites);
+      const additions = result;
       if (additions.length === 0) {
         this.toast('没有可新增的网页书签');
         return;
@@ -774,7 +767,7 @@ struct Index {
         this.writeBooks([...this.favorites, ...additions], '已导入书签');
       });
     } catch {
-      this.toast(native ? '备份不完整、地址无效或超过 8 MB，原书签已保留' : '请选择 8 MB 以内的 HTML 书签文件');
+      this.toast(native ? '备份不完整、地址无效或超过 32 MB，原书签已保留' : '请选择 32 MB 以内的 HTML 书签文件');
     }
   }
 
@@ -782,12 +775,17 @@ struct Index {
     this.choose('导入与导出', ['合并 HTML 书签', '导出 HTML', '导入简浏览器备份', '导出安卓版兼容备份'], (index: number) => {
       if (index === 0 || index === 2) { this.importBooks(index === 2); return; }
       if (!this.favorites.length) { this.toast('还没有书签'); return; }
-      if (index === 1) {
-        this.exportFile('jian-bookmarks.html', bookmarkHtml(this.favorites));
-      } else {
-        this.exportFile('jian-bookmarks.json', androidBookmarks(this.favorites));
-      }
+      this.backupBooks(index === 3);
     });
+  }
+
+  private async backupBooks(native: boolean): Promise<void> {
+    try {
+      const text = await taskpool.execute(writeBooksText, this.favorites.slice(), native) as string;
+      if (this.panel === '书签' && !this.current.incognito) {
+        await this.exportFile(native ? 'jian-bookmarks.json' : 'jian-bookmarks.html', text);
+      }
+    } catch { this.toast('无法生成书签备份'); }
   }
 
   private async exportFile(name: string, source: string, plain: boolean = true): Promise<void> {
@@ -1731,7 +1729,7 @@ struct Index {
       .textZoomRatio(this.settings.zoom)
       .onlineImageAccess(this.settings.images && !this.ruleFor(tab)?.noImages)
       .darkMode(this.settings.dark ? WebDarkMode.On : WebDarkMode.Off)
-      .forceDarkAccess(this.settings.dark)
+      .forceDarkAccess(this.settings.dark && this.settings.darkPages)
       .multiWindowAccess(!this.safety && !this.ruleFor(tab)?.noPopups)
       .onWindowNew((event) => {
         if (!this.safety && !this.ruleFor(tab)?.noPopups && event && event.isUserTrigger &&
@@ -1946,7 +1944,7 @@ struct Index {
           Text(this.current.incognito ? '无痕浏览' : '简浏览器').fontSize(28).fontWeight(FontWeight.Bold).fontColor(INK)
         }.margin({ top: this.wide ? 22 : 65, bottom: 22 })
 
-        this.ShortcutGrid()
+        if (this.settings.showShortcuts) { this.ShortcutGrid() }
 
         if (this.current.incognito) {
           Text('无痕网页不会加入历史、恢复列表或离线资料。网站和网络服务仍可看到访问。')
@@ -1984,6 +1982,20 @@ struct Index {
     }.width('100%').height('100%').align(Alignment.Top)
   }
 
+
+  private atTop(): boolean {
+    return (this.viewWidth >= 680 ? this.settings.tabletTopBar : this.settings.topBar) &&
+      (!this.current.offlineId || this.current.home);
+  }
+
+  @Builder
+  private ProgressLine() {
+    Row() {
+      if (!this.current.home && this.current.progress < 100) {
+        Row().height(2).width(this.current.progress + '%').backgroundColor(ACCENT)
+      }
+    }.height(2).backgroundColor($r('app.color.line')).width('100%')
+  }
 
   @Builder
   private Toolbar() {
@@ -2522,6 +2534,13 @@ struct Index {
     }.width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       if (this.panel === '书签') {
+        this.Action('新增', () => {
+          this.editTitle = '';
+          this.editURL = '';
+          this.editFolder = this.group;
+          this.originalURL = '';
+          this.open('编辑书签');
+        })
         this.Action('导入导出', () => this.bookFiles())
         this.Action('排序', () => this.choose('书签排序', ['默认顺序', '按名称', '最近浏览'],
           (index: number) => { this.bookSort = index; }))
@@ -2935,17 +2954,36 @@ struct Index {
     });
   }
 
+  private settingsFile(): void {
+    this.choose('备份常规设置', ['鸿蒙版设置', '安卓版兼容设置（11 项）'], (index: number) => {
+      this.backupOptions(index === 1);
+    });
+  }
+
+  private async backupOptions(native: boolean): Promise<void> {
+    try {
+      const raw = await taskpool.execute(writeOptions, JSON.stringify(this.settings), native) as string;
+      if (!this.current.incognito && this.panel === '设置') {
+        await this.exportFile(native ? 'jian-android-settings.json' : 'jian-settings.json', raw);
+      }
+    } catch { this.toast('无法生成设置备份'); }
+  }
+
   private async importSettings(): Promise<void> {
     try {
       const raw = await readSelectedText();
       if (!raw) { return; }
-      const options = this.parseSettings(raw);
-      this.confirm('用文件中的设置替换当前偏好？', () => {
-        this.replaceSettings(options);
-      });
-    } catch {
-      this.toast('文件格式不正确，已保留当前设置');
-    }
+      const snapshot = JSON.stringify(this.settings);
+      const parsed = await taskpool.execute(readOptions, raw, snapshot) as RestoredSettings;
+      if (this.panel !== '设置' || this.current.incognito || JSON.stringify(this.settings) !== snapshot) { return; }
+      if (parsed.skipped === -1) {
+        this.confirm('用文件中的常规设置替换当前偏好？保留下载选项和首页内容。', () => this.replaceSettings(parsed.options));
+      } else {
+        if (!parsed.names.length) { this.toast('没有可迁移的常规设置'); return; }
+        this.confirm('从安卓版迁移 ' + parsed.names.length + ' 项设置？\n' + parsed.names.join('、') +
+          '\n跳过 ' + parsed.skipped + ' 项。其他偏好保持原样。', () => this.replaceSettings(parsed.options));
+      }
+    } catch { this.toast('备份格式、字段或取值不正确，已保留当前设置'); }
   }
 
   private async replaceSettings(options: Options): Promise<void> {
@@ -2955,6 +2993,7 @@ struct Index {
       this.settings = options;
       this.applyTheme();
       this.applyTracking();
+      this.updateActivePages();
       this.saveTabs();
       this.toast('已恢复设置');
     } catch { this.toast('未能保存设置'); }
@@ -3006,6 +3045,15 @@ struct Index {
           this.Action('＋', () => { this.settings.zoom = Math.min(200, this.settings.zoom + 10); this.saveSettings(); })
         }.width('100%').backgroundColor(CARD).padding(12).borderRadius(14)
         this.Switch('深色模式', this.settings.dark, (v: boolean) => { this.settings.dark = v; this.applyTheme(); })
+        this.Switch('深色模式下加深浅色网页', this.settings.darkPages, (v: boolean) => { this.settings.darkPages = v; })
+        this.Switch('手机地址栏置顶', this.settings.topBar, (v: boolean) => { this.settings.topBar = v; })
+        this.Switch('宽屏地址栏置顶', this.settings.tabletTopBar, (v: boolean) => { this.settings.tabletTopBar = v; })
+        this.Switch('首页显示快捷方式', this.settings.showShortcuts, (v: boolean) => { this.settings.showShortcuts = v; })
+        this.Switch('地址栏显示书签和历史建议', this.settings.showSuggestions, (v: boolean) => { this.settings.showSuggestions = v; })
+        this.Switch('后台标签休眠', this.settings.backgroundSleep, (v: boolean) => {
+          this.settings.backgroundSleep = v;
+          this.updateActivePages();
+        })
         this.Switch('恢复普通标签', this.settings.restore, (v: boolean) => { this.settings.restore = v; this.saveTabs(); })
         this.Switch('记录浏览历史', this.settings.history, (v: boolean) => { this.settings.history = v; })
         this.Switch('横滑底栏切换标签', this.settings.gesture, (v: boolean) => { this.settings.gesture = v; })
@@ -3033,7 +3081,7 @@ struct Index {
             this.settings.chooseDownload = enabled;
           })
           Row({ space: 8 }) {
-            this.Action('备份设置', () => this.exportFile('jian-settings.json', JSON.stringify(this.settings)))
+            this.Action('备份设置', () => this.settingsFile())
             this.Action('恢复设置', () => this.importSettings())
             this.Action('清除数据', () => this.open('清除数据'))
           }.width('100%').padding({ top: 6 })
@@ -3043,7 +3091,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.7.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.8.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3106,7 +3154,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.7.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.8.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑底栏切换。')
@@ -3188,6 +3236,10 @@ struct Index {
         if (this.viewWidth >= 680 && this.viewHeight >= 510 && !this.fullscreen && !this.chromeHidden && !this.busy) {
           this.TabStrip()
         }
+        if (this.atTop() && !this.fullscreen && !this.chromeHidden && !this.busy) {
+          this.Toolbar()
+          this.ProgressLine()
+        }
         Stack() {
           ForEach(this.pages.filter((entry: Page) => entry.active), (tab: Page) => {
             this.BrowserView(tab)
@@ -3225,12 +3277,8 @@ struct Index {
             this.Action('保存 / 更新', () => this.capture(true))
           }.width('100%').backgroundColor(CHOSEN).padding({ left: 12, right: 9, top: 3, bottom: 3 })
         }
-        if (!this.fullscreen && !this.chromeHidden && !this.busy) {
-          Row() {
-            if (!this.current.home && this.current.progress < 100) {
-              Row().height(2).width(this.current.progress + '%').backgroundColor(ACCENT)
-            }
-          }.height(2).backgroundColor($r('app.color.line')).width('100%')
+        if (!this.atTop() && !this.fullscreen && !this.chromeHidden && !this.busy) {
+          this.ProgressLine()
           if (this.current.offlineId && !this.current.home) {
             this.OfflineToolbar()
           } else {
@@ -3253,9 +3301,9 @@ struct Index {
             }))
           Button('停止').fontSize(13).height(30).fontColor(Color.White).backgroundColor(ACCENT).onClick(() => this.collect())
         }.width(194).height(40).padding({ right: 5 }).borderRadius(20).backgroundColor(CHOSEN)
-        .position({ x: this.collectX, y: this.collectY })
+        .position({ x: this.collectX, y: this.collectY + (this.atTop() ? 60 : 0) })
       }
-      if (this.editing && !this.current.incognito && this.draft.trim() && this.suggestions().length) {
+      if (this.editing && this.settings.showSuggestions && !this.current.incognito && this.draft.trim() && this.suggestions().length) {
         Column() {
           ForEach(this.suggestions(), (item: Link) => {
             Row() {
@@ -3269,7 +3317,9 @@ struct Index {
             }.height(55).width('100%')
           }, (item: Link) => item.url)
         }.width('96%').constraintSize({ maxWidth: 660 }).backgroundColor(CARD).borderRadius(15)
-        .margin({ bottom: 63 }).shadow({ radius: 12, color: '#24294055', offsetY: 2 })
+        .position({ x: (this.viewWidth - Math.min(this.viewWidth * 0.96, 660)) / 2,
+          y: this.atTop() ? (this.viewWidth >= 680 && this.viewHeight >= 510 ? 115 : 63) :
+            Math.max(0, this.viewHeight - 63 - 55 * this.suggestions().length) }).shadow({ radius: 12, color: '#24294055', offsetY: 2 })
       }
       if (this.panel === '菜单' || this.panel === '网页工具') {
         this.Menu()

@@ -27,23 +27,7 @@ export interface Copy extends Link {
   accessed: number;
 }
 
-export class Options {
-  engine: number = 0;
-  zoom: number = 100;
-  font: number = 18;
-  paper: number = 0;
-  serif: boolean = false;
-  dark: boolean = false;
-  restore: boolean = true;
-  images: boolean = true;
-  scripts: boolean = true;
-  tracking: boolean = true;
-  block: boolean = true;
-  history: boolean = true;
-  gesture: boolean = true;
-  homeCard: boolean = true;
-  chooseDownload: boolean = false;
-}
+export { Options } from './Settings';
 
 export function validLink(item: Link): boolean {
   return !!item && typeof item.title === 'string' && typeof item.url === 'string' &&
@@ -63,69 +47,6 @@ export function matches(item: Link, filter: string): boolean {
 
 export function stamp(): string {
   return Date.now().toString() + '-' + Math.floor(Math.random() * 1000000).toString();
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function unescapeHtml(text: string): string {
-  return text.replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
-}
-
-export function bookmarkHtml(items: Link[]): string {
-  let html = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>简浏览器书签</TITLE>\n<H1>书签</H1>\n<DL><p>\n';
-  let folder = '';
-  for (const item of items) {
-    if (folder !== (item.folder || '')) {
-      if (folder) {
-        html += '</DL><p>\n';
-      }
-      folder = item.folder || '';
-      if (folder) {
-        html += '<DT><H3>' + escapeHtml(folder) + '</H3>\n<DL><p>\n';
-      }
-    }
-    html += '<DT><A HREF="' + escapeHtml(item.url) + '">' + escapeHtml(item.title) + '</A>\n';
-  }
-  return html + (folder ? '</DL><p>\n' : '') + '</DL><p>\n';
-}
-
-export function parseBookmarks(source: string, existing: Link[]): Link[] {
-  const known = new Set<string>(existing.map((item: Link) => item.url));
-  const result: Link[] = [];
-  const folders: string[] = [];
-  let next = '';
-  const pieces = source.match(/<h3\b[^>]*>[^<]*<\/h3>|<\/?dl\b[^>]*>|<a\b[^>]*>[^<]*<\/a>/gi) || [];
-  for (const part of pieces) {
-    if (/^<h3/i.test(part)) {
-      next = unescapeHtml(part.replace(/<[^>]*>/g, '')).trim().slice(0, 60);
-    } else if (/^<dl/i.test(part)) {
-      folders.push(next);
-      next = '';
-    } else if (/^<\/dl/i.test(part)) {
-      folders.pop();
-    } else {
-      const attr = part.match(/\shref\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
-      if (!attr) {
-        continue;
-      }
-      const url = unescapeHtml(attr[1] || attr[2]).trim();
-      if (!isWebUrl(url) || url.length > 4096 || known.has(url)) {
-        continue;
-      }
-      known.add(url);
-      const name = unescapeHtml(part.replace(/<[^>]*>/g, '')).trim().slice(0, 180);
-      const item: Link = { url: url, title: name || url,
-        folder: folders.filter((s: string) => s.length > 0).join(' / ').slice(0, 90) };
-      result.push(item);
-      if (known.size > 5000) {
-        throw new Error('too many bookmarks');
-      }
-    }
-  }
-  return result;
 }
 
 async function writeText(file: fs.File, content: string): Promise<void> {
@@ -164,7 +85,7 @@ export async function saveFile(name: string, source: string, plain: boolean, des
   return true;
 }
 
-export async function readSelectedText(): Promise<string> {
+export async function readSelectedText(limitMB: number = 8): Promise<string> {
   const options = new picker.DocumentSelectOptions();
   options.maxSelectNumber = 1;
   const paths = await new picker.DocumentViewPicker().select(options);
@@ -174,14 +95,20 @@ export async function readSelectedText(): Promise<string> {
   const file = await fs.open(paths[0], fs.OpenMode.READ_ONLY);
   try {
     const size = (await fs.stat(file.fd)).size;
-    if (size <= 0 || size > 8 * 1024 * 1024) {
+    if (size <= 0 || size > limitMB * 1024 * 1024) {
       throw new Error('invalid size');
     }
     const data = new ArrayBuffer(size);
-    if (await fs.read(file.fd, data) !== size) {
-      throw new Error('partial read');
+    const bytes = new Uint8Array(data);
+    let offset = 0;
+    while (offset < size) {
+      const block = new ArrayBuffer(Math.min(262144, size - offset));
+      const count = await fs.read(file.fd, block);
+      if (count <= 0) { throw new Error('partial read'); }
+      bytes.set(new Uint8Array(block, 0, count), offset);
+      offset += count;
     }
-    return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(data));
+    return util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(bytes);
   } finally {
     await fs.close(file);
   }
