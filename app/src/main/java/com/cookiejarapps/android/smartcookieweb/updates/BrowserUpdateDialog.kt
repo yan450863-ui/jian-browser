@@ -30,6 +30,11 @@ internal class BrowserUpdateDialog : DialogFragment() {
         if (isAdded && requireContext().packageManager.canRequestPackageInstalls()) openInstaller()
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        verifiedApk = savedInstanceState?.getString(VERIFIED_APK_PATH)?.let(::File)?.takeIf(File::isFile)
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog = MaterialAlertDialogBuilder(requireContext())
         .setTitle(R.string.jian_update_check)
         .setMessage(R.string.jian_update_checking)
@@ -48,6 +53,11 @@ internal class BrowserUpdateDialog : DialogFragment() {
         super.onStart()
         if (started) return
         started = true
+        if (verifiedApk?.isFile == true) {
+            state(getString(R.string.jian_update_install), getString(R.string.jian_update_restored),
+                R.string.jian_update_install, ::requestInstall)
+            return
+        }
         state(getString(R.string.jian_update_check), getString(R.string.jian_update_checking))
         val feed = offered
         if (feed != null) available(feed) else check()
@@ -128,6 +138,11 @@ internal class BrowserUpdateDialog : DialogFragment() {
     private fun installFailed() = state(getString(R.string.jian_update_install),
         getString(R.string.jian_update_install_failed), R.string.jian_update_install, ::requestInstall)
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        verifiedApk?.takeIf(File::isFile)?.absolutePath?.let { outState.putString(VERIFIED_APK_PATH, it) }
+        super.onSaveInstanceState(outState)
+    }
+
     private fun state(title: String, message: String?, button: Int? = null, action: (() -> Unit)? = null) {
         val alert = dialog as? AlertDialog ?: return
         alert.setTitle(title)
@@ -146,6 +161,7 @@ internal class BrowserUpdateDialog : DialogFragment() {
 
     companion object {
         private const val TAG = "jian-browser-update"
+        private const val VERIFIED_APK_PATH = "verified_apk_path"
 
         fun show(activity: FragmentActivity, feed: BrowserUpdateFeed? = null) {
             val fragments = activity.supportFragmentManager

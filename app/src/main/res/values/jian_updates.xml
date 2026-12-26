@@ -13,6 +13,7 @@
     <string name="jian_update_download_failed">下载未完成，请检查网络或存储空间后重试</string>
     <string name="jian_update_invalid_apk">更新包校验失败，未打开安装器</string>
     <string name="jian_update_ready">%1$s 已校验</string>
+    <string name="jian_update_restored">已恢复已校验的更新包</string>
     <string name="jian_update_install">安装更新</string>
     <string name="jian_update_allow_install">请允许简浏览器安装此更新</string>
     <string name="jian_update_install_failed">无法打开系统安装器</string>
