@@ -172,10 +172,9 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
         alertDialog.show()
     }
 
-    private fun exportSettings(uri: Uri): Boolean {
-        val userPref = requireActivity().getSharedPreferences(SCW_PREFERENCES, 0)
+    private fun encodeSettings(settings: Map<String, *>): JSONObject {
         val values = JSONObject()
-        for ((key, value) in userPref.all) {
+        for ((key, value) in settings) {
             val item = JSONObject()
             when (value) {
                 is Boolean -> item.put("type", "boolean").put("value", value)
@@ -195,8 +194,12 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
             }
             values.put(key, item)
         }
-        val document = JSONObject().put("format", 2).put("values", values)
-        val output = requireActivity().contentResolver.openOutputStream(uri) ?: return false
+        return JSONObject().put("format", 2).put("values", values)
+    }
+
+    private fun exportSettings(uri: Uri): Boolean {
+        val document = encodeSettings(requireActivity().getSharedPreferences(SCW_PREFERENCES, 0).all)
+        val output = requireActivity().contentResolver.openOutputStream(uri, "wt") ?: return false
         output.use {
             it.write(document.toString().toByteArray(Charsets.UTF_8))
             it.flush()
@@ -211,7 +214,10 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
             InputStreamReader(stream, Charsets.UTF_8).use { reader -> reader.readText() }
         }
 
-        val document = JSONObject(content)
+        val text = content.trim()
+        val document = if (BackupSettings.isLegacy(text)) {
+            encodeSettings(BackupSettings.readLegacy(text))
+        } else JSONObject(text)
         if (document.optInt("format", -1) != 2) {
             throw IOException("Unsupported settings backup format")
         }
@@ -228,7 +234,10 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
                 throw IOException("Settings entry has no value: $key")
             }
             val raw = item.get("value")
-            when (item.optString("type")) {
+            val type = item.optString("type")
+            val expected = BackupSettings.typeFor(key)
+            if (expected != null && type != expected) throw IOException("Setting type mismatch")
+            when (type) {
                 "boolean" -> {
                     if (raw !is Boolean) throw IOException("Invalid boolean setting: $key")
                     editor.putBoolean(key, raw)
