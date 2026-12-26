@@ -1,13 +1,13 @@
 # 简浏览器开发记录
 
-- 项目版本：2.57/code82（本地候选版）
+- 项目版本：2.57/code82（源码候选版），2.53/code78（正式版）
 - 最近实质修改日期：2026-12-26
 
 独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
 
-## 2.57 本地候选版
+## 2.57 候选版
 
-本机签名包位于 `本地安装包/jian-browser-2.57-code82-arm64.apk`，未安装到 Android 15 专用模拟器或 Redmi K70 Ultra，未推送、发布或覆盖安装。
+本机签名包位于 `本地安装包/jian-browser-2.57-code82-arm64.apk`，已在 Android 15 专用模拟器覆盖安装并冷启动。未安装到 Redmi K70 Ultra，未发布新 APK。GitHub 首页使用[新版封面](docs/brand/github-social-preview.png)和[2.57 界面截图](docs/screenshots/2.57/)，下载入口仍指向 2.53。
 
 - 处理下载列表的后台行构建、活动进度刷新、完整任务锁和公共 HTTP 提前结束重试。下载恢复减少字节计数更新造成的重复索引写入。
 - 离线阅读的元数据查询不加载整篇 HTML，打开文章和站内链接时核对资料包归属，并减少一次读取中的重复数据库查询。
@@ -16,7 +16,7 @@
 
 ## 2.56 本地候选版
 
-本机签名包位于 `本地安装包/jian-browser-2.56-code81-arm64.apk`，覆盖安装后从桌面打开「简浏览器」。保留 2.54、2.55 原包，未操作 K70，未推送或发布。
+本机签名包位于 `本地安装包/jian-browser-2.56-code81-arm64.apk`，覆盖安装后从桌面打开「简浏览器」。保留 2.54、2.55 原包，未操作 K70，未发布本版 APK。
 
 - 源码提交 `168c16a`。使用 Java 21、Gradle 9.6，加载本机签名环境后执行 `gradlew.bat :app:assembleEcosystem :app:lintVitalEcosystem --project-prop=jianEcosystemSigning=true --project-prop=kotlin.incremental=false --offline`。
 - 修复搜索框关闭时旋转屏幕丢失下载筛选和排序的问题，增加「清除筛选」。单个任务检查临时文件失败时继续恢复其他任务。
@@ -28,14 +28,14 @@
 
 ## 2.55 本地候选版
 
-安装包位于 `本地安装包/jian-browser-2.55-code80-arm64.apk`，安装后从桌面打开「简浏览器」。仅本地留存，未推送、发布或覆盖安装到 K70。2.54 原包保留。
+安装包位于 `本地安装包/jian-browser-2.55-code80-arm64.apk`，安装后从桌面打开「简浏览器」。安装包仅本地留存，未发布或覆盖安装到 K70。2.54 原包保留。
 
 - 源码版本 `d407467`，Java 21 和 Gradle 9.6，加载本机签名环境后执行 `gradlew.bat :app:assembleEcosystem --project-prop=jianEcosystemSigning=true --project-prop=kotlin.incremental=false --offline`。
 - 签名包为 141,086,754 字节，SHA-256 为 `f683c3e0d8758bde24e394b9c66a2c2bd2f5ad982f4ff94dc597bc899016adab`。留存副本与构建输出一致，已核对包名、版本号、签名证书。
 - LintVital 未报告问题。Debug 单测通过 9 项，含旧备份解析 `BackupSettingsTest` 3 项和本地视频 `LocalVideoOrientationTest` 6 项。核对了 48 个设置键与类型。
 - Android 15 简浏览器专用模拟器覆盖安装后冷启动成功，前台界面稳定，工具栏显示 8 个标签，与 2.54 验收时的数量一致。未核对每个标签的内容。检查后已冻结测试机。
 
-在 2.54 基础上处理[全面审查登记](docs/协作/简浏览器2.54-全面审查问题登记.md)的 25 项主表问题。登记原件按 `8cf0bc5` 保留，以下为当前代码处理范围，尚未逐项实测。
+[2.55](RELEASE_NOTES_BROWSER_2.55.md) 处理了 2.54 审查登记中的 25 项主表问题。以下为代码处理范围，尚未逐项实测。
 
 | 登记编号 | 处理结果 |
 | --- | --- |
@@ -61,7 +61,7 @@
 
 签名、LintVital 和 Android 15 专用模拟器覆盖安装通过。打开面板后改变系统字号，最后一行仍完整显示。边界反馈已修复，点选和横滑在确认切换后才轻振。详见[验收范围和安装包摘要](docs/协作/简浏览器2.54-本地验收.md)。
 
-普通下载恢复时保留暂不可访问的已完成记录，文件恢复后可从该条记录的菜单选择「重新检查文件」。2.53 测试时 K70 上的 6 条变 5 条仍未确定原因。暂未推送、发布或覆盖安装本版到 K70。
+普通下载恢复时保留暂不可访问的已完成记录，文件恢复后可从该条记录的菜单选择「重新检查文件」。2.53 测试时 K70 上的 6 条变 5 条仍未确定原因。未发布本版 APK，也未覆盖安装本版到 K70。
 
 ## 2.53 及之前版本的开发与验收记录
 

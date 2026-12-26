@@ -1,4 +1,4 @@
-# 简浏览器 2.57 本地候选版
+# 简浏览器 2.57 候选版
 
 2026-12-26 · 版本代码 82 · Android 8.0 及以上 ARM64 设备
 
@@ -25,4 +25,4 @@
 - `offline-site-ui.test.cjs` 通过 6 项，`offline-site-native-wiring.test.cjs` 通过 2 项。
 - `assembleEcosystem` 和 `lintVitalEcosystem` 通过，签名包信息见[2.57 本地验收记录](docs/协作/简浏览器2.57-本地验收.md)。
 
-本轮没有重新操作 Android 15 专用模拟器或 Redmi K70 Ultra。真实弱网续传、设备内存压力和快速结束进程后的离线进度仍待设备验证。
+已在 Android 15 专用模拟器覆盖安装并冷启动，实拍[网页工具、选词翻译、视频资源和横屏播放器](docs/screenshots/2.57/)。未操作 Redmi K70 Ultra。真实弱网续传、设备内存压力和快速结束进程后的离线进度仍待设备验证。
