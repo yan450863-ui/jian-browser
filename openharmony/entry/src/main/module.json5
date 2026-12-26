@@ -16,8 +16,14 @@
         "startWindowIcon": "$media:app_icon",
         "startWindowBackground": "$color:launch_background",
         "exported": true,
+        "launchType": "singleton",
         "skills": [
-          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] }
+          { "entities": ["entity.system.home"], "actions": ["ohos.want.action.home"] },
+          {
+            "entities": ["entity.system.default", "entity.system.browsable"],
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [{ "scheme": "http" }, { "scheme": "https" }]
+          }
         ]
       }
     ],

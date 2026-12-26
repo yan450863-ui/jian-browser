@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { Article, Link, Options } from '../model/Library';
-import { originOf } from '../model/Address';
+import { GUIDE, LAKE, originOf } from '../model/Address';
 
 const INK: Resource = $r('app.color.ink');
 const MUTED: Resource = $r('app.color.muted');
@@ -8,6 +8,8 @@ const FIELD: Resource = $r('app.color.field');
 const CARD: Resource = $r('app.color.card');
 const ACCENT: Resource = $r('app.color.accent');
 const PAPERS: string[] = ['#FFFEF9', '#F6EBD5', '#16222E'];
+const LANGUAGES: string[] = ['中文', '英语', '日语', '韩语', '法语', '德语'];
+const CODES: string[] = ['zh-CN', 'en', 'ja', 'ko', 'fr', 'de'];
 
 @Component
 export struct Reader {
@@ -15,6 +17,12 @@ export struct Reader {
   @Link settings: Options;
   @Prop initial: number;
   @Prop offline: boolean;
+  @Prop previous: string = '';
+  @Prop next: string = '';
+  @State private percent: number = 0;
+  @State private viewport: number = 0;
+  @State private contentHeight: number = 0;
+  jump: (offset: number) => void = () => {};
   close: () => void = () => {};
   change: () => void = () => {};
   save: () => void = () => {};
@@ -30,12 +38,18 @@ export struct Reader {
   }
 
   private move(): void {
-    if (!this.restored) {
+    if (!this.restored && this.viewport > 0 && this.contentHeight > 0) {
       this.restored = true;
       if (this.initial > 0) {
         this.scroller.scrollTo({ xOffset: 0, yOffset: this.initial });
       }
+      this.percent = this.ratio(this.initial);
     }
+  }
+
+  private ratio(offset: number): number {
+    const limit = this.contentHeight - this.viewport;
+    return limit <= 0 ? 100 : Math.min(100, Math.max(0, Math.round(offset / limit * 100)));
   }
 
   @Builder
@@ -47,8 +61,8 @@ export struct Reader {
   build() {
     Column() {
       Row() {
-        Button('返回').height(34).fontSize(14).fontColor(INK).backgroundColor(FIELD).onClick(this.close)
-        Text(this.offline ? '离线阅读' : '阅读模式').fontColor(this.color()).fontWeight(FontWeight.Medium)
+        Button(this.offline ? '目录' : '返回').height(34).fontSize(14).fontColor(INK).backgroundColor(FIELD).onClick(this.close)
+        Text(this.offline ? '离线  ·  ' + this.percent + '%' : '阅读模式').fontColor(this.color()).fontWeight(FontWeight.Medium)
           .fontSize(16).textAlign(TextAlign.Center).layoutWeight(1)
         Button(this.offline ? '打开原页' : '保存离线').height(34).fontSize(14).backgroundColor(ACCENT)
           .onClick(() => { if (this.offline) { this.original(); } else { this.save(); } })
@@ -57,6 +71,10 @@ export struct Reader {
         Column({ space: 18 }) {
           Text(this.data.title).fontSize(this.settings.font + 9).fontWeight(FontWeight.Bold)
             .width('100%').fontColor(this.color())
+          if (!this.data.pictures.length && (this.data.url === GUIDE || this.data.url === LAKE)) {
+            Image(this.data.url === GUIDE ? $rawfile('coast.jpg') : $rawfile('lake.jpg'))
+              .width('100%').height(176).objectFit(ImageFit.Cover).borderRadius(12)
+          }
           ForEach(this.data.pictures, (src: string) => {
             Image(src).width('100%').objectFit(ImageFit.Contain).autoResize(true).borderRadius(10)
           }, (src: string, i: number) => i.toString())
@@ -71,12 +89,29 @@ export struct Reader {
                 .fontSize(16).onClick(() => this.follow(link))
             }, (link: Link) => link.url)
           }
+          if (this.previous || this.next) {
+            Divider().color('#608198AA')
+            if (this.previous) {
+              Text('上一篇　' + this.previous).fontColor(this.color()).fontSize(16).width('100%')
+                .maxLines(2).onClick(() => this.jump(-1))
+            }
+            if (this.next) {
+              Text('下一篇　' + this.next).fontColor(this.color()).fontSize(16).width('100%')
+                .maxLines(2).onClick(() => this.jump(1))
+            }
+          }
         }.width('88%').constraintSize({ maxWidth: 720 }).padding({ top: 22, bottom: 54 })
+        .onAreaChange((_old, area) => { this.contentHeight = Number(area.height); this.move(); })
       }.layoutWeight(1).width('100%').align(Alignment.Top).onDidScroll(() => {
         if (this.restored) {
-          this.progress(this.scroller.currentOffset().yOffset);
+          const offset = this.scroller.currentOffset().yOffset;
+          this.percent = this.ratio(offset);
+          this.progress(offset);
         }
-      }).onScrollStop(() => this.stopped()).onAreaChange(() => this.move())
+      }).onScrollStop(() => this.stopped()).onAreaChange((_old, area) => {
+        this.viewport = Number(area.height);
+        this.move();
+      })
       Row({ space: 7 }) {
         this.Action('A−', () => { this.settings.font = Math.max(14, this.settings.font - 2); this.change(); })
         Text(this.settings.font.toString()).fontColor(this.color()).fontSize(15)
@@ -94,7 +129,10 @@ export struct Reader {
 @Component
 export struct Translator {
   @Prop source: string;
+  copyText: (value: string) => void = () => {};
   @State private provider: number = 0;
+  @State private language: number = 0;
+  @State private selection: string = '';
   @State private url: string = '';
   @State private failed: boolean = false;
   private controller: webview.WebviewController = new webview.WebviewController();
@@ -103,8 +141,11 @@ export struct Translator {
     if (!this.source.trim()) {
       return;
     }
-    const base = this.provider === 0 ? 'https://www.bing.com/translator?from=auto&to=zh-Hans&text=' :
-      'https://translate.google.com/?sl=auto&tl=zh-CN&op=translate&text=';
+    const code = CODES[this.language];
+    const base = this.provider === 0 ? 'https://www.bing.com/translator?from=auto&to=' +
+      (this.language ? code : 'zh-Hans') + '&text=' :
+      'https://translate.google.com/?sl=auto&tl=' + code + '&op=translate&text=';
+    this.selection = '';
     this.failed = false;
     this.url = base + encodeURIComponent(this.source.trim().slice(0, 1500));
   }
@@ -112,11 +153,16 @@ export struct Translator {
   build() {
     Column({ space: 10 }) {
       if (!this.url || this.failed) {
-        Row({ space: 8 }) {
-          ForEach(['Bing', 'Google'], (provider: string, i: number) => {
-            Button(provider).height(36).fontSize(15).backgroundColor(this.provider === i ? ACCENT : FIELD)
-              .fontColor(this.provider === i ? Color.White : INK).onClick(() => { this.provider = i; })
+        Scroll() {
+          Column({ space: 10 }) {
+          Row({ space: 8 }) {
+          ForEach(['Bing', 'Google'], (provider: string, index: number) => {
+            Button(provider).height(36).fontSize(15).backgroundColor(this.provider === index ? ACCENT : FIELD)
+              .fontColor(this.provider === index ? Color.White : INK).onClick(() => { this.provider = index; })
           })
+          Blank()
+          Button(LANGUAGES[this.language] + '  ›').height(36).fontSize(14).fontColor(INK).backgroundColor(FIELD)
+            .onClick(() => { this.language = (this.language + 1) % LANGUAGES.length; })
         }.width('100%')
         TextArea({ text: this.source, placeholder: '选中网页文字后点翻译，或在这里输入' })
           .backgroundColor(FIELD).fontColor(INK).fontSize(16).maxLength(1500).height(100)
@@ -124,11 +170,14 @@ export struct Translator {
         Text(this.failed ? '服务暂时无法打开，可重试或切换服务商。' :
           '点击翻译会把上方文字发送给所选服务商。请勿输入敏感信息。')
           .fontSize(13).fontColor(MUTED).width('100%')
-        Button('翻译成中文').backgroundColor(ACCENT).width('100%').enabled(!!this.source.trim())
+        Button('翻译成' + LANGUAGES[this.language]).backgroundColor(ACCENT).width('100%').enabled(!!this.source.trim())
           .onClick(() => this.go())
+          }.width('100%')
+        }.width('100%').height('100%').align(Alignment.Top)
       } else {
         Web({ src: this.url, controller: this.controller, incognitoMode: true })
           .domStorageAccess(false).fileAccess(false).enableAutoFill(false).mixedMode(MixedMode.None)
+          .onTextSelectionChange((value: string) => { this.selection = value.slice(0, 6000); })
           .onLoadIntercept((e) => {
             if (!e || !e.data.isMainFrame()) {
               return false;
@@ -139,8 +188,12 @@ export struct Translator {
           })
           .onErrorReceive((e) => { if (e && e.request.isMainFrame() && e.error.getErrorCode() !== -3) { this.failed = true; } })
           .width('100%').layoutWeight(1)
-        Button('编辑文字或切换服务商').fontSize(14).backgroundColor(FIELD).fontColor(INK)
-          .onClick(() => { this.url = ''; })
+        Row({ space: 6 }) {
+          Button('修改或切换服务').fontSize(14).backgroundColor(FIELD).fontColor(INK)
+            .onClick(() => { this.url = ''; })
+          Button(this.selection ? '复制所选' : '请选中译文').fontSize(14).backgroundColor(ACCENT)
+            .enabled(!!this.selection).onClick(() => this.copyText(this.selection))
+        }
       }
     }.height('100%').width('100%').padding(12).backgroundColor(CARD)
   }
@@ -156,12 +209,42 @@ export struct MediaPlayer {
   @State private failed: boolean = false;
   @State private looping: boolean = false;
   @State private muted: boolean = false;
+  @State private scaleFactor: number = 1;
+  @State private hint: string = '';
+  private originalScale: number = 1;
+  private rewindTimer: number = -1;
+  private playerWidth: number = 360;
   private ctrl: VideoController = new VideoController();
   private rates: PlaybackSpeed[] = [PlaybackSpeed.SPEED_FORWARD_0_50_X, PlaybackSpeed.Speed_Forward_0_75_X,
     PlaybackSpeed.Speed_Forward_1_00_X, PlaybackSpeed.Speed_Forward_1_25_X, PlaybackSpeed.SPEED_FORWARD_1_50_X,
     PlaybackSpeed.Speed_Forward_2_00_X, PlaybackSpeed.SPEED_FORWARD_3_00_X];
   private start: number = 0;
   private before: number = 2;
+
+  private startHold(left: boolean): void {
+    this.before = this.rate;
+    if (left) {
+      this.hint = '快退';
+      this.seek(this.playedTime - 5);
+      this.rewindTimer = setInterval(() => { this.seek(this.playedTime - 5); }, 500);
+    } else {
+      this.rate = this.rate >= 5 ? 6 : 5;
+      this.hint = this.rate === 6 ? '3× 快进' : '2× 快进';
+    }
+  }
+
+  private endHold(): void {
+    if (this.rewindTimer !== -1) {
+      clearInterval(this.rewindTimer);
+      this.rewindTimer = -1;
+    }
+    if (this.hint) { this.rate = this.before; }
+    this.hint = '';
+  }
+
+  aboutToDisappear(): void {
+    this.endHold();
+  }
 
   private toggle(): void {
     if (this.playing) {
@@ -182,8 +265,10 @@ export struct MediaPlayer {
       if (this.failed) {
         Text('无法播放此资源，请返回原网页观看').fontColor(Color.White).layoutWeight(1)
       } else {
-        Video({ src: this.source, currentProgressRate: this.rates[this.rate], controller: this.ctrl })
-          .width('100%').layoutWeight(1).autoPlay(true).controls(true).muted(this.muted).loop(this.looping)
+        Stack() {
+          Video({ src: this.source, currentProgressRate: this.rates[this.rate], controller: this.ctrl })
+          .width('100%').height('100%').autoPlay(true).controls(true).muted(this.muted).loop(this.looping)
+          .scale({ x: this.scaleFactor, y: this.scaleFactor })
           .onPrepared((e) => { this.duration = e.duration; })
           .onUpdate((e) => { this.playedTime = e.time; })
           .onStart(() => { this.playing = true; }).onPause(() => { this.playing = false; })
@@ -193,12 +278,24 @@ export struct MediaPlayer {
             PanGesture({ direction: PanDirection.Horizontal, distance: 15 })
               .onActionStart(() => { this.start = this.playedTime; })
               .onActionEnd((e) => { this.seek(this.start + e.offsetX / 5); }),
-            LongPressGesture({ duration: 450 }).onAction(() => { this.before = this.rate; this.rate = 5; })
-              .onActionEnd(() => { this.rate = this.before; }).onActionCancel(() => { this.rate = this.before; })
+            PinchGesture().onActionStart(() => { this.originalScale = this.scaleFactor; })
+              .onActionUpdate((event) => {
+                this.scaleFactor = Math.max(1, Math.min(3, this.originalScale * event.scale));
+              }),
+            LongPressGesture({ duration: 450 }).onAction((event) => {
+              this.startHold(event.fingerList[0].localX < this.playerWidth / 2);
+            }).onActionEnd(() => this.endHold()).onActionCancel(() => this.endHold())
           ))
+          if (this.hint) {
+            Text(this.hint).fontSize(16).fontColor(Color.White).backgroundColor('#B0000000').padding(10).borderRadius(14)
+          }
+        }.width('100%').layoutWeight(1).clip(true).onAreaChange((_previous, area) => { this.playerWidth = Number(area.width); })
       }
       Scroll() {
         Row({ space: 8 }) {
+          if (this.scaleFactor > 1) {
+            Text('复原画面').fontColor(Color.White).padding(9).fontSize(14).onClick(() => { this.scaleFactor = 1; })
+          }
           ForEach(['0.5', '0.75', '1', '1.25', '1.5', '2', '3'], (speed: string, i: number) => {
             Text(speed + '×').fontSize(14).fontColor(this.rate === i ? '#91D3FF' : '#FFFFFF')
               .padding(9).onClick(() => { this.rate = i; })

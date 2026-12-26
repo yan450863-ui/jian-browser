@@ -24,7 +24,7 @@
   }
   const pictures = [];
   let used = 0;
-  for (const img of root.querySelectorAll('img')) {
+  for (const img of location.protocol === 'resource:' ? [] : root.querySelectorAll('img')) {
     if (pictures.length >= 6 || used >= 450000) break;
     if (!img.complete || img.naturalWidth < 160 || img.naturalHeight < 90 || img.closest(ignored)) continue;
     try {
@@ -33,7 +33,13 @@
       canvas.width = Math.round(ratio*img.naturalWidth);
       canvas.height = Math.round(ratio*img.naturalHeight);
       canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      const data = canvas.toDataURL('image/jpeg',0.72);
+      let data = canvas.toDataURL('image/jpeg',0.72);
+      if (used+data.length > 500000) {
+        canvas.width = Math.max(1,Math.round(canvas.width*0.55));
+        canvas.height = Math.max(1,Math.round(canvas.height*0.55));
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        data = canvas.toDataURL('image/jpeg',0.62);
+      }
       if (used+data.length <= 500000) {
         used += data.length;
         pictures.push(data);

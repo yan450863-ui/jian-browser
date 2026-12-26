@@ -2,12 +2,8 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { isWebUrl, canRetain, isLocalPage } from './Address';
 
-export interface Link {
-  title: string;
-  url: string;
-  folder?: string;
-  time?: number;
-}
+import { Link } from './Bookmarks';
+export { Link } from './Bookmarks';
 
 export interface Session {
   tabs: Link[];
@@ -24,6 +20,8 @@ export interface Article {
 
 export interface Copy extends Link {
   id: string;
+  revision?: string;
+  packId?: string;
   size: number;
   offset: number;
   accessed: number;
@@ -44,11 +42,13 @@ export class Options {
   history: boolean = true;
   gesture: boolean = true;
   homeCard: boolean = true;
+  chooseDownload: boolean = false;
 }
 
 export function validLink(item: Link): boolean {
   return !!item && typeof item.title === 'string' && typeof item.url === 'string' &&
-    isWebUrl(item.url) && (!item.folder || typeof item.folder === 'string');
+    isWebUrl(item.url) && (item.folder === undefined || typeof item.folder === 'string') &&
+    (item.pinned === undefined || typeof item.pinned === 'boolean');
 }
 
 export function restoreLink(item: Link): boolean {
@@ -141,14 +141,17 @@ async function writeText(file: fs.File, content: string): Promise<void> {
   await fs.fsync(file.fd);
 }
 
-export async function saveFile(name: string, source: string, plain: boolean): Promise<boolean> {
+export async function saveDestination(name: string): Promise<string> {
   const options = new picker.DocumentSaveOptions();
   options.newFileNames = [name];
   const paths = await new picker.DocumentViewPicker().save(options);
-  if (!paths.length) {
-    return false;
-  }
-  const file = await fs.open(paths[0], fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+  return paths[0] || '';
+}
+
+export async function saveFile(name: string, source: string, plain: boolean, destination: string = ''): Promise<boolean> {
+  const uri = destination || await saveDestination(name);
+  if (!uri) { return false; }
+  const file = await fs.open(uri, fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
   try {
     if (plain) {
       await writeText(file, source);
@@ -178,7 +181,7 @@ export async function readSelectedText(): Promise<string> {
     if (await fs.read(file.fd, data) !== size) {
       throw new Error('partial read');
     }
-    return util.TextDecoder.create('utf-8').decodeWithStream(new Uint8Array(data));
+    return util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(data));
   } finally {
     await fs.close(file);
   }
@@ -243,5 +246,11 @@ export class Library {
 
   async deleteArticle(id: string): Promise<void> {
     await fs.unlink(this.path('article-' + id));
+  }
+
+  async deleteCheckpoint(id: string): Promise<void> {
+    const key = 'resume-' + id;
+    await this.pending.get(key)?.catch(() => {});
+    await fs.unlink(this.path(key));
   }
 }
