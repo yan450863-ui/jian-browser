@@ -84,7 +84,7 @@ internal class JianSelectionTranslation(
     private val sources = Source.entries.associateWith { option ->
         button(option.label) { start(option, fallback = false) }
     }
-    private val retry = button("重试") { start(Source.GOOGLE, fallback = true) }
+    private val retry = button("重试") { start(source, fallback = false) }
     private val copy = button("复制译文") {
         activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("译文", result.text))
         if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(activity, "已复制译文", Toast.LENGTH_SHORT).show()
@@ -119,6 +119,7 @@ internal class JianSelectionTranslation(
             addView(retry)
         }, MATCH_PARENT, WRAP_CONTENT)
         dialog = MaterialAlertDialogBuilder(activity).setView(panel).create()
+        if (activity.isJianPrivateMode) dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         dialog.setOnDismissListener {
             stop()
             activity.lifecycle.removeObserver(this)

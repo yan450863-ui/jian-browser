@@ -65,6 +65,7 @@ class HistoryActivity : AppCompatActivity() {
         binding = ActivityHistoryBinding.inflate(layoutInflater)
         setContentView(binding.root)
         query = HistorySearchQuery(savedInstanceState?.getString(SEARCH_QUERY).orEmpty())
+        expandedSite = savedInstanceState?.getString(EXPANDED_SITE)
         binding.historyBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         binding.historyClean.setOnClickListener {
             reloadAfterCleanup = true
@@ -253,10 +254,12 @@ class HistoryActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(SEARCH_QUERY, query.text)
+        outState.putString(EXPANDED_SITE, expandedSite)
     }
 
     companion object {
         private const val SEARCH_QUERY = "history_search_query"
+        private const val EXPANDED_SITE = "expanded_site"
 
         internal fun openIntent(context: Context) = Intent(context, HistoryActivity::class.java)
     }

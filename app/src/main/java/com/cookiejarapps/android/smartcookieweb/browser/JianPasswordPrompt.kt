@@ -50,6 +50,11 @@ private class PasswordPromptWindow(
                 close()
                 return@launch
             }
+            if (action == null) {
+                Toast.makeText(context, "暂时无法核对已有账号，本次未保存", Toast.LENGTH_LONG).show()
+                close()
+                return@launch
+            }
             open(offer, update = action == JianPasswords.SaveAction.UPDATE)
         }
     }
@@ -57,7 +62,8 @@ private class PasswordPromptWindow(
     private fun open(offer: JianPasswords.Offer, update: Boolean) {
         val title = if (update) R.string.jian_password_update_prompt else R.string.jian_password_save_prompt
         val button = if (update) R.string.jian_password_update_action else R.string.jian_password_save_action
-        val account = offer.entry.username.lineSequence().first().take(100)
+        val name = offer.entry.username.lineSequence().first()
+        val account = if (name.length <= 100) name else name.take(48) + "…" + name.takeLast(48)
         val summary = buildString {
             append(offer.site)
             if (account.isNotBlank()) append("\n").append(android.text.BidiFormatter.getInstance().unicodeWrap(account))

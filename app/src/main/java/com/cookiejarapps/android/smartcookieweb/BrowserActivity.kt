@@ -118,6 +118,10 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     }
 
     internal fun openJianHistory() {
+        if (isJianPrivateMode || components.store.state.selectedTab?.content?.private == true) {
+            Snackbar.make(binding.root, R.string.jian_private_global_data_notice, Snackbar.LENGTH_LONG).show()
+            return
+        }
         jianHistory.launch(HistoryActivity.openIntent(this))
     }
 

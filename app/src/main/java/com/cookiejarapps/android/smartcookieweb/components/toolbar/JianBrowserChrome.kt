@@ -878,7 +878,7 @@ class JianBrowserChrome(
             item("bookmarks", R.string.jian_browser_bookmarks, R.drawable.jian_chrome_bookmark, ToolbarMenu.Item.Bookmarks),
             bookmarkTool("new-bookmark", tab, webpage && !privateMode && tab != null &&
                     !tab.content.loading && !tab.readerState.active && canBookmark(tab.content.url)),
-            item("history", R.string.jian_browser_history, R.drawable.jian_chrome_history, ToolbarMenu.Item.History),
+            item("history", R.string.jian_browser_history, R.drawable.jian_chrome_history, ToolbarMenu.Item.History).copy(enabled = !privateMode),
             JianToolPanel.Tool("downloads", context.getString(
                 if (privateMode) R.string.jian_downloads_private else R.string.jian_browser_downloads),
                 R.drawable.jian_chrome_download) {
