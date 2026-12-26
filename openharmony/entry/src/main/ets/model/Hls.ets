@@ -14,11 +14,22 @@ export interface HlsCheckpoint {
   parts: number;
   segments: number;
   bytes: number;
+  format?: HlsFormat;
 }
 
-interface HlsPlan {
+export type HlsFormat = 'ts' | 'mp4';
+
+interface HlsPart {
+  address: string;
+  offset: number;
+  length: number;
+}
+
+export interface HlsPlan {
   fingerprint: string;
-  urls: string[];
+  format: HlsFormat;
+  parts: HlsPart[];
+  init?: HlsPart;
 }
 
 export function isHls(address: string): boolean {
@@ -29,8 +40,11 @@ export function validHlsCheckpoint(value: HlsCheckpoint): boolean {
   return !!value && /^[a-f0-9]{64}$/.test(value.fingerprint) &&
     Number.isInteger(value.parts) && Number.isInteger(value.segments) &&
     value.parts > 0 && value.parts <= value.segments && value.segments <= MAX_SEGMENTS &&
-    Number.isSafeInteger(value.bytes) && value.bytes >= TS_PACKET * value.parts &&
-    value.bytes <= SEGMENT_LIMIT * value.parts && value.bytes % TS_PACKET === 0;
+    Number.isSafeInteger(value.bytes) &&
+    (value.format === 'mp4' ? value.bytes >= 16 * (value.parts + 1) &&
+      value.bytes <= SEGMENT_LIMIT * (value.parts + 1) :
+      (value.format === undefined || value.format === 'ts') && value.bytes >= TS_PACKET * value.parts &&
+        value.bytes <= SEGMENT_LIMIT * value.parts && value.bytes % TS_PACKET === 0);
 }
 
 function resolve(address: string, base: string): string {
@@ -59,32 +73,91 @@ function variant(lines: string[]): string {
   return selected;
 }
 
-function segments(lines: string[], address: string): string[] {
+function part(address: string, range: string, previous?: HlsPart): HlsPart {
+  if (!range) { return { address: address, offset: 0, length: 0 }; }
+  const match = /^(\d+)(?:@(\d+))?$/.exec(range);
+  const length = Number(match?.[1]);
+  const offset = match?.[2] !== undefined ? Number(match[2]) :
+    previous?.address === address && previous.length > 0 ? previous.offset + previous.length : -1;
+  if (!Number.isSafeInteger(length) || length <= 0 || length > SEGMENT_LIMIT ||
+    offset < 0 || !Number.isSafeInteger(offset + length)) {
+    throw new Error('视频分片的字节范围无效');
+  }
+  return { address: address, offset: offset, length: length };
+}
+
+function segments(lines: string[], address: string, hash: string): HlsPlan {
   if (!lines.includes('#EXT-X-ENDLIST') || lines.includes('#EXT-X-PLAYLIST-TYPE:EVENT')) {
     throw new Error('此下载仅支持已结束的 HLS 点播');
   }
-  const urls: string[] = [];
+  const parts: HlsPart[] = [];
+  let init: HlsPart | undefined;
+  let range = '';
   let pending = false;
   for (const line of lines) {
     if (line === '#EXT-X-KEY:METHOD=NONE') { continue; }
     if (/^#EXT-X-(KEY|SESSION-KEY)(:|$)/.test(line)) {
       throw new Error('此视频使用加密，请在原网页观看');
     }
-    if (/^#EXT-X-(BYTERANGE|MAP|DISCONTINUITY|GAP|DEFINE|I-FRAMES-ONLY)(:|$)/.test(line)) {
-      throw new Error('此下载目前只支持连续的 MPEG-TS 分片');
+    if (/^#EXT-X-(DISCONTINUITY|GAP|DEFINE|I-FRAMES-ONLY)(:|$)/.test(line)) {
+      throw new Error('此下载目前只支持连续的音视频分片');
     }
     if (line === '#EXT-X-ENDLIST') { break; }
-    if (line.startsWith('#EXTINF:')) {
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const attrs = line.slice('#EXT-X-MAP:'.length);
+      const uri = /(?:^|,)URI="([^"]+)"(?:,|$)/.exec(attrs)?.[1];
+      const byteRange = /(?:^|,)BYTERANGE="([^"]+)"(?:,|$)/.exec(attrs)?.[1];
+      if (init || parts.length || !uri || (!byteRange && /(?:^|,)BYTERANGE=/.test(attrs))) {
+        throw new Error('分段 MP4 需要一个共用的视频初始化段');
+      }
+      init = part(resolve(uri, address), byteRange || '');
+    } else if (line.startsWith('#EXT-X-BYTERANGE:')) {
+      if (!pending || range) { throw new Error('视频分片的字节范围无效'); }
+      range = line.slice('#EXT-X-BYTERANGE:'.length);
+      if (!range) { throw new Error('视频分片的字节范围无效'); }
+    } else if (line.startsWith('#EXTINF:')) {
       if (pending) { throw new Error('视频清单缺少分片地址'); }
       pending = true;
     } else if (line && !line.startsWith('#')) {
-      if (!pending || urls.length >= MAX_SEGMENTS) { throw new Error('视频分片数量无效或超出限制'); }
-      urls.push(resolve(line, address));
+      if (!pending || parts.length >= MAX_SEGMENTS) { throw new Error('视频分片数量无效或超出限制'); }
+      parts.push(part(resolve(line, address), range, parts[parts.length - 1]));
+      range = '';
       pending = false;
     }
   }
-  if (!urls.length || pending) { throw new Error('视频清单不完整'); }
-  return urls;
+  if (!parts.length || pending) { throw new Error('视频清单不完整'); }
+  return { fingerprint: hash, format: init ? 'mp4' : 'ts', parts: parts, init: init };
+}
+
+function checkMp4(buffer: ArrayBuffer, init: boolean): void {
+  const view = new DataView(buffer);
+  const first = init ? 0x66747970 : 0x6d6f6f66; // ftyp or moof
+  const second = init ? 0x6d6f6f76 : 0x6d646174; // moov or mdat
+  let found = false;
+  let paired = false;
+  let offset = 0;
+  while (offset + 8 <= view.byteLength) {
+    let size = view.getUint32(offset);
+    const type = view.getUint32(offset + 4);
+    if (size === 1 && offset + 16 <= view.byteLength && view.getUint32(offset + 8) === 0) {
+      size = view.getUint32(offset + 12);
+      if (size < 16) { break; }
+    }
+    if (size < 8 || offset + size > view.byteLength) { break; }
+    found = found || type === first;
+    paired = paired || (found && type === second);
+    offset += size;
+  }
+  if (!paired || offset !== view.byteLength) { throw new Error('分段 MP4 数据不完整'); }
+}
+
+async function append(fd: number, buffer: ArrayBuffer): Promise<void> {
+  let offset = 0;
+  while (offset < buffer.byteLength) {
+    const count = await fs.write(fd, offset ? buffer.slice(offset) : buffer);
+    if (count <= 0) { throw new Error('视频写入中断'); }
+    offset += count;
+  }
 }
 
 async function fingerprint(body: string, address: string): Promise<string> {
@@ -118,26 +191,41 @@ export class HlsJob {
     if (this.cancelled) { throw new Error('已取消'); }
   }
 
-  private async get(address: string, limit: number): Promise<ArrayBuffer> {
+  private async get(address: string, limit: number, part?: HlsPart): Promise<ArrayBuffer> {
+    const ranged = !!part?.length;
+    const end = part ? part.offset + part.length - 1 : 0;
+    const options: http.HttpRequestOptions = {
+      method: http.RequestMethod.GET, expectDataType: http.HttpDataType.ARRAY_BUFFER,
+      usingCache: false, connectTimeout: 8000, readTimeout: 12000, maxLimit: limit
+    };
+    if (ranged && part) {
+      options.header = { 'Range': 'bytes=' + part.offset + '-' + end, 'Accept-Encoding': 'identity' };
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       await this.ready();
       const request = http.createHttp();
       let response: http.HttpResponse | undefined;
       try {
-        response = await request.request(address, {
-          method: http.RequestMethod.GET, expectDataType: http.HttpDataType.ARRAY_BUFFER,
-          usingCache: false, connectTimeout: 8000, readTimeout: 12000, maxLimit: limit
-        });
+        response = await request.request(address, options);
       } catch {
         // Retry when the connection ends before a complete response.
       } finally {
         request.destroy();
       }
       if (this.cancelled) { throw new Error('已取消'); }
-      if (response?.responseCode === 200) {
+      if (response?.responseCode === (ranged ? 206 : 200)) {
         const body = response.result;
         if (!(body instanceof ArrayBuffer) || body.byteLength === 0 || body.byteLength > limit) {
           throw new Error('视频数据为空或超出大小限制');
+        }
+        if (ranged && part) {
+          const headers = response.header as Record<string, string>;
+          const key = Object.keys(headers).find((name: string) => name.toLowerCase() === 'content-range');
+          const actual = key ? /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(headers[key]) : null;
+          if (!actual || Number(actual[1]) !== part.offset || Number(actual[2]) !== end ||
+            (actual[3] !== '*' && Number(actual[3]) <= end) || body.byteLength !== part.length) {
+            throw new Error('服务器返回了不完整的视频字节范围');
+          }
         }
         return body;
       }
@@ -150,7 +238,7 @@ export class HlsJob {
     throw new Error('网络重试后仍无法读取 HLS 资源');
   }
 
-  private async plan(source: string): Promise<HlsPlan> {
+  async plan(source: string): Promise<HlsPlan> {
     let address = source;
     for (let depth = 0; depth < 3; depth++) {
       const bytes = await this.get(address, PLAYLIST_LIMIT);
@@ -161,7 +249,7 @@ export class HlsJob {
         throw new Error('此视频使用加密，请在原网页观看');
       }
       if (!lines.some((line: string) => line.startsWith('#EXT-X-STREAM-INF:'))) {
-        return { fingerprint: await fingerprint(body, address), urls: segments(lines, address) };
+        return segments(lines, address, await fingerprint(body, address));
       }
       const next = variant(lines);
       if (!next) { throw new Error('此清单没有可合并下载的音视频版本'); }
@@ -170,10 +258,10 @@ export class HlsJob {
     throw new Error('视频清单嵌套过深');
   }
 
-  async download(source: string, path: string, saved: HlsCheckpoint | undefined,
+  async download(plan: HlsPlan, path: string, saved: HlsCheckpoint | undefined,
     onProgress: (value: HlsCheckpoint) => Promise<void>): Promise<void> {
-    const plan = await this.plan(source);
-    if (saved && (saved.fingerprint !== plan.fingerprint || saved.segments !== plan.urls.length)) {
+    if (saved && (saved.fingerprint !== plan.fingerprint || saved.segments !== plan.parts.length ||
+      (saved.format || 'ts') !== plan.format)) {
       throw new Error('视频清单已变化，请重新下载');
     }
     await this.ready();
@@ -185,24 +273,31 @@ export class HlsJob {
         const length = (await fs.stat(file.fd)).size;
         if (length < bytes) { throw new Error('分片断点已丢失，请重新下载'); }
         if (length > bytes) { await fs.truncate(file.fd, bytes); }
+      } else if (plan.init) {
+        const buffer = await this.get(plan.init.address, SEGMENT_LIMIT, plan.init);
+        checkMp4(buffer, true);
+        await this.ready();
+        await append(file.fd, buffer);
+        bytes = buffer.byteLength;
       }
-      for (let index = saved?.parts || 0; index < plan.urls.length; index++) {
-        const buffer = await this.get(plan.urls[index], SEGMENT_LIMIT);
-        const data = new Uint8Array(buffer);
-        if (data.length % TS_PACKET !== 0 || data[0] !== 0x47 ||
-          data[data.length - TS_PACKET] !== 0x47 || (data.length > TS_PACKET && data[TS_PACKET] !== 0x47)) {
-          throw new Error('此分片不是完整的 MPEG-TS 数据');
+      for (let index = saved?.parts || 0; index < plan.parts.length; index++) {
+        const segment = plan.parts[index];
+        const buffer = await this.get(segment.address, SEGMENT_LIMIT, segment);
+        if (plan.format === 'mp4') {
+          checkMp4(buffer, false);
+        } else {
+          const data = new Uint8Array(buffer);
+          if (data.length % TS_PACKET !== 0 || data[0] !== 0x47 ||
+            data[data.length - TS_PACKET] !== 0x47 || (data.length > TS_PACKET && data[TS_PACKET] !== 0x47)) {
+            throw new Error('此分片不是完整的 MPEG-TS 数据');
+          }
         }
         await this.ready();
-        let offset = 0;
-        while (offset < buffer.byteLength) {
-          const count = await fs.write(file.fd, offset ? buffer.slice(offset) : buffer);
-          if (count <= 0) { throw new Error('视频写入中断'); }
-          offset += count;
-        }
+        await append(file.fd, buffer);
         await fs.fsync(file.fd);
         bytes += buffer.byteLength;
-        await onProgress({ fingerprint: plan.fingerprint, parts: index + 1, segments: plan.urls.length, bytes: bytes });
+        await onProgress({ fingerprint: plan.fingerprint, parts: index + 1, segments: plan.parts.length,
+          bytes: bytes, format: plan.format });
       }
     } finally {
       await fs.close(file);

@@ -174,19 +174,12 @@ export class Downloads {
     const stem = url.split('?')[0].split('/').pop()?.replace(/\.m3u8$/i, '') || 'video';
     const name = safeName(stem.slice(0, 150) + '.ts');
     const choose = this.chooseDestination();
-    this.ask('下载「' + name + '」？\n仅支持公开、未加密的 MPEG-TS 点播', async () => {
-      try {
-        if (!this.allow(controller)) { return; }
-        const uri = choose ? await this.destination(name) : '';
-        if ((choose && !uri) || !this.allow(controller)) { return; }
-        const row: Transfer = { id: stamp(), name: name, status: '下载中', received: 0, time: Date.now(),
-          total: -1, speed: 0, url: url, hls: true };
-        if (uri) { this.destinations.set(row.id, uri); }
-        this.rows.unshift(row);
-        this.runHls(row);
-      } catch {
-        this.warn('下载未开始，请检查保存位置');
-      }
+    this.ask('下载「' + name.slice(0, -3) + '」？\n支持公开、未加密的 MPEG-TS 和分段 MP4 点播', () => {
+      if (!this.allow(controller)) { return; }
+      const row: Transfer = { id: stamp(), name: name, status: '下载中', received: 0, time: Date.now(),
+        total: -1, speed: 0, url: url, hls: true };
+      this.rows.unshift(row);
+      this.runHls(row, choose ? controller : undefined);
     }, () => {});
   }
 
@@ -198,7 +191,9 @@ export class Downloads {
     const body = await this.lib.read('resume-' + row.id);
     if (!body) { return undefined; }
     const value = JSON.parse(body) as HlsCheckpoint;
-    if (!validHlsCheckpoint(value) || !canRetain(row.url)) { throw new Error('分片断点损坏'); }
+    if (!validHlsCheckpoint(value) || !canRetain(row.url) || !row.name.endsWith('.' + (value.format || 'ts'))) {
+      throw new Error('分片断点损坏');
+    }
     return value;
   }
 
@@ -233,7 +228,7 @@ export class Downloads {
     this.forget(row);
   }
 
-  private async runHls(row: Transfer): Promise<void> {
+  private async runHls(row: Transfer, chooseFrom?: webview.WebviewController): Promise<void> {
     if (this.hlsJobs.has(row.id)) { return; }
     const job = new HlsJob();
     this.hlsJobs.set(row.id, job);
@@ -243,7 +238,19 @@ export class Downloads {
     try {
       const saved = row.checkpoint ? await this.readHls(row) : undefined;
       if (row.checkpoint && !saved) { throw new Error('分片断点已丢失，请重新下载'); }
-      await job.download(row.url, this.partialHls(row), saved, async (value: HlsCheckpoint) => {
+      const plan = await job.plan(row.url);
+      await job.ready();
+      if (!saved) {
+        row.name = row.name.replace(/\.(ts|mp4)$/, '.' + plan.format);
+        this.refresh(true);
+      }
+      if (chooseFrom) {
+        const uri = this.allow(chooseFrom) ? await this.destination(row.name) : '';
+        if (!uri || !this.allow(chooseFrom)) { job.cancel(); }
+        await job.ready();
+        this.destinations.set(row.id, uri);
+      }
+      await job.download(plan, this.partialHls(row), saved, async (value: HlsCheckpoint) => {
         await this.lib.write('resume-' + row.id, JSON.stringify(value));
         const first = !row.checkpoint;
         this.applyHls(row, value);
