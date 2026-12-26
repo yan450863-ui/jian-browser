@@ -1,1 +1,44 @@
-{ "color": [{ "name": "launch_background", "value": "#F4F8FC" }] }
+{
+  "color": [
+    {
+      "name": "launch_background",
+      "value": "#F4F8FC"
+    },
+    {
+      "name": "ink",
+      "value": "#1F384D"
+    },
+    {
+      "name": "muted",
+      "value": "#536E85"
+    },
+    {
+      "name": "paper",
+      "value": "#F3F7FB"
+    },
+    {
+      "name": "card",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "accent",
+      "value": "#32618D"
+    },
+    {
+      "name": "chosen",
+      "value": "#DCEBFB"
+    },
+    {
+      "name": "field",
+      "value": "#EDF3F8"
+    },
+    {
+      "name": "private_tint",
+      "value": "#E9E4FA"
+    },
+    {
+      "name": "line",
+      "value": "#E0EAF2"
+    }
+  ]
+}

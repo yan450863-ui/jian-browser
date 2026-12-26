@@ -10,7 +10,31 @@ export function isWebUrl(url: string): boolean {
   return /^https?:\/\/[^\s\\/?#@]+([/?#][^\s\\]*)?$/i.test(url);
 }
 
-export function destination(input: string): string {
+export const ENGINES: string[] = ['必应', '百度', 'Google', 'DuckDuckGo', '搜狗', '360 搜索'];
+const SEARCH: string[] = ['https://cn.bing.com/search?q=', 'https://www.baidu.com/s?wd=',
+  'https://www.google.com/search?q=', 'https://duckduckgo.com/?q=', 'https://www.sogou.com/web?query=',
+  'https://www.so.com/s?q='];
+
+export function originOf(url: string): string {
+  if (!isWebUrl(url)) {
+    return '';
+  }
+  const origin = url.split(/[?#]/)[0].split('/').slice(0, 3).join('/').toLowerCase();
+  return origin.replace(origin.startsWith('https:') ? /:443$/ : /:80$/, '');
+}
+
+export function canRetain(url: string): boolean {
+  if (!isWebUrl(url) || url.length > 4096) {
+    return false;
+  }
+  try {
+    return !/(?:[./?&#=_-])(?:signin|login|oauth2?|sso|callback|auth|checkout|pay(?:ment)?|passport|reset|forgot|password|access_token|code|token|key|session(?:id)?|ticket|signature|sig|secret|credential|x-amz-[a-z-]+)(?:[./?&#=_-]|$)/i.test(decodeURIComponent(url));
+  } catch {
+    return false;
+  }
+}
+
+export function destination(input: string, engine: number = 0): string {
   const text = input.trim();
   if (!text || text.length > 4096 || /[\u0000-\u001f\u007f\\]/.test(text)) {
     return '';
@@ -25,7 +49,11 @@ export function destination(input: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(text) || /^[^\s/?#]*@/.test(text) || text.startsWith('//')) {
     return '';
   }
-  return 'https://cn.bing.com/search?q=' + encodeURIComponent(text);
+  try {
+    return (SEARCH[engine] || SEARCH[0]) + encodeURIComponent(text);
+  } catch {
+    return '';
+  }
 }
 
 export function displayAddress(url: string): string {
