@@ -62,9 +62,10 @@ async function writeText(file: fs.File, content: string): Promise<void> {
   await fs.fsync(file.fd);
 }
 
-export async function saveDestination(name: string): Promise<string> {
+export async function saveDestination(name: string, directory: string = ''): Promise<string> {
   const options = new picker.DocumentSaveOptions();
   options.newFileNames = [name];
+  if (directory) { options.defaultFilePathUri = directory; }
   const paths = await new picker.DocumentViewPicker().save(options);
   return paths[0] || '';
 }

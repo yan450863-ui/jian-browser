@@ -1,3 +1,4 @@
+import { parseDomains, ParsedRules } from './Filters';
 import { Options, parseSettings, androidSettings, RestoredSettings, exportAndroid } from './Settings';
 import { Link, bookmarkHtml, androidBookmarks, readAndroidBookmarks, parseBookmarks } from './Bookmarks';
 
@@ -24,4 +25,9 @@ export function readOptions(source: string, current: string): RestoredSettings {
 export function writeOptions(source: string, native: boolean): string {
   const options = parseSettings(source);
   return native ? exportAndroid(options) : JSON.stringify(options);
+}
+
+@Concurrent
+export function readDomains(input: string): ParsedRules {
+  return parseDomains(input);
 }

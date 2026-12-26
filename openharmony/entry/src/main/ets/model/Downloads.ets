@@ -1,5 +1,5 @@
 import { webview } from '@kit.ArkWeb';
-import { fileIo as fs } from '@kit.CoreFileKit';
+import { fileIo as fs, fileUri, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { Library, stamp, saveFile, saveDestination } from './Library';
 import { isWebUrl, canRetain } from './Address';
@@ -34,6 +34,8 @@ export class Downloads {
   chooseDestination: () => boolean = () => false;
   allow: (controller: webview.WebviewController) => boolean = () => true;
   private loaded: boolean = false;
+  private directory: string = '';
+  onDirectory: (name: string) => void = () => {};
   private notify: (items: Transfer[]) => void;
   private warn: (message: string) => void;
   private ask: (message: string, yes: () => void, no: () => void) => void;
@@ -50,7 +52,52 @@ export class Downloads {
     return this.lib.dir + '/file-' + row.id + '-' + row.name;
   }
 
+  private setDirectory(uri: string, persist: boolean): void {
+    if (uri && (!uri.startsWith('file://') || /[\u0000-\u001F]/.test(uri) || uri.length > 4096)) {
+      throw new Error('invalid folder');
+    }
+    const name = uri ? new fileUri.FileUri(uri).name : '';
+    this.directory = uri;
+    this.onDirectory(uri ? name || '所选位置' : '');
+    if (persist) {
+      this.lib.write('download-directory', uri).catch(() => this.warn('下次启动时可能需要重选保存位置'));
+    }
+  }
+
+  async chooseFolder(): Promise<boolean> {
+    const options = new picker.DocumentSelectOptions();
+    options.selectMode = picker.DocumentSelectMode.FOLDER;
+    options.maxSelectNumber = 1;
+    if (this.directory) { options.defaultFilePathUri = this.directory; }
+    try {
+      const dirs = await new picker.DocumentViewPicker().select(options);
+      if (!dirs.length) { return false; }
+      this.setDirectory(dirs[0], true);
+      return true;
+    } catch {
+      this.warn('未更改目录，可在另存窗口选择位置');
+      return false;
+    }
+  }
+
+  forgetDirectory(): void {
+    this.setDirectory('', true);
+  }
+
+  private async destination(name: string): Promise<string> {
+    const uri = await saveDestination(name, this.directory);
+    if (uri) {
+      try {
+        const parent = new fileUri.FileUri(uri).getFullDirectoryUri();
+        if (parent && this.directory !== parent) { this.setDirectory(parent, true); }
+      } catch { /* Some document providers expose only one file. */ }
+    }
+    return uri;
+  }
+
   async load(): Promise<void> {
+    try { this.setDirectory(await this.lib.read('download-directory'), false); }
+    catch { this.warn('上次保存位置不可用，请重新选择'); }
     const list = JSON.parse(await this.lib.read('downloads') || '[]') as Transfer[];
     if (!Array.isArray(list)) {
       throw new Error('download index');
@@ -121,7 +168,7 @@ export class Downloads {
           (choose ? ' · 选择另存位置，应用内保留原件' : ' · 保存到应用内，可在下载页导出'), async () => {
           try {
             if (!this.allow(controller)) { item.cancel(); return; }
-            const uri = choose ? await saveDestination(name) : '';
+            const uri = choose ? await this.destination(name) : '';
             if (choose && !uri) { item.cancel(); return; }
             const row: Transfer = { id: stamp(), name: name, status: '下载中', received: 0, time: Date.now(),
               total: item.getTotalBytes(), speed: 0, url: item.getMethod() === 'GET' && canRetain(url) ? url : '' };
@@ -174,7 +221,7 @@ export class Downloads {
       if (bytes.length === 0 || bytes.length > 65536) { return; }
       this.savedAt.set(row.id, Date.now());
       this.lib.write('resume-' + row.id, new util.Base64Helper().encodeToStringSync(bytes)).then(() => {
-        if (!row.checkpoint && row.status !== '已完成' && row.status !== '已取消' && this.rows.includes(row)) {
+        if (!row.checkpoint && row.status !== '已完成' && row.status !== '已取消' && this.rows.some((entry: Transfer) => entry.id === row.id)) {
           row.checkpoint = true;
           this.refresh(true);
         }
@@ -199,7 +246,7 @@ export class Downloads {
     this.attempts.set(row.id, count + 1);
     row.status = '等待重试';
     setTimeout(() => {
-      if (!this.rows.includes(row) || row.status !== '等待重试') { return; }
+      if (!this.rows.some((entry: Transfer) => entry.id === row.id) || row.status !== '等待重试') { return; }
       if (row.checkpoint) {
         this.restore(row);
       } else {
@@ -295,6 +342,15 @@ export class Downloads {
     } catch {
       this.warn('无法更新下载状态');
     }
+  }
+
+  cancelRetry(item: Transfer): void {
+    const row = this.rows.find((entry: Transfer) => entry.id === item.id);
+    if (!row || row.status !== '等待重试' || this.restoring.has(row.id)) { return; }
+    this.attempts.delete(row.id);
+    this.destinations.delete(row.id);
+    row.status = '已中断';
+    this.refresh(true);
   }
 
   control(row: Transfer, cancel: boolean): void {

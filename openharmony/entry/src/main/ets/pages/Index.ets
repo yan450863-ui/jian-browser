@@ -21,7 +21,8 @@ import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteR
 import { savePdf, selectWallpaper } from '../model/Export';
 import { Playback, playbackKey } from '../model/Playback';
 import { Practice } from './Practice';
-import { readOptions, writeOptions, readBooks, writeBooksText } from '../model/BackupWorker';
+import { RequestFilter, ParsedRules } from '../model/Filters';
+import { readDomains, readOptions, writeOptions, readBooks, writeBooksText } from '../model/BackupWorker';
 
 const INK: Resource = $r('app.color.ink');
 const MUTED: Resource = $r('app.color.muted');
@@ -74,6 +75,8 @@ class Page {
   parent: number = 0;
   popup: boolean = false;
   accessingMedia: boolean = false;
+  nativeFilter: boolean = false;
+  blocked: number = 0;
   locationSerial: number = 0;
   active: boolean = false;
   desktop: boolean = false;
@@ -212,6 +215,7 @@ struct Index {
   private filtering: boolean = false;
   @State private taskSort: number = 0;
   @State private taskType: number = 0;
+  @State private downloadDir: string = '';
   @State private renamingTask: string = '';
   @State private checked: string[] = [];
   @State private video: string = '';
@@ -222,6 +226,8 @@ struct Index {
   @State private fullscreen: boolean = false;
   @State private chromeHidden: boolean = false;
   @State private blocked: number = 0;
+  @State private customDomains: number = 0;
+  private filter: RequestFilter = new RequestFilter();
   @State private floating: number = 0;
   @State private floatX: number = 12;
   @State private floatY: number = 12;
@@ -290,6 +296,7 @@ struct Index {
       throw new Error('context');
     }
     this.lib.dir = ctx.filesDir;
+    this.downloads.onDirectory = (name: string) => { this.downloadDir = name; };
     this.downloads.chooseDestination = () => this.settings.chooseDownload;
     this.downloads.allow = (controller: webview.WebviewController) => {
       if (this.current.incognito || !this.inForeground) { return false; }
@@ -326,6 +333,15 @@ struct Index {
     try {
       if (this.start.background === 3) { this.wallpaper = await this.lib.read('wallpaper'); }
     } catch { this.toast('无法读取首页背景'); }
+    try {
+      const raw = await this.lib.read('filter');
+      if (raw) {
+        const list = await taskpool.execute(readDomains, raw) as ParsedRules;
+        if (list.skipped) { throw new Error('invalid list'); }
+        this.filter.replace(list.domains);
+        this.customDomains = list.domains.length;
+      }
+    } catch { this.toast('自定义过滤规则读取失败，已使用内置规则'); }
     this.applyTheme();
     try { webview.WebCookieManager.putAcceptThirdPartyCookieEnabled(false); } catch {}
     try {
@@ -1274,6 +1290,7 @@ struct Index {
       tab.defaultUA = tab.controller.getUserAgent();
       tab.controller.enableIntelligentTrackingPrevention(this.settings.tracking);
     } catch {}
+    this.applyFilter(tab);
     try {
       tab.delegate = this.downloads.attach(tab.controller, tab.incognito);
     } catch {
@@ -1351,6 +1368,7 @@ struct Index {
       rules.unshift(next);
     }
     this.sites = rules;
+    this.pages.forEach((page: Page) => this.applyFilter(page));
     this.put('sites', JSON.stringify(rules));
     this.toast('已更新，刷新网页后生效');
   }
@@ -1451,12 +1469,63 @@ struct Index {
     });
   }
 
+  private filterEnabled(tab: Page): boolean {
+    return this.settings.block && (this.safety || !this.ruleFor(tab)?.exemptAds);
+  }
+
+  private applyFilter(tab: Page): void {
+    if (!tab.ready) { return; }
+    try {
+      tab.controller.enableAdsBlock(this.filterEnabled(tab));
+      tab.nativeFilter = tab.controller.isAdsBlockEnabled();
+    } catch { tab.nativeFilter = false; }
+  }
+
+  private countBlocked(tab: Page, count: number): void {
+    tab.blocked += count;
+    if (!tab.incognito) { this.blocked += count; }
+  }
+
+  private filterResource(request: WebResourceRequest, tab: Page): WebResourceResponse | null {
+    if (request.isMainFrame() || !this.filterEnabled(tab) || !this.filter.matches(request.getRequestUrl())) {
+      return null;
+    }
+    const empty = new WebResourceResponse();
+    empty.setResponseData('');
+    empty.setResponseCode(204);
+    empty.setReasonMessage('No Content');
+    empty.setResponseMimeType('text/plain');
+    empty.setResponseEncoding('utf-8');
+    this.countBlocked(tab, 1);
+    return empty;
+  }
+
+  private async installRules(domains: string[]): Promise<void> {
+    try {
+      await this.lib.write('filter', domains.join('\n'));
+      this.filter.replace(domains);
+      this.customDomains = domains.length;
+      this.toast('过滤规则已更新，刷新网页后生效');
+    } catch { this.toast('无法保存规则，已保留原设置'); }
+  }
+
+  private async importRules(): Promise<void> {
+    try {
+      const raw = await readSelectedText(4);
+      if (!raw) { return; }
+      const list = await taskpool.execute(readDomains, raw) as ParsedRules;
+      if (this.current.incognito || this.panel !== '过滤规则') { return; }
+      if (!list.domains.length) { this.toast('未找到可用域名，已保留原设置'); return; }
+      this.confirm('用 ' + list.domains.length + ' 条域名替换当前自定义规则？跳过 ' + list.skipped +
+        ' 行不支持的规则。内置规则会保留。', () => this.installRules(list.domains));
+    } catch { this.toast('文件无效、超过 4 MB 或多于 3 万条域名'); }
+  }
+
   private intercept(request: WebResourceRequest, tab: Page): boolean {
     const url = request.getRequestUrl();
     if (!request.isMainFrame()) {
-      if (this.settings.block && (this.safety || !this.ruleFor(tab)?.exemptAds) &&
-        /^https?:\/\/(?:[\w-]+\.)*(?:doubleclick\.net|googlesyndication\.com|google-analytics\.com|adservice\.google\.com|ads\.yahoo\.com|cpro\.baidu\.com|hm\.baidu\.com|pos\.baidu\.com|pagead2\.googlesyndication\.com)(?:[/:]|$)/i.test(url)) {
-        this.blocked++;
+      if (this.filterEnabled(tab) && this.filter.matches(url)) {
+        this.countBlocked(tab, 1);
         return true;
       }
       return false;
@@ -1902,7 +1971,7 @@ struct Index {
       this.open('关于与使用指南');
     } else if (this.panel === '编辑快捷方式') {
       this.open('首页设置');
-    } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据'].includes(this.panel)) {
+    } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据', '过滤规则'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
       this.open(this.videoFrom);
@@ -1957,6 +2026,11 @@ struct Index {
       .onWindowExit(() => { if (tab.popup) { this.removePage(tab); } })
       .onControllerAttached(() => this.attach(tab))
       .onLoadIntercept((event) => event ? this.intercept(event.data, tab) : false)
+      // API 23 declares a non-null callback, but ArkWeb uses null to keep the original network response.
+      .onInterceptRequest((event) => this.filterResource(event.request, tab) as WebResourceResponse)
+      .onAdsBlocked((event) => {
+        if (event && event.adsBlocked && this.filterEnabled(tab)) { this.countBlocked(tab, event.adsBlocked.length); }
+      })
       .onContextMenuShow((event) => this.contextMenu(tab, event))
       .onPageBegin((event) => {
         if (event && !tab.offlineId && event.url !== 'about:blank') {
@@ -1965,6 +2039,8 @@ struct Index {
           tab.generation++;
           tab.failed = false;
           tab.address = event.url;
+          tab.blocked = 0;
+          this.applyFilter(tab);
           tab.title = '';
           tab.selected = '';
           tab.preview = undefined;
@@ -3033,6 +3109,19 @@ struct Index {
     }.width('100%').layoutWeight(1)
   }
 
+  private downloadLocation(): void {
+    if (this.current.incognito) { return; }
+    const modes = ['仅保存到应用内', '下载时询问另存位置', '选择另存起始目录'];
+    if (this.downloadDir) { modes.push('忘记上次目录'); }
+    this.choose('下载位置 · ' + (this.downloadDir || '系统默认目录'), modes, async (choice: number) => {
+      if (choice === 3) { this.downloads.forgetDirectory(); return; }
+      if (choice === 2 && !await this.downloads.chooseFolder()) { return; }
+      this.settings.chooseDownload = choice !== 0;
+      this.saveSettings();
+      this.toast(choice ? '每次由系统确认另存位置，应用内保留原件' : '新下载只保存在应用内');
+    });
+  }
+
   private saveFilter(): void {
     this.filterGroup = this.group;
     const settings: DownloadFilter = { group: this.group, type: this.taskType, sort: this.taskSort };
@@ -3106,7 +3195,9 @@ struct Index {
     Scroll() {
       Row({ space: 6 }) {
         Checkbox().select(this.checked.includes(item.id)).onChange((selected: boolean) => this.markTask(item.id, selected))
-        if (running(item)) {
+        if (item.status === '等待重试') {
+          this.Action('取消重试', () => this.downloads.cancelRetry(item))
+        } else if (running(item)) {
           this.Action(item.status === '已暂停' ? '继续' : '暂停', () => this.downloads.control(item, false))
           this.Action('取消', () => this.confirm('取消这个下载？', () => this.downloads.control(item, true)))
         } else {
@@ -3136,7 +3227,11 @@ struct Index {
   @Builder
   private Transfers() {
     this.Search()
-    this.Groups(STATES)
+    Row() {
+      Row() { this.Groups(STATES) }.layoutWeight(1)
+      ToolButton({ icon: $r('app.media.chrome_folder'), label: '下载位置', wide: this.wide, dark: this.settings.dark,
+        action: () => this.downloadLocation() })
+    }.width('100%')
     Scroll() {
       Row({ space: 6 }) {
         if (this.checked.length) {
@@ -3158,11 +3253,8 @@ struct Index {
           })
           this.Action('清除筛选', () => { this.taskType = 0; this.group = ''; this.saveFilter(); })
           this.Action('重新检查文件', () => this.downloads.recheck())
-          this.Action(this.settings.chooseDownload ? '每次选择另存位置' : '存入应用内', () => {
-            this.settings.chooseDownload = !this.settings.chooseDownload;
-            this.saveSettings();
-            this.toast(this.settings.chooseDownload ? '新任务会询问另存位置' : '新任务只保存在应用内');
-          })
+          this.Action(this.settings.chooseDownload ? '另存位置 · ' + (this.downloadDir || '每次询问') :
+            '存入应用内', () => this.downloadLocation())
         }
       }
     }.height(38).width('100%').scrollable(ScrollDirection.Horizontal).align(Alignment.Start)
@@ -3294,6 +3386,7 @@ struct Index {
       this.settings = options;
       this.applyTheme();
       this.applyTracking();
+      this.pages.forEach((tab: Page) => this.applyFilter(tab));
       this.updateActivePages();
       this.saveTabs();
       this.toast('已恢复设置');
@@ -3370,6 +3463,7 @@ struct Index {
         this.Switch('允许网页 JavaScript', this.settings.scripts, (v: boolean) => { this.settings.scripts = v; })
         this.Switch('安全模式（本次运行）', this.safety, (v: boolean) => {
           this.safety = v;
+          this.pages.forEach((tab: Page) => this.applyFilter(tab));
           if (v) { this.pages.forEach((page: Page) => this.stopCapture(page)); }
           this.toast('刷新页面后应用脚本和弹窗限制');
         })
@@ -3377,11 +3471,19 @@ struct Index {
           this.settings.tracking = v;
           this.applyTracking();
         })
-        this.Switch('基础广告过滤', this.settings.block, (v: boolean) => { this.settings.block = v; })
+        this.Switch('广告过滤', this.settings.block, (v: boolean) => {
+          this.settings.block = v;
+          this.pages.forEach((tab: Page) => this.applyFilter(tab));
+        })
         if (!this.current.incognito) {
-          this.Switch('下载前选择另存位置', this.settings.chooseDownload, (enabled: boolean) => {
-            this.settings.chooseDownload = enabled;
-          })
+          Row() {
+            this.Item('过滤规则', '自定义 ' + this.customDomains + ' 条 · 本次运行已拦截 ' + this.blocked + ' 次',
+              () => this.open('过滤规则'))
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
+          Row() {
+            this.Item('下载位置', this.settings.chooseDownload ? '每次确认 · ' + (this.downloadDir || '系统默认目录') :
+              '存入应用内，可在下载页另存', () => this.downloadLocation())
+          }.width('100%').backgroundColor(CARD).borderRadius(14)
           this.Switch('普通 HTTPS 网页使用系统自动填充', this.settings.systemFill, (enabled: boolean) => {
             this.settings.systemFill = enabled;
             if (enabled) { this.toast('需设备支持并启用系统填充服务'); }
@@ -3397,7 +3499,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.9.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.10.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3434,6 +3536,16 @@ struct Index {
               } catch { this.toast('网站数据未完全清除'); }
             }))
           }.width('100%').backgroundColor(CARD).borderRadius(14)
+        } else if (this.panel === '过滤规则') {
+          this.Hint('内置域名过滤会阻止匹配的网页子资源，不阻止你直接访问主网页。设备支持时同时使用 ArkWeb 广告过滤。')
+          this.Hint('可导入每行一个域名、Hosts 拦截条目或形如 ||ads.example.org^ 的规则。域名包含其子域名。带条件、例外和元素隐藏规则会跳过。')
+          this.Hint('当前已添加 ' + this.customDomains + ' 条自定义域名。文件上限 4 MB，最多 3 万条。')
+          Row({ space: 8 }) {
+            this.Action('导入域名', () => this.importRules())
+            if (this.customDomains) {
+              this.Action('清除自定义规则', () => this.confirm('清除全部自定义过滤域名？', () => this.installRules([])))
+            }
+          }.width('100%')
         } else if (this.panel === '站点设置') {
           this.Hint('在「网页工具 → 网页信息」单独设置网站。规则仅用于协议、主机和端口都相同的普通网页。')
           if (!this.sites.length) { this.Hint('目前没有单独设置的网站') }
@@ -3450,7 +3562,9 @@ struct Index {
           Text(displayAddress(this.current.address)).fontSize(15).fontColor(MUTED).width('100%').copyOption(CopyOptions.LocalDevice)
           this.Hint(this.current.address.startsWith('https://') ? 'HTTPS 连接' :
             (isLocalPage(this.current.address) ? '内置离线页' : 'HTTP 明文连接'))
-          this.Hint('本次运行已过滤 ' + this.blocked + ' 次匹配内置规则的请求。')
+          this.Hint(this.filterEnabled(this.current) ?
+            (this.current.nativeFilter ? 'ArkWeb 和域名过滤' : '域名过滤') + ' · 该页已拦截 ' + this.current.blocked + ' 次' :
+            '当前网页未启用广告过滤')
           if (!this.current.incognito) {
             if (isWebUrl(this.current.address)) {
               Row() {
@@ -3473,7 +3587,7 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.9.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.10.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')
