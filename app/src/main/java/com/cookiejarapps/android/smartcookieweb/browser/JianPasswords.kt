@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mozilla.appservices.RustComponentsInitializer
 import mozilla.components.browser.state.action.BrowserAction
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.selector.selectedTab
@@ -30,6 +31,8 @@ import mozilla.components.service.sync.logins.SyncableLoginsStorage
 internal class JianPasswords(context: Context, private val scope: CoroutineScope) : Middleware<BrowserState, BrowserAction> {
     private val preferences = UserPreferences(context)
     private val storage by lazy {
+        // Initialize App Services before the first access to the encrypted login database.
+        RustComponentsInitializer.init()
         SyncableLoginsStorage(context, lazy { SecureAbove22Preferences(context, "jian_password_keys") })
     }
 
@@ -70,12 +73,31 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
 
     suspend fun accountsForSite(site: String): List<SavedAccount> = withContext(Dispatchers.IO) {
         val host = URI(site).host ?: return@withContext emptyList()
-        storage.getByBaseDomain(host).filter { it.matchesFillSite(site) }
-            .map { SavedAccount(it.guid, it.origin, it.username) }.sortedBy(SavedAccount::username)
+        try {
+            storage.getByBaseDomain(host).filter { it.matchesFillSite(site) }
+                .map { SavedAccount(it.guid, it.origin, it.username) }.sortedBy(SavedAccount::username)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            reportStorageFailure("lookup", error)
+            throw error
+        }
     }
 
     suspend fun accountForFill(id: String, site: String): Login? = withContext(Dispatchers.IO) {
         storage.get(id)?.takeIf { it.matchesFillSite(site) }
+    }
+
+    enum class SaveAction { CREATE, UPDATE, UNCHANGED }
+
+    suspend fun saveAction(offer: Offer): SaveAction = withContext(Dispatchers.IO) {
+        val stored = storage.findLoginToUpdate(offer.entry)
+        when {
+            stored == null || !stored.matchesFillSite(offer.site) ||
+                stored.username != offer.entry.username -> SaveAction.CREATE
+            stored.password == offer.entry.password -> SaveAction.UNCHANGED
+            else -> SaveAction.UPDATE
+        }
     }
 
     @MainThread
@@ -152,6 +174,7 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
             request.onDismiss()
             return
         }
+        val normalizedEntry = entry.copy(formActionOrigin = entry.formActionOrigin ?: site)
 
         fun isCurrent(): Boolean {
             if (!preferences.saveSitePasswords || presenter !== target) return false
@@ -165,7 +188,7 @@ internal class JianPasswords(context: Context, private val scope: CoroutineScope
                 SiteConnection.forPage(content.url, security.host, true, false).status == SiteConnection.Status.VERIFIED
         }
 
-        if (isCurrent()) target.show(Offer(sessionId, site, request, entry, ::isCurrent)) else request.onDismiss()
+        if (isCurrent()) target.show(Offer(sessionId, site, request, normalizedEntry, ::isCurrent)) else request.onDismiss()
     }
 }
 
@@ -179,7 +202,7 @@ private fun reportStorageFailure(operation: String, error: Exception) {
         "LoginsApiException" -> "storage_api"
         else -> "unexpected"
     }
-    Log.w("JianPasswords", "storage $operation failed [$kind] ${error.javaClass.simpleName}")
+    Log.w("JianPasswords", "storage $operation failed [$kind] ${error.javaClass.name}")
 }
 
 internal fun passwordOrigin(url: String): String? {
@@ -193,7 +216,7 @@ internal fun passwordOrigin(url: String): String? {
 
 internal fun maySavePasswordForSite(site: String, entry: LoginEntry): Boolean =
     entry.password.isNotEmpty() && entry.httpRealm == null && passwordOrigin(entry.origin) == site &&
-        entry.formActionOrigin?.let(::passwordOrigin) == site
+        (entry.formActionOrigin == null || entry.formActionOrigin?.let(::passwordOrigin) == site)
 
 private fun Login.matchesFillSite(site: String): Boolean =
     password.isNotEmpty() && httpRealm == null && passwordOrigin(origin) == site &&

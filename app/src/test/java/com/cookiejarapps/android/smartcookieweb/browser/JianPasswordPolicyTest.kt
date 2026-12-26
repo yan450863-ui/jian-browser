@@ -27,7 +27,7 @@ class JianPasswordPolicyTest {
         assertFalse(maySavePasswordForSite(site, login.copy(origin = "https://login.example.test")))
         assertFalse(maySavePasswordForSite(site, login.copy(formActionOrigin = "https://other.test")))
         assertFalse(maySavePasswordForSite(site, login.copy(formActionOrigin = "$site:8443")))
-        assertFalse(maySavePasswordForSite(site, login.copy(formActionOrigin = null)))
+        assertTrue(maySavePasswordForSite(site, login.copy(formActionOrigin = null)))
         assertFalse(maySavePasswordForSite(site, login.copy(httpRealm = "realm")))
         assertFalse(maySavePasswordForSite(site, login.copy(password = "")))
     }

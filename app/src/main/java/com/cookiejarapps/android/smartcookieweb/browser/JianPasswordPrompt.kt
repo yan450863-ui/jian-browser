@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.cookiejarapps.android.smartcookieweb.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.lib.state.ext.flow
@@ -37,15 +38,31 @@ private class PasswordPromptWindow(
 ) : JianPasswords.Presenter {
     private var offer: JianPasswords.Offer? = null
     private var dialog: AlertDialog? = null
+    private var lookup: Job? = null
 
     override fun show(offer: JianPasswords.Offer) {
         close()
         this.offer = offer
+        lookup = owner.lifecycleScope.launch {
+            val action = passwordResult { passwords.saveAction(offer) }
+            if (this@PasswordPromptWindow.offer !== offer) return@launch
+            if (!offer.isCurrent() || action == JianPasswords.SaveAction.UNCHANGED) {
+                close()
+                return@launch
+            }
+            open(offer, update = action == JianPasswords.SaveAction.UPDATE)
+        }
+    }
+
+    private fun open(offer: JianPasswords.Offer, update: Boolean) {
+        val title = if (update) R.string.jian_password_update_prompt else R.string.jian_password_save_prompt
+        val button = if (update) R.string.jian_password_update_action else R.string.jian_password_save_action
+        val account = offer.entry.username.lineSequence().first().take(100)
         val opened = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.jian_password_save_prompt)
-            .setMessage(offer.site)
+            .setTitle(title)
+            .setMessage(if (account.isBlank()) offer.site else "${offer.site}\n$account")
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.jian_password_save_action) { _, _ ->
+            .setPositiveButton(button) { _, _ ->
                 if (this.offer !== offer) return@setPositiveButton
                 this.offer = null
                 passwords.save(offer) { saved ->
@@ -73,6 +90,8 @@ private class PasswordPromptWindow(
     }
 
     fun close() {
+        lookup?.cancel()
+        lookup = null
         val request = offer?.request
         val opened = dialog
         offer = null

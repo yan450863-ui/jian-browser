@@ -2,7 +2,7 @@
     <PreferenceCategory android:title="账号与密码">
         <SwitchPreferenceCompat
             app:key="jian_save_site_passwords"
-            app:defaultValue="false"
+            app:defaultValue="true"
             app:title="@string/jian_password_offer_save" />
         <Preference
             app:key="jian_manage_site_passwords"

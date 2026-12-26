@@ -82,7 +82,7 @@ class UserPreferences(appContext: Context): PreferencesHolder {
             if (ids.isEmpty()) editor.remove("jian_keep_alive_tab_ids") else editor.putStringSet("jian_keep_alive_tab_ids", ids)
             editor.apply()
         }
-    var saveSitePasswords by booleanPreference("jian_save_site_passwords", false)
+    var saveSitePasswords by booleanPreference("jian_save_site_passwords", true)
     var swipeToRefresh by booleanPreference(SWIPE_TO_REFRESH, true)
     var swipeToolbarForTabs by booleanPreference("jian_swipe_toolbar_tabs", true)
     var remoteDebugging by booleanPreference(REMOTE_DEBUGGING, false)

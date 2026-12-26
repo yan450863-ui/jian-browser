@@ -6,7 +6,6 @@ import java.util.UUID
 import java.util.WeakHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -23,7 +22,15 @@ import mozilla.components.lib.state.ext.flow
 import org.json.JSONObject
 
 internal class JianPasswordFill(private val scope: CoroutineScope, private val passwords: JianPasswords) {
-    class Click(val port: Port, val url: String, val token: String)
+    class Click(
+        val port: Port,
+        val url: String,
+        val token: String,
+        val x: Float,
+        val y: Float,
+        val bottom: Float,
+        val scale: Float,
+    )
     val clicks = kotlinx.coroutines.flow.MutableSharedFlow<Click>(extraBufferCapacity = 1)
     var latest: Click? = null
         private set
@@ -44,8 +51,21 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
                 if (data.optString("phase") == "choose") {
                     val url = data.optString("url")
                     val token = data.optString("token")
-                    if (token.length == 36 && matchesFillDocument(url, port.senderUrl(), url)) {
-                        val click = Click(port, url, token)
+                    // Gecko wraps the native port again for each message. Keep the stable
+                    // connection from the extension so a reconnect invalidates this click.
+                    val session = port.engineSession ?: return@launch
+                    val connected = installed?.await()?.getConnectedPort(PORT, session) ?: return@launch
+                    if (token.length == 36 && matchesFillDocument(url, port.senderUrl(), url) &&
+                        matchesFillDocument(url, connected.senderUrl(), url)) {
+                        val click = Click(
+                            port = connected,
+                            url = url,
+                            token = token,
+                            x = data.optDouble("x", 0.0).toFloat(),
+                            y = data.optDouble("y", 0.0).toFloat(),
+                            bottom = data.optDouble("bottom", 0.0).toFloat(),
+                            scale = data.optDouble("scale", 1.0).toFloat(),
+                        )
                         latest = click
                         clicks.tryEmit(click)
                     }
@@ -83,32 +103,27 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
     suspend fun fill(page: TabSessionState, accountId: String, click: Click, current: () -> TabSessionState?): Result {
         val site = passwordFillSite(page) ?: return Result.UNAVAILABLE
         val session = page.engineState.engineSession ?: return Result.UNAVAILABLE
-        if (pending != null) return Result.UNAVAILABLE
+        val extension = installed?.await() ?: return Result.UNAVAILABLE
+        val port = click.port
+        if (pending != null || port.engineSession !== session) return Result.UNAVAILABLE
         val url = page.content.url
         fun isCurrent(): Boolean = current()?.let {
             it.id == page.id && it.engineState.engineSession === session && it.content.url == url &&
-                it.content.loadRequest == page.content.loadRequest && passwordFillSite(it) == site
+                it.content.loadRequest == page.content.loadRequest && passwordFillSite(it) == site &&
+                latest === click && extension.getConnectedPort(PORT, session) === port &&
+                matchesFillDocument(url, port.senderUrl(), click.url)
         } == true
 
+        if (!isCurrent()) return Result.UNAVAILABLE
         val request = Request(UUID.randomUUID().toString(), url, session, ::isCurrent)
         pending = request
         try {
-            val extension = withTimeoutOrNull(2_500) { installed?.await() } ?: return Result.UNAVAILABLE
-            val port = withTimeoutOrNull(1_500) {
-                var candidate = extension.getConnectedPort(PORT, session)
-                while (candidate == null && isCurrent()) {
-                    delay(60)
-                    candidate = extension.getConnectedPort(PORT, session)
-                }
-                candidate
-            } ?: return Result.UNAVAILABLE
-            if (port !== click.port || !isCurrent() || !matchesFillDocument(url, port.senderUrl(), url)) return Result.UNAVAILABLE
             port.postMessage(JSONObject().put("phase", "prepare").put("token", click.token).put("id", request.id).put("url", url))
             val prepared = withTimeoutOrNull(1_500) { request.prepared.await() } ?: return Result.UNAVAILABLE
             if (!prepared) return Result.NO_FORM
             if (!isCurrent()) return Result.UNAVAILABLE
             val login = withTimeoutOrNull(2_000) { passwords.accountForFill(accountId, site) } ?: return Result.UNAVAILABLE
-            if (!isCurrent() || extension.getConnectedPort(PORT, session) !== port) return Result.UNAVAILABLE
+            if (!isCurrent()) return Result.UNAVAILABLE
             port.postMessage(JSONObject().put("phase", "apply").put("token", click.token).put("id", request.id).put("url", url)
                 .put("username", login.username).put("password", login.password))
             return when (withTimeoutOrNull(1_500) { request.applied.await() }) {

@@ -61,6 +61,11 @@
         }
       });
     }
-    port.postMessage({phase:"choose",token:a.token,url:a.url});
+    const rect = e.target.getBoundingClientRect();
+    const view = window.visualViewport;
+    const dx = view?.offsetLeft || 0, dy = view?.offsetTop || 0;
+    port.postMessage({phase:"choose",token:a.token,url:a.url,
+      x:rect.left-dx,y:rect.top-dy,bottom:rect.bottom-dy,
+      scale:(window.devicePixelRatio || 1)*(view?.scale || 1)});
   },true);
 })();
