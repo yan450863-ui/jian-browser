@@ -4,12 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Bundle
 import android.os.Parcelable
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -17,6 +22,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.databinding.ActivityHistoryBinding
 import com.cookiejarapps.android.smartcookieweb.ext.components
@@ -104,8 +110,27 @@ class HistoryActivity : AppCompatActivity() {
             if (canActOnVisit(visit)) openSelected(visit.url)
         }, onMenu = ::showVisitMenu)
         binding.list.adapter = rows
+        binding.list.addItemDecoration(HistoryTopEdge(this))
         binding.historyRetry.setOnClickListener { loadHistory() }
         loadHistory()
+    }
+
+    // Cover the cut edge of both site tiles and previews without moving the search bar or rows.
+    private class HistoryTopEdge(context: Context) : RecyclerView.ItemDecoration() {
+        private val density = context.resources.displayMetrics.density
+        private val height = 14f * density
+        private val paint = Paint().apply {
+            val surface = context.getColor(R.color.jian_browser_surface)
+            shader = LinearGradient(
+                0f, density, 0f, height, surface, ColorUtils.setAlphaComponent(surface, 0), Shader.TileMode.CLAMP,
+            )
+        }
+
+        override fun onDrawOver(canvas: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            if (parent.canScrollVertically(-1)) {
+                canvas.drawRect(0f, 0f, parent.width.toFloat(), height, paint)
+            }
+        }
     }
 
     private fun loadHistory() {
