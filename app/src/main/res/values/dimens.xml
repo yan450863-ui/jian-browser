@@ -9,6 +9,7 @@
     <dimen name="browser_fragment_toolbar_elevation">16dp</dimen>
     <dimen name="tab_counter_box_width_height">24dp</dimen>
     <dimen name="home_fragment_top_toolbar_header_margin">60dp</dimen>
+    <dimen name="jian_sheet_corner_radius">24dp</dimen>
     <dimen name="jian_tab_grid_row_height">128dp</dimen>
     <dimen name="jian_home_content_max_width">440dp</dimen>
     <dimen name="jian_tablet_tab_strip_height">48dp</dimen>

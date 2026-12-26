@@ -33,6 +33,7 @@ import com.cookiejarapps.android.smartcookieweb.BrowserActivity
 import com.cookiejarapps.android.smartcookieweb.BuildConfig
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.browser.BrowserBottomSheet
+import com.cookiejarapps.android.smartcookieweb.components.ListTopFade
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.databinding.FragmentTabstrayBinding
 import com.cookiejarapps.android.smartcookieweb.databinding.JianRecentlyClosedItemBinding
@@ -867,6 +868,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
 
         val tray = binding.tabsTray
         tray.adapter = adapter
+        tray.addItemDecoration(ListTopFade(tray.context))
         applyTabLayout(tray, adapter.showsGrid, preferences.stackFromBottom)
         tray.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val grid = tray.layoutManager as? GridLayoutManager ?: return@addOnLayoutChangeListener

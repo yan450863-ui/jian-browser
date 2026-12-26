@@ -3,6 +3,6 @@
     <solid android:color="@color/jian_browser_surface" />
     <corners
         android:radius="0dp"
-        android:topLeftRadius="24dp"
-        android:topRightRadius="24dp" />
+        android:topLeftRadius="@dimen/jian_sheet_corner_radius"
+        android:topRightRadius="@dimen/jian_sheet_corner_radius" />
 </shape>

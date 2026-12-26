@@ -1,12 +1,14 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
 import android.app.Dialog
+import android.graphics.Outline
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.ImageButton
@@ -104,6 +106,13 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         if (view != null && dialog?.isShowing == true) updateSheetLayout()
     }
 
+    private val phoneSheetOutline = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            val radius = view.resources.getDimensionPixelSize(R.dimen.jian_sheet_corner_radius)
+            outline.setRoundRect(0, 0, view.width, view.height + radius, radius.toFloat())
+        }
+    }
+
     private fun updateSheetLayout() {
         val sheet = dialog as BottomSheetDialog
         val container = sheet.findViewById<View>(MaterialResources.id.design_bottom_sheet) ?: return
@@ -115,7 +124,10 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
                 else -> R.drawable.jian_navigation_sheet_surface
             }
         )
-        container.clipToOutline = tablet
+        // A round rect is clippable on all supported Android versions. Extend its
+        // lower corners beyond the phone sheet to keep the bottom edge square.
+        container.outlineProvider = if (tablet || fullHeight) ViewOutlineProvider.BACKGROUND else phoneSheetOutline
+        container.clipToOutline = tablet || !fullHeight
         container.layoutParams = (container.layoutParams as CoordinatorLayout.LayoutParams).apply {
             height = ViewGroup.LayoutParams.MATCH_PARENT
             width = if (tablet) sideSheetWidth(container.context) else ViewGroup.LayoutParams.MATCH_PARENT
