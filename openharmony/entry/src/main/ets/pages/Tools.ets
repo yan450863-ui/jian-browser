@@ -202,6 +202,13 @@ export struct Translator {
 @Component
 export struct MediaPlayer {
   @Prop source: string;
+  resumeAt: number = 0;
+  recordId: string = '';
+  record: (key: string, seconds: number, duration: number) => void = () => {};
+  private lastSaved: number = 0;
+  private started: boolean = false;
+  private completed: boolean = false;
+  private receivedPosition: boolean = false;
   @State private rate: number = 2;
   @State private duration: number = 0;
   @State private playedTime: number = 0;
@@ -242,7 +249,15 @@ export struct MediaPlayer {
     this.hint = '';
   }
 
+  private checkpoint(force: boolean): void {
+    if (!this.recordId || !this.started || !this.receivedPosition || this.completed || this.failed) { return; }
+    if (!force && Date.now() - this.lastSaved < 10000) { return; }
+    this.lastSaved = Date.now();
+    this.record(this.recordId, this.playedTime, this.duration);
+  }
+
   aboutToDisappear(): void {
+    this.checkpoint(true);
     this.endHold();
   }
 
@@ -263,16 +278,34 @@ export struct MediaPlayer {
   build() {
     Column() {
       if (this.failed) {
-        Text('无法播放此资源，请返回原网页观看').fontColor(Color.White).layoutWeight(1)
+        Text(this.source.startsWith('file:') ? '无法播放，请检查文件或另存后使用其他播放器' : '无法播放此资源，请返回原网页观看').fontColor(Color.White).layoutWeight(1)
       } else {
         Stack() {
           Video({ src: this.source, currentProgressRate: this.rates[this.rate], controller: this.ctrl })
           .width('100%').height('100%').autoPlay(true).controls(true).muted(this.muted).loop(this.looping)
           .scale({ x: this.scaleFactor, y: this.scaleFactor })
-          .onPrepared((e) => { this.duration = e.duration; })
-          .onUpdate((e) => { this.playedTime = e.time; })
-          .onStart(() => { this.playing = true; }).onPause(() => { this.playing = false; })
-          .onFinish(() => { this.playing = false; }).onError(() => { this.failed = true; })
+          .onPrepared((e) => {
+            this.duration = e.duration;
+            if (this.resumeAt >= 30 && e.duration - this.resumeAt > 12) {
+              this.seek(this.resumeAt);
+              this.playedTime = this.resumeAt;
+            }
+          })
+          .onUpdate((e) => {
+            if (e.time > 0 && this.started) {
+              this.receivedPosition = true;
+              this.playedTime = e.time;
+              this.checkpoint(false);
+            }
+          })
+          .onStart(() => { this.playing = true; this.started = true; this.completed = false; })
+          .onPause(() => { this.playing = false; this.checkpoint(true); })
+          .onFinish(() => {
+            this.playing = false;
+            this.completed = true;
+            this.record(this.recordId, 0, this.duration);
+          })
+          .onError(() => { this.failed = true; })
           .parallelGesture(GestureGroup(GestureMode.Exclusive,
             TapGesture({ count: 2 }).onAction(() => this.toggle()),
             PanGesture({ direction: PanDirection.Horizontal, distance: 15 })

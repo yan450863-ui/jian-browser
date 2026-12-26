@@ -4,55 +4,7 @@ import { util } from '@kit.ArkTS';
 import { Library, stamp, saveFile, saveDestination } from './Library';
 import { isWebUrl, canRetain } from './Address';
 
-export interface Transfer {
-  id: string;
-  name: string;
-  url: string;
-  status: string;
-  received: number;
-  total: number;
-  speed: number;
-  time: number;
-  hidden?: boolean;
-  checkpoint?: boolean;
-  label?: string;
-}
-
-export const TYPES: string[] = ['全部类型', '视频', '音频', '文档', '图片', '其他'];
-export const SORTS: string[] = ['最新优先', '最早优先', '较大优先', '较小优先', '名称排序'];
-
-export function fileType(name: string): string {
-  if (/\.(mp4|m4v|mkv|mov|ts|avi|webm|flv|3gp)$/i.test(name)) { return '视频'; }
-  if (/\.(m4a|mp3|ogg|wav|aac|opus|flac|wma)$/i.test(name)) { return '音频'; }
-  if (/\.(docx?|xlsx?|pptx?|pdf|txt|html?|md|csv|json|epub|rtf|odt)$/i.test(name)) { return '文档'; }
-  if (/\.(jpe?g|png|bmp|webp|avif|gif|heic|svg|tiff?)$/i.test(name)) { return '图片'; }
-  return '其他';
-}
-
-export function filterTasks(items: Transfer[], query: string, status: string, type: number, sort: number): Transfer[] {
-  const keyword = query.trim().toLowerCase();
-  const filtered = items.filter((row: Transfer) => {
-    if (!!row.hidden !== (status === '已存文件') || (type && fileType(row.name) !== TYPES[type])) {
-      return false;
-    }
-    if (keyword && !((row.label || '') + ' ' + row.name + ' ' + row.url).toLowerCase().includes(keyword)) {
-      return false;
-    }
-    if (status === '进行中') { return running(row); }
-    if (status === '已完成') { return row.status === '已完成'; }
-    if (status === '失败') { return !running(row) && row.status !== '已完成'; }
-    return true;
-  });
-  return filtered.sort((first: Transfer, second: Transfer) => {
-    if (sort === 1) { return first.time - second.time; }
-    if (sort === 2 || sort === 3) {
-      if (first.total < 0 || second.total < 0) { return Number(first.total < 0) - Number(second.total < 0); }
-      return sort === 2 ? second.total - first.total : first.total - second.total;
-    }
-    if (sort === 4) { return (first.label || first.name).localeCompare(second.label || second.name); }
-    return second.time - first.time;
-  });
-}
+import { Transfer, running } from './TransferRows';
 
 export function sizeText(bytes: number): string {
   if (bytes < 0) {
@@ -62,10 +14,6 @@ export function sizeText(bytes: number): string {
     return bytes + ' B';
   }
   return bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
-}
-
-export function running(r: Transfer): boolean {
-  return r.status === '下载中' || r.status === '已暂停';
 }
 
 export function safeName(name: string): string {
@@ -107,14 +55,25 @@ export class Downloads {
     if (!Array.isArray(list)) {
       throw new Error('download index');
     }
+    const ids = new Set<string>();
     for (const row of list) {
-      if (!row || !/^\d+-\d+$/.test(row.id) || safeName(row.name) !== row.name ||
+      if (!row || ids.has(row.id) || !/^\d+-\d+$/.test(row.id) || safeName(row.name) !== row.name ||
         typeof row.url !== 'string' || typeof row.status !== 'string' || typeof row.received !== 'number') {
         throw new Error('invalid record');
       }
+      ids.add(row.id);
       if (running(row) || row.status === '等待重试') {
         row.status = '已中断';
         row.speed = 0;
+      }
+      if (row.checkpoint && row.status !== '已完成') {
+        try {
+          const saved = await this.resumeItem(row);
+          row.received = saved.getReceivedBytes();
+        } catch {
+          row.checkpoint = false;
+          row.status = '断点不可用';
+        }
       }
       if (row.status === '已完成') {
         try {
@@ -252,17 +211,26 @@ export class Downloads {
     return true;
   }
 
+  private async resumeItem(row: Transfer): Promise<webview.WebDownloadItem> {
+    const data = await this.lib.read('resume-' + row.id);
+    if (!data || data.length > 90000) { throw new Error('invalid checkpoint'); }
+    const item = webview.WebDownloadItem.deserialize(new util.Base64Helper().decodeSync(data));
+    const path = item.getFullPath();
+    const count = item.getReceivedBytes();
+    if (item.getUrl() !== row.url || !canRetain(row.url) || /[?#]/.test(row.url) || item.getMethod() !== 'GET' ||
+        (path !== this.path(row) && path !== this.path(row) + '.crdownload') || count <= 0 ||
+        (row.total > 0 && count >= row.total) || (await fs.stat(path)).size < count) {
+      throw new Error('missing or stale partial file');
+    }
+    return item;
+  }
+
   async restore(row: Transfer): Promise<void> {
-    if (!this.manager || !row.checkpoint || this.jobs.has(row.id) || this.restoring.has(row.id)) { return; }
+    if (!this.manager) { this.warn('请先打开一个网页再尝试续传'); return; }
+    if (!row.checkpoint || this.jobs.has(row.id) || this.restoring.has(row.id)) { return; }
     this.restoring.add(row.id);
     try {
-      const data = await this.lib.read('resume-' + row.id);
-      const item = webview.WebDownloadItem.deserialize(new util.Base64Helper().decodeSync(data));
-      const path = item.getFullPath();
-      if (item.getUrl() !== row.url || !canRetain(row.url) || item.getMethod() !== 'GET' ||
-        (path !== this.path(row) && path !== this.path(row) + '.crdownload') || !await fs.access(path)) {
-        throw new Error('missing partial file');
-      }
+      const item = await this.resumeItem(row);
       if (!this.rows.some((entry: Transfer) => entry.id === row.id)) { return; }
       this.jobs.set(row.id, item);
       row.status = '下载中';
@@ -294,9 +262,8 @@ export class Downloads {
       row.received = item.getReceivedBytes();
       row.total = item.getTotalBytes();
       row.speed = result ? 0 : item.getCurrentSpeed();
-      if (result === '已完成' && row.total > 0 && row.received < row.total) {
-        result = '失败';
-      }
+      const incomplete = result === '已完成' && row.total > 0 && row.received < row.total;
+      if (incomplete) { result = '失败'; }
       if (result) {
         row.status = result;
         this.jobs.delete(row.id);
@@ -313,7 +280,8 @@ export class Downloads {
           }
         } else {
           this.checkpoint(row, item, true);
-          if (!this.retry(row, item.getLastErrorCode())) {
+          const error = incomplete ? webview.WebDownloadErrorCode.SERVER_CONTENT_LENGTH_MISMATCH : item.getLastErrorCode();
+          if (!this.retry(row, error)) {
             this.destinations.delete(row.id);
             this.warn('下载失败');
           }

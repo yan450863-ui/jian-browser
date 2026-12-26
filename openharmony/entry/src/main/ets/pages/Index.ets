@@ -4,16 +4,19 @@ import { image } from '@kit.ImageKit';
 import { preferences } from '@kit.ArkData';
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
+import { util, taskpool } from '@kit.ArkTS';
 import { picker } from '@kit.CoreFileKit';
 import { GUIDE, LAKE, ENGINES, destination, displayAddress, isLocalPage, isWebUrl, originOf, canRetain } from '../model/Address';
 import { Library, Link, Copy, Article, Session, Options, matches, restoreLink, validLink, bookmarkHtml,
   parseBookmarks, readSelectedText, saveFile, stamp } from '../model/Library';
 import { Archive, extract, decodeResult, collectionSite, directoryOf } from '../model/Archive';
-import { Downloads, Transfer, sizeText, running, TYPES, SORTS, filterTasks, safeName } from '../model/Downloads';
+import { Downloads, sizeText, safeName } from '../model/Downloads';
+import { Transfer, running, TYPES, SORTS, STATES, DownloadFilter, readFilter, filterTasks, fileType } from '../model/TransferRows';
+import { filteredIds } from '../model/FilterWorker';
 import { Reader, MediaPlayer, Translator } from './Tools';
 import { defaultShortcuts, StartOptions, Shortcut, readStart, validSearch, SiteRule, readSites, cleanLink } from '../model/Personal';
 import { savePdf, selectWallpaper } from '../model/Export';
+import { Playback, playbackKey } from '../model/Playback';
 import { Practice } from './Practice';
 import { androidBookmarks, readAndroidBookmarks } from '../model/Bookmarks';
 
@@ -195,12 +198,20 @@ struct Index {
   @State private rename: string = '';
   @State private recentFirst: boolean = false;
   @State private translation: string = '';
-  @State private tasks: Transfer[] = [];
+  private tasks: Transfer[] = [];
+  @State private taskRows: Transfer[] = [];
+  private filterGroup: string = '';
+  private filterRevision: number = 0;
+  private filtering: boolean = false;
   @State private taskSort: number = 0;
   @State private taskType: number = 0;
   @State private renamingTask: string = '';
   @State private checked: string[] = [];
   @State private video: string = '';
+  private playback: Playback = new Playback();
+  private videoKey: string = '';
+  private videoFrom: string = '';
+  private videoStart: number = 0;
   @State private fullscreen: boolean = false;
   @State private chromeHidden: boolean = false;
   @State private blocked: number = 0;
@@ -230,7 +241,7 @@ struct Index {
   private printing: boolean = false;
   private selectionId: TextMenuItemId = TextMenuItemId.of('jian_translate');
   private downloads: Downloads = new Downloads(this.lib,
-    (rows: Transfer[]) => { this.tasks = rows; }, (message: string) => this.toast(message),
+    (rows: Transfer[]) => { this.tasks = rows; this.refreshTaskRows(); }, (message: string) => this.toast(message),
     (message: string, yes: () => void, no: () => void) => this.confirm(message, yes, no));
   private selection: EditMenuOptions = {
     onCreateMenu: (items: TextMenuItem[]): TextMenuItem[] => {
@@ -341,11 +352,18 @@ struct Index {
       this.toast('离线目录异常，已保护原文件');
     }
     try {
+      const filter = readFilter(await this.lib.read('download-filter') || '{}');
+      this.taskType = filter.type;
+      this.taskSort = filter.sort;
+      this.filterGroup = filter.group;
+    } catch { this.toast('已恢复默认下载筛选'); }
+    try {
       await this.downloads.load();
     } catch {
       this.lib.lock('downloads');
       this.toast('下载记录读取失败');
     }
+    try { await this.playback.load(this.lib); } catch { this.toast('播放进度读取失败'); }
     if (this.settings.restore) {
       try {
         const saved = await this.lib.read('session');
@@ -808,7 +826,7 @@ struct Index {
     if (name === '首页设置') { this.startDraft = this.start.address; }
     if (name === '自定义搜索') { this.searchDraft = this.start.search; }
     this.query = '';
-    this.group = '';
+    this.group = name === '下载' ? this.filterGroup : '';
     this.directory = '';
     this.historySite = '';
     this.checked = [];
@@ -832,6 +850,7 @@ struct Index {
       this.video = '';
     }
     this.panel = name;
+    this.refreshTaskRows();
   }
 
   private activate(tab: Page): void {
@@ -1596,14 +1615,34 @@ struct Index {
     }
   }
 
+  private playFile(item: Transfer): void {
+    if (this.current.incognito || item.status !== '已完成' || !this.tasks.some((row: Transfer) => row.id === item.id)) { return; }
+    const path = this.downloads.path(item);
+    this.beginPlayback('file://' + path, 'download-' + item.id);
+  }
+
   private play(url: string): void {
-    if (isWebUrl(url)) {
-      try {
-        this.current.controller.pauseAllMedia();
-      } catch {}
+    if (isWebUrl(url)) { this.beginPlayback(url, canRetain(url) ? url : ''); }
+  }
+
+  private beginPlayback(url: string, source: string): void {
+    const key = this.current.incognito || !this.settings.history || !source ? '' : playbackKey(source);
+    const resume = this.playback.position(key);
+    const tab = this.current.id;
+    const from = this.panel;
+    const start = (seconds: number): void => {
+      if (tab !== this.current.id || this.panel !== from) { return; }
+      try { this.current.controller.pauseAllMedia(); } catch {}
+      this.videoFrom = from;
+      this.videoKey = key;
+      this.videoStart = seconds;
       this.video = url;
       this.open('播放');
-    }
+    };
+    if (resume > 0) {
+      const label = Math.floor(resume / 60) + ':' + (resume % 60).toString().padStart(2, '0');
+      this.choose('上次播放到 ' + label, ['继续播放', '从头播放'], (index: number) => start(index ? 0 : resume));
+    } else { start(0); }
   }
 
   private download(url: string): void {
@@ -1659,7 +1698,7 @@ struct Index {
     } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
-      this.open('视频资源');
+      this.open(this.videoFrom);
     } else if (this.panel) {
       this.open('');
     } else if (!this.current.home) {
@@ -2188,7 +2227,10 @@ struct Index {
   private Search() {
     TextInput({ text: this.query, placeholder: '搜索' + this.panel }).height(40).fontSize(15)
       .fontColor(INK).backgroundColor(CARD).cancelButton({ style: CancelButtonStyle.INPUT })
-      .onChange((text: string) => { this.query = text; })
+      .onChange((text: string) => {
+        this.query = text;
+        if (this.panel === '下载') { this.checked = []; this.renamingTask = ''; this.refreshTaskRows(); }
+      })
   }
 
   private visibleTabs(): Page[] {
@@ -2381,7 +2423,12 @@ struct Index {
             .backgroundColor(this.group === v ? ACCENT : CARD)
             .fontColor(this.group === v ? Color.White : INK)
             .padding({ left: 14, right: 14, top: 8, bottom: 8 }).borderRadius(18)
-            .onClick(() => { this.group = v; this.checked = []; this.renamingTask = ''; })
+            .onClick(() => {
+              this.group = v;
+              this.checked = [];
+              this.renamingTask = '';
+              if (this.panel === '下载') { this.saveFilter(); }
+            })
         }, (v: string) => v)
       }
     }.width('100%').height(38).scrollable(ScrollDirection.Horizontal).align(Alignment.Start)
@@ -2678,8 +2725,44 @@ struct Index {
     }.width('100%').layoutWeight(1)
   }
 
-  private visibleTasks(): Transfer[] {
-    return filterTasks(this.tasks, this.query, this.group, this.taskType, this.taskSort);
+  private saveFilter(): void {
+    this.filterGroup = this.group;
+    const settings: DownloadFilter = { group: this.group, type: this.taskType, sort: this.taskSort };
+    this.put('download-filter', JSON.stringify(settings));
+    this.refreshTaskRows();
+  }
+
+  private async refreshTaskRows(): Promise<void> {
+    const revision = ++this.filterRevision;
+    if (this.panel !== '下载') {
+      if (this.taskRows.length) { this.taskRows = []; }
+      return;
+    }
+    if (this.tasks.length < 40) {
+      this.taskRows = filterTasks(this.tasks, this.query, this.group, this.taskType, this.taskSort);
+      return;
+    }
+    if (this.filtering) { return; }
+    this.filtering = true;
+    try {
+      const ids = await taskpool.execute(filteredIds, this.tasks, this.query, this.group, this.taskType, this.taskSort) as string[];
+      if (revision !== this.filterRevision || this.panel !== '下载') { return; }
+      const rows = new Map<string, Transfer>();
+      this.tasks.forEach((item: Transfer) => { rows.set(item.id, item); });
+      const result: Transfer[] = [];
+      ids.forEach((id: string) => {
+        const entry = rows.get(id);
+        if (entry) { result.push(entry); }
+      });
+      this.taskRows = result;
+    } catch {
+      if (revision === this.filterRevision) {
+        this.taskRows = filterTasks(this.tasks, this.query, this.group, this.taskType, this.taskSort);
+      }
+    } finally {
+      this.filtering = false;
+      if (revision !== this.filterRevision && this.tasks.length >= 40 && this.panel === '下载') { this.refreshTaskRows(); }
+    }
   }
 
   private markTask(id: string, selected: boolean): void {
@@ -2720,6 +2803,9 @@ struct Index {
           this.Action('取消', () => this.confirm('取消这个下载？', () => this.downloads.control(item, true)))
         } else {
           if (item.status === '已完成') {
+            if (['视频', '音频'].includes(fileType(item.name))) {
+              this.Action('播放', () => this.playFile(item))
+            }
             this.Action('另存', () => this.exportFile(item.label || item.name, this.downloads.path(item), false))
             this.Action('重命名', () => { this.rename = item.label || item.name; this.renamingTask = item.id; })
             this.Action('删除文件', () => this.removeTasks([item.id], true))
@@ -2742,12 +2828,12 @@ struct Index {
   @Builder
   private Transfers() {
     this.Search()
-    this.Groups(['', '进行中', '已完成', '失败', '已存文件'])
+    this.Groups(STATES)
     Scroll() {
       Row({ space: 6 }) {
         if (this.checked.length) {
           this.Action('取消 ' + this.checked.length, () => { this.checked = []; })
-          this.Action('全选本页', () => { this.checked = this.visibleTasks().map((item: Transfer) => item.id); })
+          this.Action('全选本页', () => { this.checked = this.taskRows.map((item: Transfer) => item.id); })
           this.Action('暂停', () => this.batchControl(true))
           this.Action('继续', () => this.batchControl(false))
           if (this.group !== '已存文件') {
@@ -2755,14 +2841,14 @@ struct Index {
           }
           this.Action('删除文件', () => this.removeTasks(this.checked, true))
         } else {
-          Text(this.visibleTasks().length + ' 项').fontSize(13).fontColor(MUTED)
+          Text(this.taskRows.length + ' 项').fontSize(13).fontColor(MUTED)
           this.Action(TYPES[this.taskType] + ' ▾', () => {
-            this.choose('文件类型', TYPES, (index: number) => { this.taskType = index; })
+            this.choose('文件类型', TYPES, (index: number) => { this.taskType = index; this.saveFilter(); })
           })
           this.Action(SORTS[this.taskSort] + ' ▾', () => {
-            this.choose('排序方式', SORTS, (index: number) => { this.taskSort = index; })
+            this.choose('排序方式', SORTS, (index: number) => { this.taskSort = index; this.saveFilter(); })
           })
-          this.Action('清除筛选', () => { this.taskSort = 0; this.taskType = 0; this.query = ''; this.group = ''; })
+          this.Action('清除筛选', () => { this.taskType = 0; this.group = ''; this.saveFilter(); })
           this.Action('重新检查文件', () => this.downloads.recheck())
           this.Action(this.settings.chooseDownload ? '每次选择另存位置' : '存入应用内', () => {
             this.settings.chooseDownload = !this.settings.chooseDownload;
@@ -2786,12 +2872,12 @@ struct Index {
         })
       }.width('100%')
     }
-    if (!this.visibleTasks().length) {
+    if (!this.taskRows.length) {
       this.Hint(this.group === '已存文件' ? '移除已完成的下载记录后，可在这里找到保留的文件。' :
         (this.tasks.length ? '没有匹配的下载' : '文件保存在应用内。完成后点「另存」选择系统目录。'))
     }
     List({ space: 8 }) {
-      ForEach(this.visibleTasks(), (item: Transfer) => {
+      ForEach(this.taskRows, (item: Transfer) => {
         ListItem() {
           Column({ space: 6 }) {
             Text(item.label || item.name).fontSize(16).maxLines(1).fontColor(INK).width('100%')
@@ -2839,10 +2925,11 @@ struct Index {
   }
 
   private clearVisits(): void {
-    this.confirm('清空普通浏览历史和最近关闭记录？', () => {
+    this.confirm('清空普通浏览历史、最近关闭记录和播放进度？', () => {
       this.visits = [];
       this.pages.forEach((tab: Page) => { tab.preview = undefined; });
       this.closed = [];
+      this.playback.clear(this.lib);
       this.put('visits', '[]');
       this.toast('历史记录已清空');
     });
@@ -2968,7 +3055,7 @@ struct Index {
       Column({ space: 8 }) {
         if (this.panel === '清除数据') {
           Row() {
-            this.Item('清空浏览历史', '同时清除最近关闭，不影响书签', () => this.clearVisits())
+            this.Item('清空浏览历史', '同时清除最近关闭和播放进度，不影响书签', () => this.clearVisits())
           }.width('100%').backgroundColor(CARD).borderRadius(14)
           Row() {
             this.Item('清除网页缓存', '保留已保存的离线资料和下载文件', () => this.confirm('清除网页缓存？', () => {
@@ -3073,7 +3160,9 @@ struct Index {
         } else if (this.panel === '视频资源') {
           this.MediaList()
         } else if (this.panel === '播放') {
-          MediaPlayer({ source: this.video }).layoutWeight(1)
+          MediaPlayer({ source: this.video, resumeAt: this.videoStart, recordId: this.videoKey,
+            record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration)
+          }).layoutWeight(1)
         } else if (this.panel === '翻译') {
           Translator({ source: this.translation, copyText: (value: string) => this.copy(value) }).layoutWeight(1)
         } else if (this.panel === '新手教程') {
