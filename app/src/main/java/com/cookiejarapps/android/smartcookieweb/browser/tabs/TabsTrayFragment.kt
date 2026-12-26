@@ -589,6 +589,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         if (ui.tabSearchRow.isVisible) return
         UserPreferences(requireContext()).setManualTabOrder(privateGroup, manual)
         listAdapter?.setManualOrder(manual)
+        if (!manual) Toast.makeText(requireContext(), R.string.jian_tabs_recent_scope, Toast.LENGTH_LONG).show()
         updateTabMenuAvailability()
     }
 

@@ -289,6 +289,7 @@
 
   <string name="export_settings">导出设置到备份</string>
   <string name="import_settings">从备份中导入设置</string>
+  <string name="jian_settings_scope">仅处理浏览器常规设置。菜单顺序、视频快捷栏偏好和下载目录不参与备份、导入或重置。</string>
   <string name="clear_settings">重置设置</string>
   <string name="backup_settings">设置备份</string>
 

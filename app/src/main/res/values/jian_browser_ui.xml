@@ -78,7 +78,8 @@
     <string name="jian_tabs_empty">暂无标签</string>
     <string name="jian_tabs_sort">排序标签</string>
     <string name="jian_tabs_sort_manual">手动排序标签</string>
-    <string name="jian_tabs_sort_recent_bottom">自动排序（最近使用在底部）</string>
+    <string name="jian_tabs_sort_recent_bottom">仅面板按最近使用排序</string>
+    <string name="jian_tabs_recent_scope">最近使用的标签排在面板底部。平板标签条、快捷键和关闭后的相邻标签仍按固定顺序。</string>
     <string name="jian_tabs_sort_handle">移动 %1$s</string>
     <string name="jian_tabs_sort_up">上移</string>
     <string name="jian_tabs_sort_down">下移</string>

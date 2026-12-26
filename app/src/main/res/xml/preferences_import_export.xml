@@ -38,6 +38,9 @@
 
     <PreferenceCategory android:title="@string/backup_settings">
         <Preference
+            android:selectable="false"
+            android:summary="@string/jian_settings_scope" />
+        <Preference
             android:key="@string/key_import_settings"
             android:singleLineTitle="false"
             android:title="@string/import_settings"/>

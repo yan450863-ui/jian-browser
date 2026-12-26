@@ -149,6 +149,7 @@ class ImportExportSettingsFragment : BaseSettingsFragment() {
     private fun clearSettings() {
         val builder = MaterialAlertDialogBuilder(activity as Activity)
         builder.setTitle(getString(R.string.clear_settings))
+        builder.setMessage(R.string.jian_settings_scope)
 
         builder.setPositiveButton(resources.getString(R.string.jian_browser_ok)) { dialogInterface, which ->
             Toast.makeText(
