@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>去看灯塔 · 沿途</title>
+<link rel="stylesheet" href="reader.css">
+</head>
+<body>
+<header><b>沿 途</b><span>FIELD NOTES　 /　01</span><button type="button" aria-label="切换正文字号" aria-pressed="false">Aa</button></header>
+<main>
+  <img src="coast.jpg" alt="蓝色海湾与红白灯塔">
+  <article>
+    <small>海 岸　 /　COAST</small>
+    <h1>去看灯塔</h1>
+    <p>沿海的小路转了几道弯，灯塔终于露出红色的塔顶。风从海面吹上来，带着盐和晒热的青草味。</p>
+    <p>我们在礁石上坐到傍晚。第一盏灯亮起时，远处的船也正好转进港湾。</p>
+    <a href="lake.html">下一篇　林间泛舟　→</a>
+  </article>
+</main>
+<script>
+const button = document.querySelector('button');
+button.onclick = () => {
+  const large = document.body.classList.toggle('large');
+  button.setAttribute('aria-pressed', String(large));
+  button.textContent = large ? 'A+' : 'Aa';
+};
+</script>
+</body>
+</html>

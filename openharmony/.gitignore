@@ -1,0 +1,17 @@
+/.hvigor/
+/.idea/
+/build/
+**/build/
+**/node_modules/
+**/oh_modules/
+**/local.properties
+*.hap
+*.app
+*.p7b
+*.p12
+*.cer
+*.pem
+*.csr
+*.jks
+*.log
+/废弃文件/

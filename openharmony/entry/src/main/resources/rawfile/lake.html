@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>林间泛舟 · 沿途</title>
+<link rel="stylesheet" href="reader.css">
+</head>
+<body>
+<header><b>沿 途</b><span>FIELD NOTES　 /　02</span><button type="button" aria-label="切换正文字号" aria-pressed="false">Aa</button></header>
+<main>
+  <img src="lake.jpg" alt="松林环抱的湖面">
+  <article>
+    <small>山 湖　 /　LAKE</small>
+    <h1>林间泛舟</h1>
+    <p>船桨离开水面，几颗水珠沿着木纹滚回湖里。岸边的松林倒映在水中，整片天空也跟着晃了一下。</p>
+    <p>把船停在湖心，等涟漪散去。山坡上有人敲了两下钟，回声一直传到对岸。</p>
+    <a href="coast.html">←　上一篇　去看灯塔</a>
+  </article>
+</main>
+<script>
+const button = document.querySelector('button');
+button.onclick = () => {
+  const large = document.body.classList.toggle('large');
+  button.setAttribute('aria-pressed', String(large));
+  button.textContent = large ? 'A+' : 'Aa';
+};
+</script>
+</body>
+</html>

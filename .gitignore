@@ -8,3 +8,4 @@ local.properties
 *.jks
 *.apk
 *.aab
+/本地安装包/*.hap
