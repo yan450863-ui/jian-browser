@@ -82,6 +82,7 @@ internal class JianAdvancedPanel(
             state = BottomSheetBehavior.STATE_EXPANDED
         }
         if (wasPrivate) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        JianFeedback.panel(dialog.window)
         dialog.show()
         dialog.findViewById<View>(MaterialResources.id.design_bottom_sheet)?.setBackgroundColor(Color.TRANSPARENT)
         refresh()
@@ -179,7 +180,7 @@ internal class JianAdvancedPanel(
                 refresh()
                 return@setOnClickListener
             }
-            if (next.close) dismiss()
+            if (next.close) dismiss() else JianFeedback.tick(this)
             next.run()
             if (!next.close) refresh()
         }

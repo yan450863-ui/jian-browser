@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.app.Dialog
 import android.graphics.Outline
 import android.graphics.Rect
@@ -48,6 +50,7 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
         (super.onCreateDialog(savedInstanceState) as BottomSheetDialog).apply {
             // Material owns the dialog and its outside-tap/back handling, never a list gesture.
+            JianFeedback.panel(window)
             behavior.isFitToContents = true
             behavior.skipCollapsed = true
             behavior.isDraggable = false
@@ -192,7 +195,11 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         if (content.paddingBottom != covered) content.updatePadding(bottom = covered)
 
         val handle = resizeHandle ?: return
-        if (isTabletWindow()) return
+        val keyboardHidden = insets?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        if (isTabletWindow()) {
+            if (keyboardHidden) onSheetViewportReady()
+            return
+        }
         val container = sheet.findViewById<View>(MaterialResources.id.design_bottom_sheet) ?: return
         val toolbar = content.findViewById<View>(R.id.toolbar_appbar)
         val topInset = insets?.getInsets(WindowInsetsCompat.Type.statusBars() or
@@ -221,8 +228,12 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         }
         if (container.layoutParams.height != height) {
             container.layoutParams = container.layoutParams.apply { this.height = height }
+        } else if (keyboardHidden && container.height == height && !content.isLayoutRequested) {
+            onSheetViewportReady()
         }
     }
+
+    protected open fun onSheetViewportReady() = Unit
 
     protected open fun onSheetResize(heightChange: Int) = Unit
 

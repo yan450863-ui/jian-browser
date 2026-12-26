@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.history
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,9 +53,15 @@ class HistoryActivity : AppCompatActivity() {
         finish()
     }
 
+    override fun finish() {
+        super.finish()
+        JianFeedback.page(this, closing = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.JianHistoryTheme)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null || android.os.Build.VERSION.SDK_INT >= 34) JianFeedback.page(this)
         binding = ActivityHistoryBinding.inflate(layoutInflater)
         setContentView(binding.root)
         query = HistorySearchQuery(savedInstanceState?.getString(SEARCH_QUERY).orEmpty())
@@ -88,23 +96,30 @@ class HistoryActivity : AppCompatActivity() {
 
         preview = getPreferences(MODE_PRIVATE).getBoolean("preview",false)
         fun updateDensity() {
-            binding.historyDensity.text = if (preview) "预览  ⇅" else "紧凑  ⇅"
+            binding.historyDensity.setImageResource(if (preview) R.drawable.jian_history_preview else R.drawable.jian_history_compact)
+            binding.historyDensity.isSelected = preview
+            androidx.core.view.ViewCompat.setStateDescription(binding.historyDensity, if (preview) "预览" else "紧凑")
             binding.historyDensity.contentDescription = if (preview) "切换到紧凑" else "切换到预览"
         }
+        binding.historyDensity.background = com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle.background(this, 14)
         updateDensity()
-        binding.historyDensity.setOnClickListener {
+        binding.historyDensity.setOnClickListener { button ->
+            JianFeedback.tick(button)
             preview = !preview
             getPreferences(MODE_PRIVATE).edit().putBoolean("preview",preview).apply()
             updateDensity()
+            JianFeedback.reveal(button)
             renderHistory()
         }
         rows = HistoryItemRecyclerViewAdapter(this, lifecycleScope, onToggle = { host ->
+            JianFeedback.tick(binding.list)
             expandedSite = host.takeUnless { it == expandedSite }
             renderHistory()
         }, onOpen = { visit ->
             if (canActOnVisit(visit)) openSelected(visit.url)
         }, onMenu = ::showVisitMenu)
         binding.list.adapter = rows
+        (binding.list.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.list.addItemDecoration(ListTopFade(this))
         binding.historyRetry.setOnClickListener { loadHistory() }
         loadHistory()

@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.browser.tabs
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
@@ -53,7 +55,6 @@ import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.recover.RecoverableTab
 import mozilla.components.browser.tabstray.TabsTray
-import mozilla.components.browser.thumbnails.loader.ThumbnailLoader
 import mozilla.components.feature.tabs.tabstray.TabsFeature
 import mozilla.components.lib.state.ext.flow
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
@@ -73,7 +74,9 @@ class TabsTrayFragment : BrowserBottomSheet() {
     private var tabActionDialog: AlertDialog? = null
     private var tabActionsPopup: PopupMenu? = null
     private var revealSelectedTab = false
-    private var searchReturnTabId: String? = null
+    private data class TrayPosition(val id: String, val offset: Int, val atEnd: Boolean)
+    private var searchOrigin: TrayPosition? = null
+    private var pendingOrigin: TrayPosition? = null
     private var resetSearchScroll = false
     private var searchStartedHalfExpanded = false
     private var closeFeedbackJob: Job? = null
@@ -156,17 +159,20 @@ class TabsTrayFragment : BrowserBottomSheet() {
                             (current.tabsTray.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
                         }
                     }
-                } else if (revealSelectedTab || searchReturnTabId != null) {
-                    val target = searchReturnTabId
-                    searchReturnTabId = null
+                } else if (revealSelectedTab || searchOrigin != null) {
+                    val origin = searchOrigin
+                    searchOrigin = null
                     if (count > 0) {
                         val rows = tabsAdapter.currentList
-                        val position = rows.indexOfFirst { it.tab.id == target }
-                            .takeIf { it >= 0 } ?: rows.indexOfFirst { it.selected }
+                        val position = rows.indexOfFirst { it.selected }
                         revealSelectedTab = false
                         // If this group has no selected tab, show its recent end in auto mode.
                         val fallback = if (UserPreferences(current.root.context).manualTabOrder(privateGroup)) 0 else rows.lastIndex
-                        current.tabsTray.scrollToPosition(if (position >= 0) position else fallback.coerceAtLeast(0))
+                        pendingOrigin = origin
+                        if (origin == null || !restorePosition(origin)) {
+                            pendingOrigin = null
+                            current.tabsTray.scrollToPosition(if (position >= 0) position else fallback.coerceAtLeast(0))
+                        }
                     }
                 }
             }
@@ -260,8 +266,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val changed = configuration != next
         configuration = next
         if (changed) {
+            JianFeedback.tick(binding.privateModeSwitch.root)
             clearCloseFeedback()
-            searchReturnTabId = null
+            searchOrigin = null
+            pendingOrigin = null
             orderDialog?.dismiss()
             tabActionDialog?.dismiss()
             tabActionsPopup?.dismiss()
@@ -372,12 +380,44 @@ class TabsTrayFragment : BrowserBottomSheet() {
         return maxOf(minimum, body + ui.tabsTray.paddingTop + ui.tabsTray.paddingBottom + feedbackHeight)
     }
 
+    private fun capturePosition(): TrayPosition? {
+        val tray = binding.tabsTray
+        val manager = tray.layoutManager as? LinearLayoutManager ?: return null
+        tray.stopScroll()
+        val position = manager.findFirstVisibleItemPosition()
+        val item = manager.findViewByPosition(position) ?: return null
+        val id = listAdapter?.currentList?.getOrNull(position)?.tab?.id ?: return null
+        return TrayPosition(id, manager.getDecoratedTop(item) - tray.paddingTop,
+            !tray.canScrollVertically(1) && tray.canScrollVertically(-1))
+    }
+
+    private fun restorePosition(origin: TrayPosition, changingLayout: Boolean = false): Boolean {
+        val tray = binding.tabsTray
+        val manager = tray.layoutManager as? LinearLayoutManager ?: return false
+        val rows = listAdapter?.currentList ?: return false
+        val position = rows.indexOfFirst { it.tab.id == origin.id }
+        if (position < 0) return false
+        if (origin.atEnd) {
+            // Anchor at the newest row even if the IME still has the sheet at full height.
+            manager.scrollToPositionWithOffset(rows.lastIndex, tray.height)
+        } else {
+            val columns = (manager as? GridLayoutManager)?.spanCount ?: 1
+            manager.scrollToPositionWithOffset(position - position % columns, if (changingLayout) 0 else origin.offset)
+        }
+        return true
+    }
+
+    override fun onSheetViewportReady() {
+        val origin = pendingOrigin ?: return
+        pendingOrigin = null
+        if (!binding.tabSearchRow.isVisible) restorePosition(origin)
+    }
+
     private fun openSearch() {
         val ui = binding
         if (ui.tabSearchRow.isVisible) return
-        val layout = ui.tabsTray.layoutManager as? LinearLayoutManager
-        val firstVisible = layout?.findFirstVisibleItemPosition() ?: -1
-        searchReturnTabId = listAdapter?.currentList?.getOrNull(firstVisible)?.tab?.id
+        pendingOrigin = null
+        searchOrigin = capturePosition()
         revealSelectedTab = false
         searchStartedHalfExpanded = expandSheetForInput()
         ui.tabActionRow.isVisible = false
@@ -408,7 +448,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         ui.tabSearchRow.isVisible = false
         ui.tabActionRow.isVisible = true
         resetSearchScroll = false
-        if (restoreSheetSize && searchReturnTabId == null) revealSelectedTab = true
+        if (restoreSheetSize && searchOrigin == null) revealSelectedTab = true
         val query = ui.tabSearchInput.text
         if (query.isNullOrEmpty()) {
             listAdapter?.search("", getString(R.string.homepage_title))
@@ -713,6 +753,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
                 val store = app.store
                 val removed = withTimeoutOrNull(5_000) { store.flow().first { it.findTab(undo.state.id) == null } }
                 if (removed != null && !isSheetPrivate && app.recentlyClosed.contains(undo)) {
+                    JianFeedback.confirm(binding.tabsTray)
                     undoTab = undo
                     showCloseFeedback(R.string.jian_tabs_closed, canUndo = true)
                     expireCloseFeedback()
@@ -726,6 +767,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         ui.tabCloseStatus.setText(message)
         ui.tabCloseUndo.isEnabled = canUndo
         ui.tabCloseFeedback.isVisible = true
+        if (canUndo) JianFeedback.reveal(ui.tabCloseFeedback)
         scheduleViewportUpdate()
     }
 
@@ -754,6 +796,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val ui = _binding ?: return
         val tab = undoTab ?: return
         if (isSheetPrivate || !ui.tabCloseUndo.isEnabled) return
+        JianFeedback.tick(ui.tabCloseUndo)
         closeFeedbackJob?.cancel()
         showCloseFeedback(R.string.jian_tabs_recent_restoring, canUndo = false)
         val browser = requireActivity() as BrowserActivity
@@ -869,11 +912,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
     }
 
     private fun createTabsTray(): TabListAdapter {
-        val thumbnailLoader = ThumbnailLoader(components.thumbnailStorage)
         val preferences = UserPreferences(requireContext())
 
         val adapter = TabListAdapter(
-            thumbnailLoader = thumbnailLoader,
+            thumbnailStorage = components.thumbnailStorage,
             showGrid = preferences.showTabsInGrid,
             delegate = object : TabsTray.Delegate {
                 override fun onTabSelected(tab: TabSessionState, source: String?) {
@@ -893,6 +935,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
 
         val tray = binding.tabsTray
         tray.adapter = adapter
+        (tray.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
         tray.addItemDecoration(ListTopFade(tray.context))
         applyTabLayout(tray, adapter.showsGrid, preferences.stackFromBottom)
         tray.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -913,15 +956,18 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val adapter = listAdapter ?: return
         if (ui.tabSearchRow.isVisible) return
         val tray = ui.tabsTray
-        val visible = (tray.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition()
-        val anchor = visible?.takeIf { it in adapter.currentList.indices }
-            ?: adapter.currentList.indexOfFirst { it.selected }.takeIf { it >= 0 }
+        pendingOrigin = null
+        val origin = capturePosition()
+        JianFeedback.tick(tray)
         val showGrid = !adapter.showsGrid
         val preferences = UserPreferences(requireContext())
         adapter.setGridMode(showGrid)
         applyTabLayout(tray, showGrid, preferences.stackFromBottom)
         preferences.showTabsInGrid = showGrid
-        anchor?.let(tray::scrollToPosition)
+        if (origin == null || !restorePosition(origin, changingLayout = true)) {
+            adapter.currentList.indexOfFirst { it.selected }.takeIf { it >= 0 }?.let(tray::scrollToPosition)
+        }
+        JianFeedback.reveal(tray)
         scheduleViewportUpdate()
     }
 
@@ -930,11 +976,11 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val tray = _binding?.tabsTray ?: return
         val adapter = listAdapter ?: return
         val preferences = UserPreferences(requireContext())
-        val anchor = (tray.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: -1
+        val origin = capturePosition()
         adapter.setGridMode(preferences.showTabsInGrid)
         tray.recycledViewPool.clear()
         applyTabLayout(tray, adapter.showsGrid, preferences.stackFromBottom)
-        if (anchor >= 0) tray.scrollToPosition(anchor)
+        origin?.let { restorePosition(it, changingLayout = true) }
     }
 
     private fun applyTabLayout(tray: RecyclerView, showGrid: Boolean, stackFromBottom: Boolean) {
@@ -972,10 +1018,11 @@ class TabsTrayFragment : BrowserBottomSheet() {
         tabActionDialog = null
         listAdapter?.onVisibleCountChanged = {}
         listAdapter = null
-        searchReturnTabId = null
+        searchOrigin = null
         resetSearchScroll = false
         searchStartedHalfExpanded = false
         _binding = null
+        pendingOrigin = null
         super.onDestroyView()
     }
 

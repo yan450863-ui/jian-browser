@@ -76,7 +76,7 @@ internal class JianToolPanel(
     private var currentPage = 0
     private var pages = 1
     private var pageItems: List<List<Tool>> = emptyList()
-    private var indicator: LinearLayout? = null
+    private var indicator: MenuPageIndicator? = null
     private val footerButtons = mutableMapOf<String, ImageButton>()
     private val footerBound = mutableMapOf<String, Tool>()
     private var geometry = ""
@@ -146,6 +146,7 @@ internal class JianToolPanel(
             if (isPrivate()) addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             else clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        JianFeedback.panel(window)
         show()
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -358,14 +359,22 @@ internal class JianToolPanel(
         pager = recycler
         pageSnap = if (verticalList) null else PagerSnapHelper().also { it.attachToRecyclerView(recycler) }
         if (!verticalList) recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                if (view !== pager || view.width <= 0) return
+                val child = view.getChildAt(0) ?: return
+                val index = view.getChildAdapterPosition(child)
+                if (index == RecyclerView.NO_POSITION || child.width == 0) return
+                val start = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) view.width - child.right else child.left
+                indicator?.show(pages, index - start.toFloat() / child.width)
+            }
+
             override fun onScrollStateChanged(view: RecyclerView, state: Int) {
                 if (view !== pager) return
                 if (state == RecyclerView.SCROLL_STATE_IDLE) settlePage(view)
             }
         })
         sheet.addView(recycler, LinearLayout.LayoutParams(pagerWidth, toolAreaHeight))
-        indicator = if (indicatorHeight > 0) LinearLayout(context).apply {
-            gravity = Gravity.CENTER
+        indicator = if (indicatorHeight > 0) MenuPageIndicator(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             sheet.addView(this, LinearLayout.LayoutParams(pagerWidth, indicatorHeight))
         } else null
@@ -497,6 +506,7 @@ internal class JianToolPanel(
             val now = android.os.SystemClock.elapsedRealtime()
             if (menuToolClickWithinTransition(lastKeepOpenClick[key], now)) return
             lastKeepOpenClick[key] = now
+            JianFeedback.tick(sheet)
         } else dismiss()
         tool.action()
         if (keepOpen && isShowing) updateTools(currentTools())
@@ -505,18 +515,7 @@ internal class JianToolPanel(
     private fun updatePageLabel() {
         ViewCompat.setStateDescription(pager ?: return,
             context.getString(R.string.jian_browser_page, currentPage + 1, pages))
-        indicator?.apply {
-            removeAllViews()
-            repeat(pages) { index ->
-                addView(View(context).apply {
-                    val color = if (index == currentPage) R.color.jian_browser_focus else R.color.jian_browser_menu_divider
-                    background = JianChromeStyle.shape(context, context.getColor(color), 2)
-                }, LinearLayout.LayoutParams(dp(if (index == currentPage) 14 else 6), dp(2)).apply {
-                    marginStart = dp(2)
-                    marginEnd = dp(2)
-                })
-            }
-        }
+        indicator?.show(pages, currentPage.toFloat())
     }
 
     private fun settlePage(recycler: RecyclerView) {
@@ -705,6 +704,7 @@ internal class JianToolPanel(
         val old = prefs.getString("order", null)?.split(',').orEmpty()
         for ((slot, key) in old.withIndex()) if (key !in keys) keys.add(minOf(slot, keys.size), key)
         prefs.edit().putString("order", keys.joinToString(",")).apply()
+        JianFeedback.confirm(sheet)
         pageItems = emptyList()
         updateTools(currentTools())
     }
@@ -777,6 +777,7 @@ internal class JianToolPanel(
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (menuToolClickWithinTransition(lastKeepOpenClick[current.key], now)) return@setOnClickListener
                 lastKeepOpenClick[current.key] = now
+                JianFeedback.tick(this)
             } else dismiss()
             current.action()
             // Sync from real state only; async changes will be published by the browser observer.

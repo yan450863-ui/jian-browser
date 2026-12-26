@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.view.animation.DecelerateInterpolator
+import android.view.VelocityTracker
 import androidx.appcompat.widget.AppCompatImageButton
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
@@ -15,7 +17,11 @@ import kotlin.math.roundToInt
 
 /** Only touches starting on this strip can resize the sheet. */
 class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImageButton(context, attrs) {
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val config = ViewConfiguration.get(context)
+    private val slop = config.scaledTouchSlop
+    private val flingSpeed = maxOf(config.scaledMinimumFlingVelocity, JianChromeStyle.dp(context, 550))
+    private var tracker: VelocityTracker? = null
+    private var lastEdge = 0
     private var minimum = 0
     private var maximum = 0
     private var current = 0
@@ -30,7 +36,10 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
 
     init {
         background = JianChromeStyle.background(context)
-        setOnClickListener { settle(!expanded) }
+        setOnClickListener {
+            JianFeedback.tick(this)
+            settle(!expanded)
+        }
     }
 
     internal fun configure(min: Int, max: Int, open: Boolean): Int {
@@ -59,17 +68,48 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
         onResize?.invoke(height)
     }
 
-    private fun settle(open: Boolean) {
+    private fun settle(open: Boolean, speed: Float = 0f) {
         animator?.cancel()
         updateExpansion(open)
         val target = if (open) maximum else minimum
         if (target == current) return
         animator = ValueAnimator.ofInt(current, target).apply {
-            duration = 110L + 110L * abs(target - current) / (maximum - minimum).coerceAtLeast(1)
-            interpolator = DecelerateInterpolator()
+            val distance = abs(target - current)
+            val normal = 105L + 105L * distance / (maximum - minimum).coerceAtLeast(1)
+            duration = if (abs(speed) >= flingSpeed) {
+                (1500f * distance / abs(speed)).toLong().coerceIn(85L, normal)
+            } else normal
+            interpolator = JianFeedback.ease
             addUpdateListener { resize(it.animatedValue as Int) }
             start()
         }
+    }
+
+    // VelocityTracker sees local coordinates. Shift the entire sample (including its history)
+    // to screen space because this view moves during the gesture.
+    private fun track(event: MotionEvent) {
+        val velocity = tracker ?: return
+        val raw = MotionEvent.obtain(event)
+        raw.offsetLocation(event.rawX - event.x, event.rawY - event.y)
+        velocity.addMovement(raw)
+        raw.recycle()
+    }
+
+    private fun follow(event: MotionEvent) {
+        track(event)
+        val distance = (downY - event.rawY).roundToInt()
+        if (!dragging && abs(distance) <= slop) return
+        dragging = true
+        resize((startHeight + distance).coerceIn(minimum, maximum))
+        val edge = when (current) {
+            maximum -> 1
+            minimum -> -1
+            else -> 0
+        }
+        if (edge != 0 && lastEdge != edge) {
+            JianFeedback.boundary(this)
+            lastEdge = edge
+        } else if (current > minimum + slop && current < maximum - slop) lastEdge = 0
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -79,30 +119,27 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
             MotionEvent.ACTION_DOWN -> {
                 cancelMotion()
                 touching = true
+                tracker = VelocityTracker.obtain()
+                track(event)
+                lastEdge = if (current == maximum) 1 else if (current == minimum) -1 else 0
                 parent.requestDisallowInterceptTouchEvent(true)
                 downY = event.rawY
                 startHeight = current
                 isPressed = true
             }
-            MotionEvent.ACTION_MOVE -> {
-                // Local y changes as the handle moves. Screen coordinates keep the grip under the finger.
-                val distance = (downY - event.rawY).roundToInt()
-                if (!dragging && abs(distance) <= slop) return true
-                dragging = true
-                isPressed = false
-                resize((startHeight + distance).coerceIn(minimum, maximum))
-            }
+            MotionEvent.ACTION_MOVE -> follow(event)
             MotionEvent.ACTION_UP -> {
-                touching = false
-                isPressed = false
-                if (!dragging) {
-                    performClick()
-                } else {
-                    val delta = current - startHeight
-                    val threshold = minOf(JianChromeStyle.dp(context, 40), (maximum - minimum) / 3)
-                    settle(if (abs(delta) > threshold) delta > 0 else current - minimum >= maximum - current)
-                }
-                dragging = false
+                follow(event)
+                val wasDrag = dragging
+                val speed = tracker?.run {
+                    computeCurrentVelocity(1000, config.scaledMaximumFlingVelocity.toFloat())
+                    -yVelocity
+                } ?: 0f
+                cancelMotion()
+                if (wasDrag) {
+                    settle(sheetShouldExpand(minimum, maximum, startHeight, current, speed,
+                        flingSpeed, JianChromeStyle.dp(context, 40)), speed)
+                } else performClick()
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                 cancelMotion()
@@ -115,6 +152,8 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
     internal fun cancelMotion() {
         animator?.cancel()
         animator = null
+        tracker?.recycle()
+        tracker = null
         touching = false
         isPressed = false
         dragging = false
@@ -124,4 +163,12 @@ class SheetResizeHandle(context: Context, attrs: AttributeSet?) : AppCompatImage
         cancelMotion()
         super.onDetachedFromWindow()
     }
+}
+
+internal fun sheetShouldExpand(min: Int, max: Int, start: Int, current: Int, speed: Float,
+    flingSpeed: Int, distance: Int): Boolean {
+    if (abs(speed) >= flingSpeed) return speed > 0
+    val delta = current - start
+    val threshold = minOf(distance, (max - min) / 3)
+    return if (abs(delta) > threshold) delta > 0 else current - min >= max - current
 }

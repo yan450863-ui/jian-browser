@@ -10,4 +10,4 @@
     android:focusable="true"
     android:scaleType="center"
     app:srcCompat="@drawable/jian_tab_sheet_handle"
-    app:tint="@color/jian_browser_disabled" />
+    app:tint="@color/jian_grip_ink" />

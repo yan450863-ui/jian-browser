@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.downloads
 
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -77,8 +79,14 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     private var shownQuery = ""
     private var scope: CoroutineScope? = null
 
+    override fun finish() {
+        super.finish()
+        JianFeedback.page(this, closing = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null || android.os.Build.VERSION.SDK_INT >= 34) JianFeedback.page(this)
         if (privateMode) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
         root = LinearLayout(this).apply {

@@ -13,10 +13,10 @@ import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.tabstray.TabViewHolder
 import mozilla.components.browser.tabstray.TabsTray
 import mozilla.components.browser.tabstray.TabsTrayStyling
-import mozilla.components.concept.base.images.ImageLoader
+import mozilla.components.browser.thumbnails.storage.ThumbnailStorage
 
 internal class TabListAdapter(
-    private val thumbnailLoader: ImageLoader,
+    private val thumbnailStorage: ThumbnailStorage,
     showGrid: Boolean,
     private val styling: TabsTrayStyling = TabsTrayStyling(),
     private val delegate: TabsTray.Delegate,
@@ -99,7 +99,19 @@ internal class TabListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(viewType, parent, false)
-        return if (viewType == R.layout.tab_grid_item) TabGridViewHolder(view, thumbnailLoader) else TabListViewHolder(view)
+        return if (viewType == R.layout.tab_grid_item) TabGridViewHolder(view, thumbnailStorage) else TabListViewHolder(view)
+    }
+
+    override fun onViewAttachedToWindow(holder: TabViewHolder) {
+        if (holder is TabGridViewHolder) holder.requestThumbnail()
+    }
+
+    override fun onViewDetachedFromWindow(holder: TabViewHolder) {
+        if (holder is TabGridViewHolder) holder.clearThumbnail(recycled = false)
+    }
+
+    override fun onViewRecycled(holder: TabViewHolder) {
+        if (holder is TabGridViewHolder) holder.clearThumbnail()
     }
 
     override fun onBindViewHolder(holder: TabViewHolder, position: Int) {

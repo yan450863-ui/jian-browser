@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="JianPanelMotion" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/jian_panel_enter</item>
+        <item name="android:windowExitAnimation">@anim/jian_panel_exit</item>
+    </style>
+</resources>

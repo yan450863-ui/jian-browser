@@ -15,12 +15,19 @@ import mozilla.components.browser.tabstray.TabViewHolder
 import mozilla.components.browser.tabstray.TabsTrayStyling
 import mozilla.components.browser.tabstray.thumbnail.TabThumbnailView
 import mozilla.components.concept.base.images.ImageLoadRequest
-import mozilla.components.concept.base.images.ImageLoader
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import mozilla.components.browser.thumbnails.storage.ThumbnailStorage
 import mozilla.components.support.ktx.android.util.dpToPx
 
 class TabGridViewHolder(
         itemView: View,
-        private val thumbnailLoader: ImageLoader? = null
+        private val thumbnailStorage: ThumbnailStorage? = null
 ) : TabViewHolder(itemView) {
     @VisibleForTesting
     internal val iconView: ImageView? = itemView.findViewById(R.id.mozac_browser_tabstray_icon)
@@ -43,6 +50,8 @@ class TabGridViewHolder(
         styling: TabsTrayStyling,
         delegate: mozilla.components.browser.tabstray.TabsTray.Delegate
     ) {
+        if (this.tab?.id != tab.id || this.tab?.content?.url != tab.content.url ||
+            this.tab?.content?.private != tab.content.private) clearThumbnail()
         this.tab = tab
         this.styling = styling
 
@@ -73,13 +82,45 @@ class TabGridViewHolder(
             setImageResource(if (home) R.drawable.ic_home else R.drawable.mozac_ic_globe_24)
             scaleType = if (home) ImageView.ScaleType.CENTER else ImageView.ScaleType.CENTER_INSIDE
         }
-        if (!home && thumbnailLoader != null) {
+        if (itemView.isAttachedToWindow) requestThumbnail()
+    }
+
+    private var thumbnailJob: Job? = null
+
+    internal fun requestThumbnail() {
+        val storage = thumbnailStorage ?: return
+        val current = tab ?: return
+        if (current.content.url == "about:homepage" || thumbnailView.drawable != null || thumbnailJob?.isActive == true) return
+        val owner = itemView.findViewTreeLifecycleOwner() ?: return
+        val tray = itemView.parent as? RecyclerView
+        thumbnailJob = owner.lifecycleScope.launch {
+            // A flung card often leaves the viewport before storage has to decode anything.
+            if (tray?.scrollState == RecyclerView.SCROLL_STATE_SETTLING) delay(90)
+            if (!itemView.isAttachedToWindow) return@launch
             val target = if (itemView.resources.getBoolean(R.bool.jian_wide_window)) 240 else THUMBNAIL_SIZE
-            val thumbnailSize = target.dpToPx(thumbnailView.context.resources.displayMetrics)
-            thumbnailLoader.loadIntoView(
-                thumbnailView,
-                ImageLoadRequest(id = tab.id, size = thumbnailSize, false)
-            )
+            val size = target.dpToPx(thumbnailView.context.resources.displayMetrics)
+            val loading = storage.loadThumbnail(ImageLoadRequest(current.id, size, current.content.private))
+            try {
+                val bitmap = loading.await() ?: return@launch
+                if (itemView.isAttachedToWindow && tab?.id == current.id && tab?.content?.url == current.content.url) {
+                    thumbnailView.setImageBitmap(bitmap)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the globe placeholder for an absent or unreadable cached thumbnail.
+            } finally {
+                loading.cancel()
+            }
+        }
+    }
+
+    internal fun clearThumbnail(recycled: Boolean = true) {
+        thumbnailJob?.cancel()
+        thumbnailJob = null
+        if (recycled) {
+            thumbnailView.setImageDrawable(null)
+            tab = null
         }
     }
 
@@ -92,7 +133,7 @@ class TabGridViewHolder(
         styleTabEntry(tabBackground, titleView, closeView, isPrivate, showAsSelected)
         card.strokeColor = card.context.getColor(when {
             keepAlive && !isPrivate -> R.color.jian_tab_keep_alive_outline
-            showAsSelected -> tabGroupInk(isPrivate)
+            showAsSelected -> if (isPrivate) tabGroupInk(true) else R.color.jian_browser_focus
             else -> R.color.jian_browser_menu_divider
         })
         card.strokeWidth = (if (showAsSelected || keepAlive && !isPrivate) 2 else 1).dpToPx(card.resources.displayMetrics)

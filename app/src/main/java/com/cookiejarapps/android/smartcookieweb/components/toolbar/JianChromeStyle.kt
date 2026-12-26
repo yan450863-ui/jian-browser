@@ -46,7 +46,8 @@ internal object JianChromeStyle {
             addState(intArrayOf(), shape(context, fill, radius))
         }
         return if (ValueAnimator.areAnimatorsEnabled()) {
-            RippleDrawable(ColorStateList.valueOf(0x18262626), states, shape(context, Color.WHITE, radius))
+            RippleDrawable(ColorStateList.valueOf(androidx.core.graphics.ColorUtils.setAlphaComponent(
+                color(context, R.color.jian_browser_focus), 32)), states, shape(context, Color.WHITE, radius))
         } else states
     }
 

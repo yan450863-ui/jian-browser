@@ -122,7 +122,12 @@ internal fun View.bindTabDetail(siteName: String?, task: Boolean, suspended: Boo
 internal fun styleTabEntry(background: View, title: TextView, close: AppCompatImageButton, isPrivate: Boolean,
     selected: Boolean, keepAlive: Boolean = false) {
     val context = background.context
-    val fill = context.getColor(if (selected) tabGroupFill(isPrivate) else R.color.jian_browser_surface)
+    val fill = when {
+        !selected -> context.getColor(R.color.jian_browser_surface)
+        isPrivate -> context.getColor(tabGroupFill(true))
+        else -> androidx.core.graphics.ColorUtils.compositeColors(
+            context.getColor(R.color.jian_browser_selected), context.getColor(R.color.jian_browser_surface))
+    }
     if (keepAlive && !isPrivate) {
         background.background = GradientDrawable().apply {
             setColor(fill)
