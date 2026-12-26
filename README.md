@@ -14,7 +14,7 @@
 
 简浏览器是一款独立维护的 Android 浏览器，使用 Mozilla GeckoView 渲染网页。地址栏、标签和网页工具都在屏幕底部，单手就能切换。安装后可独立使用，无需另装简应用。
 
-> **版本提示**　[正式版 2.51](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.51) 与下方展示的开发版有差异。新版选词翻译、网页工具和横屏播放器等改动已进入 `main`，尚未随 APK 发布。
+> [**2.52 正式版**](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.52)　支持原页选词翻译、横屏七档倍速和离线资料搜索。[查看更新说明](RELEASE_NOTES_BROWSER_2.52.md)
 
 ## 从一篇游记到一段短片
 
@@ -28,7 +28,7 @@
   <strong>横屏播放</strong>　点击右下角的倍速，七档速度同时可见。
 </p>
 
-<sub>以上为开发版在 Android 模拟器上的实际操作截图。游记《山脊之上》和短片为演示制作。点击图片可查看大图。</sub>
+<sub>以上截图来自 2.52 发布前的 Android 模拟器实测。游记《山脊之上》和短片为演示制作。点击图片可查看大图。</sub>
 
 ## 快速上手
 
@@ -102,4 +102,4 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。发布签名材料请保存在
 
 ## English
 
-**Jian Browser** is an independently maintained Android browser built on Mozilla GeckoView. Translate selected text in place, open web videos in a dedicated player, and save pages for offline reading. The screenshots show the development build. [Download the signed release for Android 8.0+ (ARM64)](https://github.com/yan450863-ui/jian-browser/releases/latest).
+**Jian Browser** is an independently maintained Android browser built on Mozilla GeckoView. Translate selected text in place, open web videos in a dedicated player, and save pages for offline reading. [Download the signed release for Android 8.0+ (ARM64)](https://github.com/yan450863-ui/jian-browser/releases/latest).
