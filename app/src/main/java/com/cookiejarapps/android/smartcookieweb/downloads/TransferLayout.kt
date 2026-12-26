@@ -14,6 +14,11 @@ internal object DownloadFolder {
     private fun prefs(context: Context) = context.getSharedPreferences("download_location", Context.MODE_PRIVATE)
     fun custom(context: Context) = prefs(context).getString("tree", null)
     fun set(context: Context, tree: String?) = prefs(context).edit().putString("tree", tree).apply()
+    fun label(context: Context): String {
+        val tree = custom(context) ?: return "系统下载目录"
+        return runCatching { android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(tree)) }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: "自选文件夹"
+    }
     fun location(context: Context) = custom(context)
         ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
 }

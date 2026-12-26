@@ -71,7 +71,11 @@ internal object MediaDownloads {
 }
 
 internal fun useInternalVideoPlayer(contentType: String?, fileName: String?, privateMode: Boolean, scheme: String?): Boolean {
-    if (privateMode || scheme != "content" || contentType?.startsWith("audio/", true) == true) return false
+    return !privateMode && scheme == "content" && isVideoDownload(contentType, fileName)
+}
+
+internal fun isVideoDownload(contentType: String?, fileName: String?): Boolean {
+    if (contentType?.startsWith("audio/", true) == true) return false
     return contentType?.startsWith("video/", true) == true ||
         fileName?.substringAfterLast('.')?.lowercase() in setOf("mp4", "webm", "mkv", "mov", "m4v", "3gp", "3g2")
 }

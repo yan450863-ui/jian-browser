@@ -46,10 +46,12 @@ internal fun showDownloadConfirmation(
         downloadSourceHost(download.url)?.let { BidiFormatter.getInstance().unicodeWrap(it, TextDirectionHeuristicsCompat.LTR) },
         download.contentLength?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) },
     ).joinToString(" · ")
-    if (local != null && !download.private) {
-        val folder = download.directoryPath.trimEnd('/').substringAfterLast('/')
-        if (folder.isNotBlank()) content.downloadPromptDetails.append("\n保存位置    " + folder)
-        if (previewInfo != null) content.downloadPromptDetails.append("\n" + previewInfo)
+    if (local != null) {
+        val folder = BidiFormatter.getInstance().unicodeWrap(DownloadFolder.label(context))
+        if (content.downloadPromptDetails.text.isNotEmpty()) content.downloadPromptDetails.append("\n")
+        content.downloadPromptDetails.append("保存位置    $folder")
+        if (download.private) content.downloadPromptDetails.append("\n退出无痕模式后，已下载的文件仍会保留。")
+        else if (previewInfo != null) content.downloadPromptDetails.append("\n" + previewInfo)
         content.downloadPromptDetails.setLineSpacing(8 * context.resources.displayMetrics.density, 1f)
     }
     val heights = listOf(0) + quality?.options.orEmpty().keys

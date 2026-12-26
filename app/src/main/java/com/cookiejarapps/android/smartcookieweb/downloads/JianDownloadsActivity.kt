@@ -42,6 +42,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.media.MediaDownloads
+import com.cookiejarapps.android.smartcookieweb.media.isVideoDownload
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -162,12 +163,16 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
     }
 
-    private fun category(name: String?): Int = when (name.orEmpty().substringAfterLast('.', "").lowercase()) {
-        "mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "m3u8" -> 1
-        "mp3", "aac", "flac", "wav", "m4a", "ogg" -> 2
-        "pdf", "doc", "docx", "xls", "xlsx", "txt", "ppt", "pptx", "epub" -> 3
-        "jpg", "jpeg", "png", "gif", "webp", "heic", "avif" -> 4
-        else -> 0
+    private fun category(task: DownloadState): Int {
+        if (isVideoDownload(task.contentType, task.fileName)) return 1
+        if (task.contentType?.startsWith("audio/", true) == true) return 2
+        return when (task.fileName.orEmpty().substringAfterLast('.', "").lowercase()) {
+            "avi", "ts", "m3u8" -> 1
+            "mp3", "aac", "flac", "wav", "m4a", "ogg" -> 2
+            "pdf", "doc", "docx", "xls", "xlsx", "txt", "ppt", "pptx", "epub" -> 3
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "avif" -> 4
+            else -> 0
+        }
     }
 
     private val tabLabels = listOf("全部", "下载中", "已完成", "失败")
@@ -202,7 +207,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     private fun folderSettings() {
         val custom = DownloadFolder.custom(this)?.let(android.net.Uri::parse)
-        val name = custom?.let { android.provider.DocumentsContract.getTreeDocumentId(it) } ?: "系统下载目录"
+        val name = DownloadFolder.label(this)
         val dialog = MaterialAlertDialogBuilder(this).setTitle("下载文件夹")
             .setMessage("当前位置 · $name\n仅影响新任务，已有文件不会移动。")
             .setPositiveButton("选择文件夹") { _, _ ->
@@ -514,14 +519,14 @@ internal class JianDownloadsActivity : AppCompatActivity() {
                     .sortedWith(compareByDescending<DownloadState> { it.createdTime }.thenBy { it.id })
                     .map {
                         DownloadRow(it.id, it.fileName, it.currentBytesCopied, it.contentLength, it.status,
-                            it.isHttpTransfer(), created = it.createdTime, source = sources[it.id], failure = DownloadFailures.get(this@JianDownloadsActivity).reason(it),
+                            it.isHttpTransfer(), category(it), created = it.createdTime, source = sources[it.id], failure = DownloadFailures.get(this@JianDownloadsActivity).reason(it),
                             merging = it.status == Status.DOWNLOADING && it.contentLength != null &&
                                 it.currentBytesCopied == it.contentLength && MediaDownloads.marker(this@JianDownloadsActivity, it)?.startsWith("hls\n") == true)
                     }
             }.distinctUntilChanged()
             combine(queue, pendingRequests, searchState, renamingIds, unavailable) { downloads, pending, search, renaming, missing ->
                 val matches = downloadFilenameFilter(search.query)
-                val filtered = downloads.filter { matches(displayName(it.name)) && (search.type == 0 || category(it.name) == search.type) }
+                val filtered = downloads.filter { matches(displayName(it.name)) && (search.type == 0 || it.category == search.type) }
                 val counts = tabLabels.indices.map { i -> filtered.count { i == 0 || downloadStatusTab(it.status) == i } }
                 val ordered = when (search.sort) {
                     1 -> filtered.sortedBy { it.created }
@@ -624,7 +629,9 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         }
         val records = tasks.filter { it.status in REMOVABLE }
         if (records.isNotEmpty()) add(caption("移除记录", records.size)) {
-            confirm("移除记录", "移除 ${records.size} 条下载记录，保留文件。") { remove(records, false) }
+            val warning = if (records.any { it.status == Status.FAILED })
+                "\n失败任务的临时文件和视频分片将被清除，之后无法续传。" else ""
+            confirm("移除记录", "移除 ${records.size} 条下载记录？已完成的文件会保留。$warning") { remove(records, false) }
         }
         if (deletable.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 29) add(caption("删除文件", deletable.size)) {
             confirm("删除文件", "永久删除 ${deletable.size} 个已完成的文件及其下载记录？此操作无法撤销。无法核实归属的文件和记录将保留。") {
@@ -909,7 +916,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
             val name = displayName(row.name)
             val source = row.source?.let(::displayHost)
             val description = source?.let { getString(R.string.jian_downloads_name_with_source, name, it) }
-            val kind = category(row.name)
+            val kind = row.category
             val checked = row.id in selected
             holder.badge.setImageResource(when {
                 checked -> R.drawable.jian_download_checked
@@ -1060,7 +1067,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     private data class DownloadSearch(val active: Boolean = false, val query: String = "", val tab: Int = 0, val type: Int = 0, val sort: Int = 0)
 
     private data class DownloadRow(val id: String, val name: String?, val bytes: Long, val total: Long?, val status: Status,
-        val http: Boolean, val created: Long, val source: String?, val requested: RequestKind? = null, val renaming: Boolean = false,
+        val http: Boolean, val category: Int, val created: Long, val source: String?, val requested: RequestKind? = null, val renaming: Boolean = false,
         val failure: DownloadFailureReason? = null, val merging: Boolean = false, val missing: Boolean = false)
     private object ProgressChanged
 
