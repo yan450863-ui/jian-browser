@@ -93,7 +93,14 @@ internal class DownloadRecovery(
             }
         }
         val removedIds = if (action is DownloadAction.RemoveAllDownloadsAction) store.state.downloads.keys.toSet() else emptySet()
+        val previous = if (action is DownloadAction.UpdateDownloadAction) store.state.downloads[action.download.id] else null
         next(action)
+        // Byte counters and estimated totals do not affect the retained source or failure reason.
+        if (action is DownloadAction.UpdateDownloadAction && previous != null) {
+            val current = store.state.downloads[action.download.id]
+            if (current != null && current.status == previous.status && current.private == previous.private &&
+                current.url == previous.url && current.referrerUrl == previous.referrerUrl) return
+        }
         when (action) {
             is DownloadAction.AddDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)
             is DownloadAction.UpdateDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)

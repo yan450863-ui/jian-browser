@@ -25,6 +25,14 @@ class DownloadRetryTest {
         assertEquals(1200L, DownloadRetry.delayMs(DownloadIncompleteException(), 1, false, 50L, true))
     }
 
+    @Test fun prematureEofRetriesOnlyFromAVerifiedPublicCheckpoint() {
+        val error = java.io.EOFException()
+        assertEquals(1200L, DownloadRetry.delayMs(error, 1, false, 32L, true))
+        assertNull(DownloadRetry.delayMs(error, 1, false, 32L, false))
+        assertNull(DownloadRetry.delayMs(error, 1, true, 32L, true))
+        assertNull(DownloadRetry.delayMs(error, 1, false, 0L, true))
+    }
+
     @Test fun avoidPermanentOrStorageErrors() {
         for (status in listOf(401, 403, 404, 410, 416, 429)) {
             assertNull(DownloadRetry.delayMs(DownloadHttpException(status), 1, false, 0L, false))

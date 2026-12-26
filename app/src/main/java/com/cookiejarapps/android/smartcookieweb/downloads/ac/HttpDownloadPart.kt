@@ -34,7 +34,7 @@ internal class HttpDownloadPart(context: Context, private val download: Download
         } catch (_: IOException) { null }
     }
 
-    fun <T> exclusive(block: () -> T): T = synchronized(locks[(key.hashCode() and Int.MAX_VALUE) % locks.size], block)
+    fun <T> exclusive(block: () -> T): T = locks.exclusive(key, block)
 
     fun begin(checkpoint: HttpCheckpoint?) {
         if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
@@ -70,7 +70,7 @@ internal class HttpDownloadPart(context: Context, private val download: Download
         private const val PRIVATE_DIRECTORY = "jian-private-download-parts"
         private val idPattern = Regex("[a-fA-F0-9-]{36}")
         private val privateRun = UUID.randomUUID().toString()
-        private val locks = Array(64) { Any() }
+        private val locks = TransferLocks()
 
         fun clearPreviousPrivateParts(context: Context) {
             val previous = Regex("[a-fA-F0-9-]{73}\\.(?:part|resume(?:\\.bak|\\.new)?)")

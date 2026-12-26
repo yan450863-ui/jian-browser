@@ -91,9 +91,9 @@ internal class OfflineSiteBridge(
     }
 
     private suspend fun activeEntry(tab: TabSessionState, site: Site): OfflineLibrary.Entry? {
-        if (!site.online) return resolve(Route(site.packId, site.articleId))?.entry
+        if (!site.online) return currentEntry(Route(site.packId, site.articleId))
         val id = library.findByPageKey(tab.content.url, site.packId) ?: return null
-        return library.load(id)?.entry
+        return library.entry(id, site.packId)
     }
 
     /** Switch the actual selected engine session between the local copy and the live page.
@@ -137,7 +137,7 @@ internal class OfflineSiteBridge(
                 refresh = entry, current = { live(shown) })
             when (result) {
                 is OfflineCapture.Result.Saved -> {
-                    library.load(result.id)?.entry?.let {
+                    library.entry(result.id, site.packId)?.let {
                         live(shown)?.let { current -> bind(current, site.packId, it) }
                     }
                     notice(if (entry == null) "已保存本页" else "已更新本页离线副本")
@@ -170,8 +170,11 @@ internal class OfflineSiteBridge(
     suspend fun openPage(shown: TabSessionState, articleId: Long) {
         val tab = live(shown) ?: return
         val site = siteFor(tab) ?: return
-        if (pages(shown, false).none { it.id == articleId }) return
-        val entry = library.load(articleId)?.entry ?: return
+        val entry = library.entry(articleId, site.packId) ?: return
+        if (site.packId == null) {
+            val originUrl = if (site.online) tab.content.url else activeEntry(tab, site)?.url ?: return
+            if (!OfflinePackUrls.sameOrigin(originUrl, entry.url)) return
+        }
         val current = live(shown) ?: return
         bind(current, site.packId, entry)
         val target = if (site.online) entry.url else viewerUrl(extension, site.packId, articleId)
@@ -246,19 +249,17 @@ internal class OfflineSiteBridge(
                         return@launch
                     }
                     val response = when (data.optString("action")) {
-                        "read" -> {
-                            val result = read(senderRoute)
-                            resolve(senderRoute)?.entry?.let { entry ->
-                                matchingViewer(session, senderRoute)?.let { bind(it, senderRoute.packId, entry) }
-                            }
-                            result
+                        "read" -> read(senderRoute) { entry ->
+                            matchingViewer(session, senderRoute)?.let { bind(it, senderRoute.packId, entry) }
                         }
                         "follow" -> {
-                            val result = follow(senderRoute, data.optString("link"))
-                            resolve(senderRoute)?.entry?.let { entry ->
+                            val entry = currentEntry(senderRoute)
+                            if (entry == null) JSONObject().put("error", "当前网页不可用")
+                            else {
+                                val result = follow(senderRoute, entry, data.optString("link"))
                                 matchingViewer(session, senderRoute)?.let { bind(it, senderRoute.packId, entry) }
+                                result
                             }
-                            result
                         }
                         "position" -> position(senderRoute, data)
                         else -> JSONObject().put("error", "不支持的操作")
@@ -291,17 +292,13 @@ internal class OfflineSiteBridge(
         return Route(packId, articleId)
     }
 
-    private data class Resolved(val pack: OfflineLibrary.Pack?, val entry: OfflineLibrary.Entry?,
-        val pages: List<OfflineLibrary.Entry>)
+    private fun rootPage(pack: OfflineLibrary.Pack, pages: List<OfflineLibrary.Entry>) =
+        pages.firstOrNull { OfflinePackUrls.pageKey(it.url) == pack.rootUrl } ?: pages.firstOrNull()
 
-    private suspend fun resolve(route: Route): Resolved? {
-        val pack = route.packId?.let { library.pack(it) ?: return null }
-        val entries = if (pack != null) library.entries("", pack.id) else emptyList()
-        val entry = if (route.articleId != null) {
-            if (pack != null) entries.firstOrNull { it.id == route.articleId }
-            else library.load(route.articleId)?.entry
-        } else entries.firstOrNull { OfflinePackUrls.pageKey(it.url) == pack?.rootUrl } ?: entries.firstOrNull()
-        return Resolved(pack, entry, entries)
+    private suspend fun currentEntry(route: Route): OfflineLibrary.Entry? {
+        route.articleId?.let { return library.entry(it, route.packId) }
+        val pack = route.packId?.let { library.pack(it) } ?: return null
+        return rootPage(pack, library.entries("", pack.id))
     }
 
     private fun entryJson(entry: OfflineLibrary.Entry) = JSONObject()
@@ -309,15 +306,19 @@ internal class OfflineSiteBridge(
         .put("position", entry.position).put("revision", entry.revision.toString())
         .put("saved", entry.revision).put("directory", entry.packPath ?: "/")
 
-    private suspend fun read(route: Route): JSONObject {
-        val (pack, entry, pages) = resolve(route) ?: return JSONObject().put("error", "离线网站已移除")
-        val result = JSONObject().put("title", pack?.title ?: entry?.title ?: "离线网站")
-        if (pack != null) result.put("count", pack.count)
-        val article = entry?.let { library.load(it.id) }
+    private suspend fun read(route: Route, onRead: (OfflineLibrary.Entry) -> Unit): JSONObject {
+        val pack = route.packId?.let { library.pack(it) ?: return JSONObject().put("error", "离线网站已移除") }
+        val pages = if (pack == null) emptyList() else library.entries("", pack.id)
+        val id = route.articleId ?: pack?.let { rootPage(it, pages)?.id }
+        // Load exactly once, rechecking membership in the same query as the content read.
+        val article = id?.let { library.load(it, route.packId) }
+        val result = JSONObject().put("title", pack?.title ?: article?.entry?.title ?: "离线网站")
+        if (pack != null) result.put("count", pages.size)
         if (article != null) {
             try { library.recordVisit(route.packId, article.entry.id) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* history never blocks viewing */ }
+            onRead(article.entry)
             result.put("article", entryJson(article.entry).put("html", article.html))
             // Neighbours are drawn only from this pack, in collection order, never from global history.
             val index = pages.indexOfFirst { it.id == article.entry.id }
@@ -335,8 +336,7 @@ internal class OfflineSiteBridge(
         return result
     }
 
-    private suspend fun follow(route: Route, link: String): JSONObject {
-        val entry = resolve(route)?.entry ?: return JSONObject().put("error", "当前网页不可用")
+    private suspend fun follow(route: Route, entry: OfflineLibrary.Entry, link: String): JSONObject {
         val target = OfflinePackUrls.decodeOfflineLink(link)
             ?.takeIf { OfflinePackUrls.sameOrigin(entry.url, it) }
             ?: return JSONObject().put("error", "无效的站内链接")
@@ -348,7 +348,7 @@ internal class OfflineSiteBridge(
     private suspend fun position(route: Route, data: JSONObject): JSONObject {
         // An explicit page is already identified by the verified sender URL. Avoid reloading
         // a full article or its whole directory for each scroll. Check membership on write.
-        val id = route.articleId ?: resolve(route)?.entry?.id
+        val id = route.articleId ?: currentEntry(route)?.id
         val article = data.optString("articleId").toLongOrNull()
         val revision = data.optString("revision").toLongOrNull()
         val value = data.optInt("position", -1)

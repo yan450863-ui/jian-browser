@@ -158,8 +158,7 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
                 while (rows.moveToNext()) {
                     val row = Entry(rows.getLong(0), rows.getString(1), rows.getString(2), rows.getInt(3), rows.getLong(4),
                         if (rows.isNull(5)) null else OfflinePackUrls.directoryGroup(rows.getString(5)))
-                    val haystack = (row.title + " " + row.url).lowercase(Locale.ROOT)
-                    if (words.all(haystack::contains)) add(row)
+                    if (words.isEmpty() || words.all((row.title + " " + row.url).lowercase(Locale.ROOT)::contains)) add(row)
                 }
             }
         }
@@ -196,8 +195,7 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
             buildList {
                 while (rows.moveToNext()) {
                     val item = rows.pack()
-                    val text = (item.title + " " + item.rootUrl).lowercase(Locale.ROOT)
-                    if (words.all(text::contains)) add(item)
+                    if (words.isEmpty() || words.all((item.title + " " + item.rootUrl).lowercase(Locale.ROOT)::contains)) add(item)
                 }
             }
         }
@@ -284,12 +282,25 @@ internal class OfflineLibrary(context: Context) : SQLiteOpenHelper(context, "jia
         }
     }
 
-    suspend fun load(id: Long): Article? = withContext(readingIo) {
-        readableDatabase.rawQuery("SELECT id,url,title,html,saved,reading_position FROM article WHERE id = ?",
-            arrayOf(id.toString())).use { rows ->
-            if (rows.moveToFirst()) Article(Entry(rows.getLong(0), rows.getString(1), rows.getString(2), rows.getInt(5),
-                rows.getLong(4)), rows.getString(3))
-            else null
+    // Metadata lookups must not materialize the HTML or the embedded images.
+    private fun articleRow(id: Long, packId: Long?, includeBody: Boolean): android.database.Cursor {
+        val body = if (includeBody) ",html" else ""
+        val membership = if (packId == null) "" else
+            " AND EXISTS (SELECT 1 FROM offline_pack_page WHERE pack_id=? AND article_id=article.id)"
+        val args = if (packId == null) arrayOf(id.toString()) else arrayOf(id.toString(), packId.toString())
+        return readableDatabase.rawQuery(
+            "SELECT id,url,title,reading_position,saved$body FROM article WHERE id=?$membership", args)
+    }
+
+    private fun android.database.Cursor.metadata() = Entry(getLong(0), getString(1), getString(2), getInt(3), getLong(4))
+
+    suspend fun entry(id: Long, packId: Long? = null): Entry? = withContext(readingIo) {
+        articleRow(id, packId, includeBody = false).use { if (it.moveToFirst()) it.metadata() else null }
+    }
+
+    suspend fun load(id: Long, packId: Long? = null): Article? = withContext(readingIo) {
+        articleRow(id, packId, includeBody = true).use {
+            if (it.moveToFirst()) Article(it.metadata(), it.getString(5)) else null
         }
     }
 

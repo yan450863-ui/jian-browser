@@ -54,6 +54,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -76,6 +79,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     private val renamingIds = MutableStateFlow<Set<String>>(emptySet())
     private val searchState = MutableStateFlow(DownloadSearch())
     private val unavailable = MutableStateFlow<Set<String>>(emptySet())
+    private val showProgress = MutableStateFlow(false)
     private var scan: kotlinx.coroutines.Job? = null
     private var lastFiles: List<CompletedFile>? = null
     private lateinit var actionStrip: LinearLayout
@@ -141,11 +145,16 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         setContentView(root)
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-                while (true) {
-                    delay(1000)
-                    val manager = list.layoutManager as LinearLayoutManager
-                    for (i in manager.findFirstVisibleItemPosition()..manager.findLastVisibleItemPosition()) {
-                        if (rows.currentList.getOrNull(i)?.status == Status.DOWNLOADING) rows.notifyItemChanged(i, ProgressChanged)
+                showProgress.collectLatest { active ->
+                    if (!active) return@collectLatest
+                    while (true) {
+                        delay(1000)
+                        val manager = list.layoutManager as LinearLayoutManager
+                        for (i in manager.findFirstVisibleItemPosition()..manager.findLastVisibleItemPosition()) {
+                            if (rows.currentList.getOrNull(i)?.status == Status.DOWNLOADING) {
+                                rows.notifyItemChanged(i, ProgressChanged)
+                            }
+                        }
                     }
                 }
             }
@@ -490,9 +499,11 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 
     private data class CompletedFile(val id: String, val directory: String, val name: String?)
 
-    private fun checkFiles(tasks: Collection<DownloadState>, retry: String? = null) {
-        val files = tasks.filter { it.status == Status.COMPLETED && it.private == privateMode }
-            .map { CompletedFile(it.id, it.directoryPath, it.fileName) }
+    private fun completedFiles(tasks: Collection<DownloadState>) = tasks.mapNotNull {
+        if (it.status == Status.COMPLETED && it.private == privateMode) CompletedFile(it.id, it.directoryPath, it.fileName) else null
+    }
+
+    private fun checkFiles(files: List<CompletedFile>, retry: String? = null) {
         if (retry == null && lastFiles == files) return
         val previous = lastFiles
         lastFiles = files
@@ -516,41 +527,60 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         }
     }
 
+    private data class Queue(val rows: List<DownloadRow>, val files: List<CompletedFile>)
+    private data class Screen(val search: DownloadSearch, val counts: List<Int>, val downloads: List<DownloadRow>,
+                              val files: List<CompletedFile>)
+
+    // Build immutable rows on a worker. The main thread owns the file scan, views and adapter.
+    private fun queueFor(tasks: Collection<DownloadState>): Queue {
+        val downloads = tasks.filter { it.private == privateMode }
+        val sources = duplicateDownloadSources(downloads)
+        val failures = DownloadFailures.get(applicationContext)
+        val rows = downloads.sortedWith(compareByDescending<DownloadState> { it.createdTime }.thenBy { it.id })
+            .map { task ->
+                DownloadRow(task.id, task.fileName, task.currentBytesCopied, task.contentLength, task.status,
+                    task.isHttpTransfer(), category(task), created = task.createdTime, source = sources[task.id],
+                    failure = failures.reason(task),
+                    merging = task.status == Status.DOWNLOADING && task.contentLength != null &&
+                        task.currentBytesCopied == task.contentLength &&
+                        MediaDownloads.marker(applicationContext, task)?.startsWith("hls\n") == true)
+            }
+        return Queue(rows, completedFiles(downloads))
+    }
+
     override fun onStart() {
         super.onStart()
+        val unnamed = getString(R.string.jian_downloads_unnamed)
         scope = components.store.flowScoped(dispatcher = Dispatchers.Main) { flow ->
-            val queue = flow.map { it.downloads }.distinctUntilChanged().map { all ->
-                val downloads = all.values.filter { it.private == privateMode }
-                checkFiles(downloads)
-                val sources = duplicateDownloadSources(downloads)
-                downloads
-                    .sortedWith(compareByDescending<DownloadState> { it.createdTime }.thenBy { it.id })
-                    .map {
-                        DownloadRow(it.id, it.fileName, it.currentBytesCopied, it.contentLength, it.status,
-                            it.isHttpTransfer(), category(it), created = it.createdTime, source = sources[it.id], failure = DownloadFailures.get(this@JianDownloadsActivity).reason(it),
-                            merging = it.status == Status.DOWNLOADING && it.contentLength != null &&
-                                it.currentBytesCopied == it.contentLength && MediaDownloads.marker(this@JianDownloadsActivity, it)?.startsWith("hls\n") == true)
-                    }
-            }.distinctUntilChanged()
-            combine(queue, pendingRequests, searchState, renamingIds, unavailable) { downloads, pending, search, renaming, missing ->
+            val queue = flow.map { it.downloads }.distinctUntilChanged()
+                .flowOn(Dispatchers.Main.immediate).conflate()
+                .map { queueFor(it.values) }.distinctUntilChanged()
+            combine(queue, pendingRequests, searchState, renamingIds, unavailable) { data, pending, search, renaming, missing ->
                 val matches = downloadFilenameFilter(search.query)
-                val filtered = downloads.filter { matches(displayName(it.name)) && (search.type == 0 || it.category == search.type) }
-                val counts = tabLabels.indices.map { i -> filtered.count { i == 0 || downloadStatusTab(it.status) == i } }
-                val ordered = when (search.sort) {
-                    1 -> filtered.sortedBy { it.created }
-                    2 -> filtered.sortedBy { it.name.orEmpty().lowercase() }
-                    3 -> filtered.sortedByDescending { it.total }
-                    else -> filtered
+                val counts = IntArray(tabLabels.size)
+                val visible = data.rows.mapNotNull { row ->
+                    if (search.type != 0 && row.category != search.type) return@mapNotNull null
+                    if (!matches(row.name?.takeIf(String::isNotBlank) ?: unnamed)) return@mapNotNull null
+                    counts[0]++
+                    val statusTab = downloadStatusTab(row.status)
+                    if (statusTab > 0) counts[statusTab]++
+                    if (search.tab != 0 && statusTab != search.tab) return@mapNotNull null
+                    val request = pending[row.id]?.kind?.takeIf { it.accepts(row.status) }
+                    val isMissing = row.status == Status.COMPLETED && row.id in missing
+                    if (request == null && row.id !in renaming && !isMissing) row
+                    else row.copy(requested = request, renaming = row.id in renaming, missing = isMissing)
                 }
-                Triple(search, counts, ordered.filter { search.tab == 0 || downloadStatusTab(it.status) == search.tab }
-
-                    .map { row ->
-                        val request = pending[row.id]?.kind?.takeIf { it.accepts(row.status) }
-                        row.copy(requested = request, renaming = row.id in renaming,
-                            missing = row.status == Status.COMPLETED && row.id in missing)
-                    })
-            }.collect { (search, counts, downloads) ->
-
+                val ordered = when (search.sort) {
+                    1 -> visible.sortedBy { it.created }
+                    2 -> visible.sortedBy { it.name.orEmpty().lowercase() }
+                    3 -> visible.sortedByDescending { it.total }
+                    else -> visible
+                }
+                Screen(search, counts.toList(), ordered, data.files)
+            }.flowOn(Dispatchers.Default).conflate().collect { (search, counts, downloads, files) ->
+                if (search != searchState.value) return@collect
+                checkFiles(files)
+                showProgress.value = downloads.any { it.status == Status.DOWNLOADING }
                 val pending = pendingRequests.value
                 pendingRequests.value = pending.filter { (id, request) ->
                     currentDownload(id)?.status?.let(request.kind::accepts) == true
@@ -583,6 +613,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        showProgress.value = false
         scan?.cancel()
         scan = null
         lastFiles = null
@@ -610,7 +641,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
         val done = tasks.filter { it.status == Status.COMPLETED && it.id !in unavailable.value }
         val missing = tasks.singleOrNull()?.takeIf { it.id in unavailable.value }
         if (missing != null) add("重新检查文件") {
-            checkFiles(components.store.state.downloads.values, missing.id)
+            checkFiles(completedFiles(components.store.state.downloads.values), missing.id)
         }
         val deletable = done.filterNot { it.directoryPath.startsWith("content:") }
         if (ids.size == 1 && done.size == 1) {
@@ -1106,6 +1137,7 @@ internal class JianDownloadsActivity : AppCompatActivity() {
 private val downloadQueryWhitespace = Regex("[\\s\\p{Z}]+")
 
 internal fun downloadFilenameFilter(query: String): (String) -> Boolean {
+    if (query.isBlank()) return { true }
     val terms = query.split(downloadQueryWhitespace).filter(String::isNotEmpty)
     return { filename -> terms.all { filename.contains(it, ignoreCase = true) } }
 }

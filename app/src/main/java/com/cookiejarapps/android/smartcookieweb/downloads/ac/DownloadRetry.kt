@@ -3,6 +3,7 @@ package com.cookiejarapps.android.smartcookieweb.downloads.ac
 
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadHttpException
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadIncompleteException
+import java.io.EOFException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -21,7 +22,7 @@ internal object DownloadRetry {
         val temporary = when (error) {
             is DownloadHttpException -> error.status in setOf(408, 500, 502, 503, 504)
             is SocketTimeoutException, is SocketException, is UnknownHostException -> true
-            is DownloadIncompleteException -> bytes > 0 && resumable
+            is DownloadIncompleteException, is EOFException -> bytes > 0 && resumable
             else -> false
         }
         if (!temporary) return null

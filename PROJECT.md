@@ -1,9 +1,18 @@
 # 简浏览器开发记录
 
-- 项目版本：2.56/code81（本地候选版）
+- 项目版本：2.57/code82（本地候选版）
 - 最近实质修改日期：2026-12-26
 
-独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.56 候选版说明](RELEASE_NOTES_BROWSER_2.56.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
+独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
+
+## 2.57 本地候选版
+
+本机签名包位于 `本地安装包/jian-browser-2.57-code82-arm64.apk`，未安装到 Android 15 专用模拟器或 Redmi K70 Ultra，未推送、发布或覆盖安装。
+
+- 处理下载列表的后台行构建、活动进度刷新、完整任务锁和公共 HTTP 提前结束重试。下载恢复减少字节计数更新造成的重复索引写入。
+- 离线阅读的元数据查询不加载整篇 HTML，打开文章和站内链接时核对资料包归属，并减少一次读取中的重复数据库查询。
+- 3 个定向 Android 单测、8 个离线脚本检查、`assembleEcosystem` 和 `lintVitalEcosystem` 已通过。包大小、签名和校验值见[2.57 本地验收记录](docs/协作/简浏览器2.57-本地验收.md)。
+- 真实弱网续传、设备内存压力、系统立即结束进程后的离线进度，以及 K70 历史下载记录减少仍待设备验证。
 
 ## 2.56 本地候选版
 
