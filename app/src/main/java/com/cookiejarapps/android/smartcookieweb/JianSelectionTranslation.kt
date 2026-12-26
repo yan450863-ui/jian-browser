@@ -68,6 +68,7 @@ internal class JianSelectionTranslation(
         setOnClickListener { action() }
     }
 
+    private val privateMode = activity.isJianPrivateMode
     private var source = Source.GOOGLE
     private var page: WebView? = null
     private val result = label("", 19f).apply {
@@ -119,7 +120,7 @@ internal class JianSelectionTranslation(
             addView(retry)
         }, MATCH_PARENT, WRAP_CONTENT)
         dialog = MaterialAlertDialogBuilder(activity).setView(panel).create()
-        if (activity.isJianPrivateMode) dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (privateMode) dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         dialog.setOnDismissListener {
             stop()
             activity.lifecycle.removeObserver(this)
@@ -192,9 +193,13 @@ internal class JianSelectionTranslation(
         result.text = "正在用 ${next.label} 翻译…"
         val web = WebView(activity)
         page = web
+        if (privateMode) {
+            web.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        }
         web.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = !privateMode
             allowFileAccess = false
             allowContentAccess = false
             javaScriptCanOpenWindowsAutomatically = false
