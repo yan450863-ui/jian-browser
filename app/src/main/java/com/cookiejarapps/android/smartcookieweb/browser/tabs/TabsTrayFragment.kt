@@ -76,7 +76,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
     private var revealSelectedTab = false
     // A null offset reveals the selected row without forcing it to the top.
     private data class TrayPosition(val id: String, val offset: Int?, val atEnd: Boolean)
-    private var searchOrigin: TrayPosition? = null
+    private var returnPosition: TrayPosition? = null
     private var pendingOrigin: TrayPosition? = null
     private var resetSearchScroll = false
     private var searchStartedHalfExpanded = false
@@ -106,7 +106,14 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val initialPrivate = savedInstanceState?.getBoolean(PRIVATE_GROUP)
             ?: arguments?.getBoolean(PRIVATE_GROUP) ?: browser.isJianPrivateMode
         configuration = Configuration(if (initialPrivate) BrowserTabType.PRIVATE else BrowserTabType.NORMAL)
-        revealSelectedTab = savedInstanceState == null
+        // A layout-manager snapshot refers to the pre-inset height and possibly a different
+        // column count. Reuse the same anchor as search when Android recreates this sheet.
+        returnPosition = savedInstanceState?.getString(ROW_ID)?.let { id ->
+            val sameLayout = savedInstanceState.getBoolean(ROW_GRID) == UserPreferences(view.context).showTabsInGrid
+            TrayPosition(id, if (sameLayout) savedInstanceState.getInt(ROW_OFFSET) else 0,
+                savedInstanceState.getBoolean(AT_END))
+        }
+        revealSelectedTab = returnPosition == null
 
         fun createTab() {
             val createPrivate = privateGroup
@@ -160,10 +167,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
                             (current.tabsTray.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
                         }
                     }
-                } else if (revealSelectedTab || searchOrigin != null) {
-                    val origin = searchOrigin
-                    searchOrigin = null
+                } else if (revealSelectedTab || returnPosition != null) {
                     if (count > 0) {
+                        val origin = returnPosition
+                        returnPosition = null
                         val rows = tabsAdapter.currentList
                         val position = rows.indexOfFirst { it.selected }
                         revealSelectedTab = false
@@ -267,7 +274,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         if (changed) {
             JianFeedback.tick(binding.privateModeSwitch.root)
             clearCloseFeedback()
-            searchOrigin = null
+            returnPosition = null
             pendingOrigin = null
             orderDialog?.dismiss()
             tabActionDialog?.dismiss()
@@ -379,10 +386,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
         return maxOf(minimum, body + ui.tabsTray.paddingTop + ui.tabsTray.paddingBottom + feedbackHeight)
     }
 
-    private fun capturePosition(): TrayPosition? {
+    private fun capturePosition(stopScroll: Boolean = true): TrayPosition? {
         val tray = binding.tabsTray
         val manager = tray.layoutManager as? LinearLayoutManager ?: return null
-        tray.stopScroll()
+        if (stopScroll) tray.stopScroll()
         val position = manager.findFirstVisibleItemPosition()
         val item = manager.findViewByPosition(position) ?: return null
         val id = listAdapter?.currentList?.getOrNull(position)?.tab?.id ?: return null
@@ -432,7 +439,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val ui = binding
         if (ui.tabSearchRow.isVisible) return
         pendingOrigin = null
-        searchOrigin = capturePosition()
+        returnPosition = capturePosition()
         revealSelectedTab = false
         searchStartedHalfExpanded = expandSheetForInput()
         ui.tabActionRow.isVisible = false
@@ -463,7 +470,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         ui.tabSearchRow.isVisible = false
         ui.tabActionRow.isVisible = true
         resetSearchScroll = false
-        if (restoreSheetSize && searchOrigin == null) revealSelectedTab = true
+        if (restoreSheetSize && returnPosition == null) revealSelectedTab = true
         val query = ui.tabSearchInput.text
         if (query.isNullOrEmpty()) {
             listAdapter?.search("", getString(R.string.homepage_title))
@@ -950,6 +957,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         adapter.setManualOrder(preferences.manualTabOrder(privateGroup))
 
         val tray = binding.tabsTray
+        tray.isSaveEnabled = false
         tray.adapter = adapter
         (tray.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
         tray.addItemDecoration(ListTopFade(tray.context))
@@ -1025,7 +1033,19 @@ class TabsTrayFragment : BrowserBottomSheet() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (::configuration.isInitialized) outState.putBoolean(PRIVATE_GROUP, privateGroup)
+        if (!::configuration.isInitialized) return
+        outState.putBoolean(PRIVATE_GROUP, privateGroup)
+        val ui = _binding ?: return
+        if (privateGroup) return
+        val origin = returnPosition ?: pendingOrigin ?: if (!ui.tabSearchRow.isVisible) {
+            capturePosition(stopScroll = false)
+        } else null
+        if (origin != null) {
+            outState.putString(ROW_ID, origin.id)
+            outState.putInt(ROW_OFFSET, origin.offset ?: 0)
+            outState.putBoolean(ROW_GRID, listAdapter?.showsGrid == true)
+            outState.putBoolean(AT_END, origin.atEnd)
+        }
     }
 
     override fun onDestroyView() {
@@ -1037,7 +1057,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         tabActionDialog = null
         listAdapter?.onVisibleCountChanged = {}
         listAdapter = null
-        searchOrigin = null
+        returnPosition = null
         resetSearchScroll = false
         searchStartedHalfExpanded = false
         _binding = null
@@ -1047,6 +1067,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
 
     companion object {
         private const val PRIVATE_GROUP = "private_group"
+        private const val ROW_ID = "tray_row_id"
+        private const val ROW_OFFSET = "tray_row_offset"
+        private const val ROW_GRID = "tray_row_grid"
+        private const val AT_END = "tray_at_end"
 
         internal fun create(privateGroup: Boolean) = TabsTrayFragment().apply {
             arguments = Bundle().apply { putBoolean(PRIVATE_GROUP, privateGroup) }
