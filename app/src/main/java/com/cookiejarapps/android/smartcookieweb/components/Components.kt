@@ -214,7 +214,12 @@ open class Components(private val applicationContext: Context) {
 
     open val client: Client by lazy { browserCore.client }
 
-    val icons by lazy { BrowserIcons(applicationContext, client) }
+    private val iconCache = lazy { BrowserIcons(applicationContext, client) }
+    val icons by iconCache
+
+    internal fun trimIcons(level: Int) {
+        if (iconCache.isInitialized()) icons.onTrimMemory(level)
+    }
 
     // Storage
     private val lazyHistoryStorage = lazy { PlacesHistoryStorage(applicationContext) }

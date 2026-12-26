@@ -43,7 +43,7 @@ internal class BackgroundTabSleep(
 
     override fun onStop(owner: LifecycleOwner) {
         job?.cancel()
-        if (!enabled()) return
+        if (!enabled() || !TabSleepPolicy.hasSleepCandidates(store.state)) return
         job = scope.launch {
             delay(BACKGROUND_DELAY_MS)
             if (!enabled()) return@launch

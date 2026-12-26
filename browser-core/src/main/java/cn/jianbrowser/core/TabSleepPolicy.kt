@@ -12,6 +12,15 @@ object TabSleepPolicy {
     const val MAX_PER_BACKGROUND = 3
     private val protectedDownloads = setOf(Status.INITIATED, Status.DOWNLOADING, Status.PAUSED)
 
+    fun hasSleepCandidates(state: BrowserState): Boolean {
+        var background = 0
+        for (tab in state.tabs) {
+            if (tab.content.private || tab.id == state.selectedTabId || tab.engineState.engineSession == null) continue
+            if (++background > KEEP_RECENT) return true
+        }
+        return false
+    }
+
     fun candidates(state: BrowserState, now: Long, keepAliveIds: Set<String>): List<TabSessionState> {
         if (!state.restoreComplete || state.systemPermissionRequestInProgress) return emptyList()
         return state.tabs.asSequence()

@@ -78,14 +78,22 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
     private var attachmentKey: Pair<String, EngineSession>? = null
     private var attachmentToken = ""
     private var control: Port? = null
+    private var liveExtension: WebExtension? = null
     private data class LightTarget(val source: String, val expiresAt: Long, val pauseRequested: Boolean = false)
     private val lightTargets = mutableMapOf<Pair<String, String>, LightTarget>()
 
     private fun syncForeground() {
-        val selected = browserStore?.state?.selectedTab?.takeIf { appForeground && canOpen(it) }
-        val identity = selected?.engineState?.engineSession?.let { selected.id to it }
-        val target = selected?.engineState?.engineSession?.let { listOf(selected.id, it, selected.content.url, selected.content.loadRequest) }
-        if (scopeTab == target) return
+        val selected = if (appForeground) browserStore?.state?.selectedTab?.takeIf(::canOpen) else null
+        val session = selected?.engineState?.engineSession
+        val previous = scopeTab
+        if (selected == null && previous == null) return
+        if (selected != null && previous != null && previous[0] == selected.id &&
+            previous[1] === session && previous[2] == selected.content.url &&
+            previous[3] == selected.content.loadRequest) return
+        // Only this session is allowed to publish events. Background pages attach on selection.
+        if (session != null) liveExtension?.let { attach(it, session) }
+        val identity = session?.let { selected.id to it }
+        val target = session?.let { listOf(selected.id, it, selected.content.url, selected.content.loadRequest) }
         if (attachmentKey != identity) {
             attachmentKey = identity
             attachmentToken = identity?.let { UUID.randomUUID().toString() }.orEmpty()
@@ -157,6 +165,8 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
             { installed.complete(it) }, { installed.complete(null) })
         scope.launch {
             val extension = installed.await() ?: return@launch
+            liveExtension = extension
+            attachmentKey?.second?.let { attach(extension, it) }
             extension.registerBackgroundMessageHandler("jianSnifferControl", object : MessageHandler {
                 override fun onPortConnected(port: Port) {
                     scope.launch {
@@ -175,11 +185,7 @@ internal class MediaSniffer(private val scope: CoroutineScope, private val conte
                     scope.launch { if (control === port) control = null }
                 }
             })
-            store.flow().collect { state ->
-                syncForeground()
-                state.tabs.filter { !it.content.private && it.contextId == null }
-                    .mapNotNull { it.engineState.engineSession }.forEach { attach(extension, it) }
-            }
+            store.flow().collect { if (appForeground) syncForeground() }
         }
     }
 

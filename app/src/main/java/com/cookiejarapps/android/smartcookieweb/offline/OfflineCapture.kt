@@ -76,10 +76,10 @@ internal class OfflineCapture(private val scope: CoroutineScope, private val lib
                 siteChanges.value++
             } catch (e: kotlinx.coroutines.CancellationException) { siteReady.cancel(e); throw e }
             catch (_: Exception) { siteReady.complete(null) }
-            store.flow().map { state ->
-                state.tabs.filterNot { it.content.private }.mapNotNull { tab ->
+            store.flow().map { it.tabs }.distinctUntilChanged { previous, current -> previous === current }.map { tabs ->
+                tabs.asSequence().filterNot { it.content.private }.mapNotNull { tab ->
                     tab.engineState.engineSession?.let { it to (tab.contextId == null) }
-                }
+                }.toList()
             }.distinctUntilChanged().collect { sessions ->
                 sessions.forEach { (session, regular) -> attach(extension, session, regular) }
             }

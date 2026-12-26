@@ -32,6 +32,7 @@ class TabSleepPolicyTest {
 
     @Test fun aPriorSessionSnapshotWithoutALiveEngineIsNotACandidate() {
         val state = BrowserState(tabs = listOf(tab), restoreComplete = true)
+        assertFalse(TabSleepPolicy.hasSleepCandidates(state))
         assertTrue(TabSleepPolicy.candidates(state, TabSleepPolicy.MIN_IDLE_MS + 100L, emptySet()).isEmpty())
         assertFalse(TabSleepPolicy.maySleep(state, tab, TabSleepPolicy.MIN_IDLE_MS + 100L, emptySet()))
     }

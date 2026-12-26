@@ -50,10 +50,11 @@ class BrowserApp : Application() {
         components.engine.warmUp()
         components.offlineCapture.start(components.engine, components.store)
         components.passwordFill.start(components.engine, components.store)
-        components.mediaSniffer.start(components.engine, components.store)
         if (BuildConfig.JIAN_ECOSYSTEM) components.ecosystemPageRead.start(components.engine, components.store, components.spaces.ai.store)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                // A download service may start the process without a browser window.
+                components.mediaSniffer.start(components.engine, components.store)
                 components.mediaSniffer.setAppForeground(true)
             }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
@@ -119,7 +120,7 @@ class BrowserApp : Application() {
 
         runOnlyInMainProcess {
             com.cookiejarapps.android.smartcookieweb.history.HistoryImages.trimMemory(level)
-            components.icons.onTrimMemory(level)
+            components.trimIcons(level)
             components.store.dispatch(SystemAction.LowMemoryAction(level))
         }
     }
