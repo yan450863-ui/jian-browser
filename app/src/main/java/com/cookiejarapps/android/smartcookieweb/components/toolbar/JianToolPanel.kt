@@ -526,6 +526,7 @@ internal class JianToolPanel(
         if (snap.calculateDistanceToFinalSnap(layout, view)?.any { it != 0 } == true) return
         val position = recycler.getChildAdapterPosition(view)
         if (position !in pageItems.indices) return
+        if (position != currentPage) JianFeedback.tick(recycler)
         currentPage = position
         updatePageLabel()
     }
@@ -610,6 +611,7 @@ internal class JianToolPanel(
         if (moving && next in pageItems.indices) {
             clearTarget()
             pager?.scrollToPosition(next)
+            JianFeedback.tick(sheet)
             currentPage = next
             updatePageLabel()
         }

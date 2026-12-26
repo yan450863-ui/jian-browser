@@ -13,7 +13,7 @@ import kotlin.math.abs
 internal class MenuPageIndicator(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ink = context.getColor(R.color.jian_browser_focus)
-    private val rest = context.getColor(R.color.jian_browser_menu_divider)
+    private val rest = context.getColor(R.color.jian_browser_disabled)
     private val unit = resources.displayMetrics.density
     private var count = 0
     private var progress = 0f

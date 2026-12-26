@@ -95,7 +95,12 @@ internal object JianCompactFeatureBar {
                 contentDescription = action.label
                 // No tile background. Only the transient press feedback is shared with the main toolbar.
                 background = JianChromeStyle.background(context)
-                setOnClickListener { if (action.enabled) action.run() }
+                setOnClickListener {
+                    if (action.enabled) {
+                        if (action.accent) JianFeedback.tick(this)
+                        action.run()
+                    }
+                }
             }
             cell.addView(ImageView(context).apply {
                 setImageResource(action.icon); imageTintList = ColorStateList.valueOf(color)
