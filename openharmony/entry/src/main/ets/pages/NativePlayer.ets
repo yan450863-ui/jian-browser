@@ -1,6 +1,8 @@
 import { media } from '@kit.MediaKit';
 import { PiPWindow } from '@kit.ArkUI';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { readSelectedText } from '../model/Library';
+import { Caption, captionAt, readCaptions } from '../model/Captions';
 
 interface Track {
   index: number;
@@ -17,6 +19,11 @@ const SPEEDS: media.PlaybackSpeed[] = [
 const SPEED_LABELS: string[] = ['0.5×', '0.75×', '1×', '1.25×', '1.5×', '2×', '3×'];
 const AUDIO: number = media.MediaType.MEDIA_TYPE_AUD;
 const SUBTITLE: number = media.MediaType.MEDIA_TYPE_SUBTITLE;
+
+@Extend(Button)
+function playerStyle(selected: boolean) {
+  .fontSize(14).height(36).backgroundColor(selected ? '#29516B' : '#273643').fontColor(Color.White)
+}
 
 @Component
 export struct NativePlayer {
@@ -45,10 +52,14 @@ export struct NativePlayer {
   private previousSpeed: number = 2;
   private pip?: PiPWindow.PiPController;
   private startingPip: boolean = false;
+  private failedInPip: boolean = false;
+  private pipTimer: number = -1;
   private pipAvailable: boolean = false;
   private subtitleStart: number = -1;
   private subtitleEnd: number = -1;
   private subtitleText: string = '';
+  private localCues: Caption[] = [];
+  @State private localSubtitle: boolean = false;
 
   @State private state: media.AVPlayerState = 'idle';
   @State private duration: number = 0;
@@ -63,7 +74,7 @@ export struct NativePlayer {
   @State private quality: number[] = [];
   @State private bitrate: number = 0;
   @State private videoSize: number[] = [];
-  @State private pipActive: boolean = false;
+  @Link pipActive: boolean;
   @State private subtitle: string = '';
   @State private menu: string = '';
 
@@ -86,13 +97,22 @@ export struct NativePlayer {
     this.pip = undefined;
     this.av = undefined;
     this.file = undefined;
-    try { await pip?.stopPiP(); } catch {}
+    clearTimeout(this.pipTimer);
+    if (pip) {
+      try { pip.off('controlEvent'); pip.off('stateChange'); } catch {}
+      try { pip.stopPiP().catch(() => {}); } catch {}
+    }
     try { await av?.release(); } catch {}
     try { if (file) { await fs.close(file); } } catch {}
   }
 
   private fail(): void {
     if (!this.active) { return; }
+    if (this.pipActive) {
+      this.failedInPip = true;
+      this.stopPip();
+      return;
+    }
     const seconds = Math.floor(this.latestTime / 1000) || this.resumeAt;
     this.checkpoint(true);
     this.active = false;
@@ -137,9 +157,13 @@ export struct NativePlayer {
       this.resumeTarget = -1;
       this.latestTime = time;
       if (!this.seeking) { this.playedTime = time; }
+      this.refreshSubtitle();
     });
     av.on('videoSizeChange', (width: number, height: number) => {
-      if (this.active && width > 0 && height > 0) { this.videoSize = [width, height]; }
+      if (this.active && width > 0 && height > 0) {
+        this.videoSize = [width, height];
+        try { this.pip?.updateContentSize(width, height); } catch {}
+      }
     });
     av.on('trackChange', () => { this.readSelection(av); });
     av.on('availableBitrates', (values: number[]) => {
@@ -176,8 +200,7 @@ export struct NativePlayer {
         }
         await av.play();
       } else if (state === 'playing' || state === 'paused' || state === 'completed') {
-        this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
-          state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
+        this.syncPip();
         if (state === 'paused') { this.checkpoint(true); }
         if (state === 'completed') {
           this.playedTime = this.duration;
@@ -234,7 +257,11 @@ export struct NativePlayer {
         if (track?.type === SUBTITLE) { this.clearSubtitle(); }
         if (!this.selected.includes(index)) { await av.selectTrack(index); }
       }
-      if (index < 0) { this.clearSubtitle(); }
+      if (index < 0 || this.tracks.some((track: Track) => track.index === index && track.type === SUBTITLE)) {
+        this.localSubtitle = false;
+        if (index < 0) { this.clearSubtitle(); }
+        else { this.refreshSubtitle(); }
+      }
       await this.readSelection(av);
     } catch {
       if (this.active) { this.notice('系统无法切换此轨道'); }
@@ -244,8 +271,23 @@ export struct NativePlayer {
   }
 
   private refreshSubtitle(): void {
-    const text = this.latestTime >= this.subtitleStart && this.latestTime < this.subtitleEnd ? this.subtitleText : '';
+    const text = this.localSubtitle ? captionAt(this.localCues, this.latestTime) :
+      (this.latestTime >= this.subtitleStart && this.latestTime < this.subtitleEnd ? this.subtitleText : '');
     if (text !== this.subtitle) { this.subtitle = text; }
+  }
+
+  private async loadCaptions(): Promise<void> {
+    this.menu = '';
+    try {
+      const source = await readSelectedText(2);
+      if (!this.active || !source) { return; }
+      this.localCues = readCaptions(source);
+      this.localSubtitle = true;
+      this.refreshSubtitle();
+      this.notice('已载入 ' + this.localCues.length + ' 条字幕');
+    } catch {
+      if (this.active) { this.notice('请选择 2 MB 以内的 UTF-8 SRT 或 WebVTT 文件'); }
+    }
   }
 
   private clearSubtitle(): void {
@@ -255,16 +297,44 @@ export struct NativePlayer {
     this.subtitle = '';
   }
 
+  private syncPip(): void {
+    if (!this.pipActive) { return; }
+    try {
+      this.pip?.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
+        this.state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
+    } catch {}
+  }
+
+  private pipEnded(): void {
+    clearTimeout(this.pipTimer);
+    this.pipActive = false;
+    if (this.failedInPip) { this.fail(); }
+  }
+
+  private async stopPip(): Promise<void> {
+    const pip = this.pip;
+    if (!pip || !this.pipActive || this.startingPip) { return; }
+    // Some window managers accept stopPiP but leave the system window onscreen.
+    clearTimeout(this.pipTimer);
+    this.pipTimer = setTimeout(async () => {
+      if (!this.active || !this.pipActive) { return; }
+      let visible = true;
+      try { visible = await pip.isPiPActive(); } catch {}
+      if (!this.active || !this.pipActive) { return; }
+      if (!visible) { this.pipEnded(); }
+      else { this.notice('请点小窗的关闭或还原按钮'); }
+    }, 1200);
+    try { await pip.stopPiP(); } catch {}
+  }
+
   private async togglePip(): Promise<void> {
     if (!this.pipAvailable || !this.ready() || this.startingPip || !this.videoSize.length) { return; }
+    if (this.pipActive) { this.stopPip(); return; }
+    const ctx = this.getUIContext().getHostContext();
+    if (!ctx) { return; }
     this.startingPip = true;
+    this.pipActive = true;
     try {
-      if (this.pipActive && this.pip) {
-        await this.pip.stopPiP();
-        return;
-      }
-      const ctx = this.getUIContext().getHostContext();
-      if (!ctx) { return; }
       if (!this.pip) {
         const config: PiPWindow.PiPConfiguration = {
           context: ctx, componentController: this.controller, templateType: PiPWindow.PiPTemplateType.VIDEO_PLAY,
@@ -276,22 +346,23 @@ export struct NativePlayer {
         pip.on('stateChange', (state: PiPWindow.PiPState) => {
           if (!this.active) { return; }
           if (state === PiPWindow.PiPState.STARTED) {
-            this.pipActive = true;
-            pip.updatePiPControlStatus(PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE,
-              this.state === 'playing' ? PiPWindow.PiPControlStatus.PLAY : PiPWindow.PiPControlStatus.PAUSE);
+            this.syncPip();
           } else if (state === PiPWindow.PiPState.STOPPED || state === PiPWindow.PiPState.ERROR) {
-            this.pipActive = false;
+            this.pipEnded();
           }
         });
         pip.on('controlEvent', (event: PiPWindow.ControlEventParam) => {
-          if (this.active && event.controlType === PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE) { this.toggle(); }
+          if (this.active && event.controlType === PiPWindow.PiPControlType.VIDEO_PLAY_PAUSE &&
+            (event.status === undefined || (event.status === PiPWindow.PiPControlStatus.PLAY) !==
+            (this.state === 'playing'))) { this.toggle(); }
         });
       }
       await this.pip.startPiP();
     } catch {
-      if (this.active) { this.notice('系统无法启动画中画'); }
+      if (this.active) { this.pipEnded(); this.notice('系统无法启动画中画'); }
     } finally {
       this.startingPip = false;
+      if (this.active && this.failedInPip && this.pipActive) { this.stopPip(); }
     }
   }
 
@@ -358,8 +429,7 @@ export struct NativePlayer {
 
   @Builder
   Choice(label: string, selected: boolean, action: () => void) {
-    Button(label).fontSize(14).height(36).backgroundColor(selected ? '#29516B' : '#273643')
-      .fontColor(Color.White).onClick(action)
+    Button(label).playerStyle(selected).onClick(action)
   }
 
   private showMenu(name: string): void {
@@ -390,7 +460,9 @@ export struct NativePlayer {
               if (finger) { this.startHold(finger.localX < this.playerWidth / 2); }
             }).onActionEnd(() => this.endHold()).onActionCancel(() => this.endHold())
           ))
-        if (!this.ready()) {
+        if (this.pipActive) {
+          Text('正在画中画播放，点小窗可关闭或还原').fontSize(15).fontColor(Color.White).hitTestBehavior(HitTestMode.None)
+        } else if (!this.ready()) {
           Text('正在打开视频…').fontSize(15).fontColor(Color.White).hitTestBehavior(HitTestMode.None)
         }
         if (this.hint) {
@@ -407,7 +479,8 @@ export struct NativePlayer {
         .onAreaChange((_previous, area) => { this.playerWidth = Number(area.width); })
       if (this.ready()) {
         Row({ space: 8 }) {
-          this.Choice(this.state === 'playing' ? '暂停' : '播放', false, () => this.toggle())
+          Button(this.state === 'playing' ? '暂停' : (this.state === 'completed' ? '重播' : '播放'))
+            .playerStyle(false).onClick(() => this.toggle())
           Text(this.time(this.playedTime)).fontColor(Color.White).fontSize(13)
           if (this.duration > 0) {
             Slider({ min: 0, max: this.duration, value: this.playedTime, step: 100 }).layoutWeight(1)
@@ -420,7 +493,7 @@ export struct NativePlayer {
           } else {
             Blank()
           }
-          this.Choice(this.expanded ? '退出全屏' : '全屏', false, () => this.expand())
+          Button(this.expanded ? '退出全屏' : '全屏').playerStyle(false).onClick(() => this.expand())
         }.width('100%').padding({ left: 7, right: 7, top: 4 })
         if (this.menu) {
           Scroll() {
@@ -436,12 +509,21 @@ export struct NativePlayer {
                 }, (value: number) => value.toString())
               } else {
                 if (this.menu === '字幕') {
-                  this.Choice('关闭字幕', !this.tracks.some((track: Track) => track.type === SUBTITLE &&
+                  this.Choice('载入 SRT / VTT', false, () => { this.loadCaptions(); })
+                  if (this.localCues.length) {
+                    this.Choice('本地字幕', this.localSubtitle, () => {
+                      this.localSubtitle = true;
+                      this.menu = '';
+                      this.refreshSubtitle();
+                    })
+                  }
+                  this.Choice('关闭字幕', !this.localSubtitle && !this.tracks.some((track: Track) => track.type === SUBTITLE &&
                     this.selected.includes(track.index)), () => { this.selectTrack(-1); })
                 }
                 ForEach(this.tracks.filter((track: Track) => track.type === (this.menu === '音轨' ? AUDIO : SUBTITLE)),
                   (track: Track) => {
-                    this.Choice(track.label, this.selected.includes(track.index), () => { this.selectTrack(track.index); })
+                    this.Choice(track.label, (track.type !== SUBTITLE || !this.localSubtitle) &&
+                      this.selected.includes(track.index), () => { this.selectTrack(track.index); })
                   }, (track: Track) => track.index.toString())
               }
             }.padding({ left: 7, right: 7 })
@@ -452,22 +534,24 @@ export struct NativePlayer {
             if (this.tracks.filter((track: Track) => track.type === AUDIO).length > 1) {
               this.Choice('音轨', this.menu === '音轨', () => this.showMenu('音轨'))
             }
-            if (this.tracks.some((track: Track) => track.type === SUBTITLE)) {
-              this.Choice('字幕', this.menu === '字幕', () => this.showMenu('字幕'))
-            }
+            this.Choice('字幕', this.menu === '字幕' || this.localSubtitle, () => this.showMenu('字幕'))
             if (this.quality.length > 1) {
               this.Choice('画质', this.menu === '画质', () => this.showMenu('画质'))
             }
             if (this.pipAvailable && this.videoSize.length) {
-              this.Choice(this.pipActive ? '关闭画中画' : '画中画', this.pipActive, () => { this.togglePip(); })
+              Button(this.pipActive ? '关闭画中画' : '画中画').playerStyle(this.pipActive).onClick(() => { this.togglePip(); })
             }
-            this.Choice(SPEED_LABELS[this.rate], this.menu === '倍速', () => this.showMenu('倍速'))
-            this.Choice(this.muted ? '恢复声音' : '静音', this.muted, () => {
-              this.av?.setVolume(this.muted ? 1 : 0);
-              this.muted = !this.muted;
+            Button(SPEED_LABELS[this.rate]).playerStyle(this.menu === '倍速').onClick(() => this.showMenu('倍速'))
+            Button(this.muted ? '恢复声音' : '静音').playerStyle(this.muted).onClick(() => {
+              try {
+                this.av?.setVolume(this.muted ? 1 : 0);
+                this.muted = !this.muted;
+              } catch { this.notice('此视频无法调节音量'); }
             })
-            this.Choice(this.looping ? '取消循环' : '循环', this.looping, () => {
-              if (this.av) { this.av.loop = !this.looping; this.looping = !this.looping; }
+            Button(this.looping ? '取消循环' : '循环').playerStyle(this.looping).onClick(() => {
+              try {
+                if (this.av) { this.av.loop = !this.looping; this.looping = !this.looping; }
+              } catch { this.notice('此视频不支持循环'); }
             })
             if (this.scaleFactor > 1) {
               this.Choice('复原画面', false, () => { this.scaleFactor = 1; })

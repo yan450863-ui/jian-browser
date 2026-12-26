@@ -267,6 +267,7 @@ struct Index {
   private videoKey: string = '';
   private videoFrom: string = '';
   @State private videoExpanded: boolean = false;
+  @State private videoPip: boolean = false;
   @State private videoLegacy: boolean = false;
   private videoStart: number = 0;
   @State private fullscreen: boolean = false;
@@ -2041,6 +2042,7 @@ struct Index {
       this.videoStart = seconds;
       this.video = url;
       this.videoExpanded = false;
+      this.videoPip = false;
       this.videoLegacy = false;
       this.open('播放');
     };
@@ -2113,7 +2115,8 @@ struct Index {
     } else if (['关于与使用指南', '首页设置', '自定义搜索', '站点设置', '清除数据', '过滤规则'].includes(this.panel)) {
       this.open('设置');
     } else if (this.panel === '播放') {
-      if (this.videoExpanded) { this.videoExpanded = false; }
+      if (this.videoPip) { this.toast('请先点小窗的关闭或还原按钮'); }
+      else if (this.videoExpanded) { this.videoExpanded = false; }
       else { this.open(this.videoFrom); }
     } else if (this.panel) {
       this.open('');
@@ -3672,7 +3675,7 @@ struct Index {
           }.width('100%').backgroundColor(CARD).borderRadius(14)
         }
         Row() {
-          this.Item('关于与使用指南', '简浏览器 0.12.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
+          this.Item('关于与使用指南', '简浏览器 0.14.0  ·  OpenHarmony', () => this.open('关于与使用指南'))
         }.width('100%').backgroundColor(CARD).borderRadius(14)
       }.width('100%').padding({ bottom: 18 })
     }.width('100%').layoutWeight(1)
@@ -3768,12 +3771,13 @@ struct Index {
           this.Action('打开设置', () => this.open('设置'))
         } else {
           Image($r('app.media.app_icon')).width(62).height(62).borderRadius(16)
-          Text('简浏览器  0.12.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
+          Text('简浏览器  0.14.0').fontColor(INK).fontSize(21).fontWeight(FontWeight.Bold)
           Text('OpenHarmony  ·  ArkWeb').fontColor(MUTED).fontSize(14)
           Button('新手教程').height(40).backgroundColor(ACCENT).onClick(() => this.open('新手教程'))
           this.Hint('点地址栏左侧切换搜索引擎。长按标签数字新建标签，横滑工具栏切换。')
           this.Hint('键盘可用 Ctrl+L 定位地址栏，Ctrl+T 新建，Ctrl+W 关闭，Ctrl+Shift+T 恢复，Ctrl+Tab 切换。Ctrl+F 查找，Ctrl+B 打开书签，Ctrl+H 历史，Ctrl+J 下载。')
           this.Hint('长按菜单打开网页工具。可在当前页查找、阅读、保存离线副本或查找视频。')
+          this.Hint('播放时可在「字幕」载入 UTF-8 的 SRT 或 WebVTT 文件。音轨和画质按片源显示。点画中画小窗的关闭或还原按钮可回到播放器。')
           this.Hint('开始收集后，同一标签的同源页面会按站点保存。可拖动浮条，点「停止」结束收集。')
           this.Hint('无痕标签不会出现在恢复列表中。无痕模式无法隐藏网络连接。')
           this.Action('打开项目主页', () => this.newPage(this.current.incognito, 'https://github.com/yan450863-ui/jian-browser'))
@@ -3832,6 +3836,7 @@ struct Index {
             }).layoutWeight(1)
           } else {
             NativePlayer({ source: this.video, resumeAt: this.videoStart, recordId: this.videoKey,
+              pipActive: $videoPip,
               record: (key: string, seconds: number, duration: number) => this.playback.update(this.lib, key, seconds, duration),
               expanded: this.videoExpanded, expand: () => { this.videoExpanded = !this.videoExpanded; },
               notice: (message: string) => this.toast(message),
