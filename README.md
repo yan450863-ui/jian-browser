@@ -14,7 +14,7 @@
 
 简浏览器是一款独立维护的 Android 浏览器，使用 Mozilla GeckoView 渲染网页。地址栏、标签和网页工具都在屏幕底部，单手就能切换。安装后可独立使用，无需另装简应用。
 
-> **2.53 候选版**　包含 Redmi K Pad 平板布局适配，保留原页选词翻译、横屏七档倍速和离线资料搜索。正式签名安装包尚未发布。[查看更新说明](RELEASE_NOTES_BROWSER_2.53.md)
+> **2.53 正式版**　包含 Redmi K Pad 平板布局适配，保留原页选词翻译、横屏七档倍速和离线资料搜索。正式签名安装包尚未发布。[查看更新说明](RELEASE_NOTES_BROWSER_2.53.md)
 
 ## 从一篇游记到一段短片
 
@@ -103,3 +103,4 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。发布签名材料请保存在
 ## English
 
 **Jian Browser** is an independently maintained Android browser built on Mozilla GeckoView. Translate selected text in place, open web videos in a dedicated player, and save pages for offline reading. [Download the signed release for Android 8.0+ (ARM64)](https://github.com/yan450863-ui/jian-browser/releases/latest).
+
