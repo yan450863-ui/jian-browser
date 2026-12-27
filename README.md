@@ -8,7 +8,7 @@
 
 **简浏览器** 是一款适合单手操作的 Android 浏览器。地址栏、标签和常用工具都在屏幕底部。读到生词，长按就能看译文。遇到好文章，可以把正文和相关页面一起存进资料包，留到路上慢慢读。
 
-**[下载 2.53 正式版](https://github.com/yan450863-ui/jian-browser/releases/latest)**　适用于 Android 8.0 及以上的 ARM64 手机和平板，支持 Redmi K Pad 横竖屏布局。[更新说明](RELEASE_NOTES_BROWSER_2.53.md)
+**[下载 2.57 正式版](https://github.com/yan450863-ui/jian-browser/releases/latest)**　适用于 Android 8.0 及以上的 ARM64 手机和平板，支持 Redmi K Pad 横竖屏布局。[更新说明](RELEASE_NOTES_BROWSER_2.57.md)
 
 **[下载 OpenHarmony 0.15.2 预览版 HAP](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2)**　适用于接受 OpenHarmony SDK 测试签名的 API 23 及以上环境。已在 OpenHarmony 7.0 模拟器验证，华为 HarmonyOS 手机尚未验证。[安装与自动更新](openharmony/README.md)
 
@@ -32,7 +32,7 @@
 
 横屏时点右下角的倍速切换播放速度。双击画面中间暂停或继续，横滑调整进度，长按左侧快退，长按右侧临时加速。
 
-<sub>截图取自 Android 15 模拟器上的 2.57 候选版。图文和短片为演示内容，点击图片可查看大图。</sub>
+<sub>截图取自 Android 15 模拟器上的 2.57。图文和短片为演示内容，点击图片可查看大图。</sub>
 
 ## 快速上手
 
@@ -56,7 +56,7 @@
 
 ## 开发进度
 
-**[2.57 候选版](RELEASE_NOTES_BROWSER_2.57.md)** 已将下载列表的筛选和排序移到后台，调整了断点续传重试，并减少了打开离线文章时的重复读取。此版本尚未发布，应用内更新仍指向 2.53。
+**[2.57 正式版](RELEASE_NOTES_BROWSER_2.57.md)** 支持在后台筛选和排序下载任务，改进断点续传与离线阅读。导入书签或设置时，会先检查整份备份。
 
 [2.56 数据保护](RELEASE_NOTES_BROWSER_2.56.md) · [2.55 书签与设置](RELEASE_NOTES_BROWSER_2.55.md) · [2.54 界面改进](RELEASE_NOTES_BROWSER_2.54.md) · [开发记录](PROJECT.md)
 

@@ -1,22 +1,22 @@
 # 简浏览器开发记录
 
-- 项目版本：Android 2.57/code82（源码候选版），2.53/code78（正式版），OpenHarmony 0.15.2/code19（预览版）
+- 项目版本：Android 2.57/code82（正式版），OpenHarmony 0.15.2/code19（预览版）
 - 最近实质修改日期：2026-12-27
 
-独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 候选版说明](RELEASE_NOTES_BROWSER_2.57.md)，正式版更新清单仍为 [2.53/code78](updates/browser.json)。
+独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 正式版说明](RELEASE_NOTES_BROWSER_2.57.md)和[更新清单](updates/browser.json)。
 
 ## OpenHarmony 0.15.2
 
 [鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。0.15.2 接入 [GitHub 预览版](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2)和[独立更新清单](updates/openharmony.json)。原测试机已覆盖安装，运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。在「设置 → 关于与使用指南」检查更新。安装说明、签名和测试范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
 
-## 2.57 候选版
+## 2.57 正式版
 
-本机签名包位于 `本地安装包/jian-browser-2.57-code82-arm64.apk`，已在 Android 15 专用模拟器覆盖安装并冷启动。未安装到 Redmi K70 Ultra，未发布新 APK。GitHub 首页使用[新版封面](docs/brand/github-social-preview.png)和[2.57 界面截图](docs/screenshots/2.57/)，下载入口仍指向 2.53。
+[GitHub 正式版](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.57)提供 Android 8.0 及以上的 ARM64 安装包。可在「设置 → 关于 → 检查更新」升级。本机签名包位于 `本地安装包/jian-browser-2.57-code82-arm64.apk`，与发行附件内容相同。
 
-- 处理下载列表的后台行构建、活动进度刷新、完整任务锁和公共 HTTP 提前结束重试。下载恢复减少字节计数更新造成的重复索引写入。
-- 离线阅读的元数据查询不加载整篇 HTML，打开文章和站内链接时核对资料包归属，并减少一次读取中的重复数据库查询。
-- 3 个定向 Android 单测、8 个离线脚本检查、`assembleEcosystem` 和 `lintVitalEcosystem` 已通过。包大小、签名和校验值见[2.57 本地验收记录](docs/协作/简浏览器2.57-本地验收.md)。
-- 真实弱网续传、设备内存压力、系统立即结束进程后的离线进度，以及 K70 历史下载记录减少仍待设备验证。
+- 下载列表在后台筛选和排序。续传使用完整任务标识，公共 HTTP 响应提前结束时按断点状态决定是否重试。
+- 离线阅读按需加载正文并核对资料包。书签与设置恢复前先检查完整备份。
+- [正式版验收记录](docs/协作/简浏览器2.57-本地验收.md)包含签名、测试结果和完整 Lint 遗留项。平板模拟器从 2.53 直接覆盖升级成功，手机模拟器核对了标签数和下载记录。
+- Redmi K70 Ultra 历史下载记录减少的问题仍待真机核实。真实弱网续传、内存压力和系统立即结束进程后的离线进度也未覆盖。
 
 ## 2.56 本地候选版
 
