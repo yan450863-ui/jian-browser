@@ -82,7 +82,7 @@ class BrowserUpdateFeedTest {
         assertEquals(146838925L, feed.assetFor(listOf("x86_64"))?.size)
         assertEquals(hash.lowercase(), feed.assetFor(listOf("x86_64"))?.sha256)
         assertEquals(
-            "https://github.com/yan450863-ui/jian-app/releases/download/browser-v2.18/jian-browser-2.18-x86_64.apk",
+            "https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.18/jian-browser-2.18-x86_64.apk",
             feed.assetFor(listOf("x86_64", "arm64-v8a"))?.url,
         )
         assertNull(feed.assetFor(listOf("armeabi-v7a")))
@@ -101,12 +101,14 @@ class BrowserUpdateFeedTest {
     @Test fun arm64OnlyReleaseDoesNotOfferAnUnsupportedPackage() {
         val feed = BrowserUpdateFeed.parse(manifest.replace(",\"x86_64\":$asset", ""))
         assertNull(feed.assetFor(listOf("x86_64")))
-        assertEquals("https://github.com/yan450863-ui/jian-app/releases/download/browser-v2.18/jian-browser-2.18-arm64.apk",
+        assertEquals("https://github.com/yan450863-ui/jian-browser/releases/download/browser-v2.18/jian-browser-2.18-arm64.apk",
             feed.assetFor(listOf("arm64-v8a"))?.url)
     }
 
     @Test fun releasePageAlwaysBelongsToTheBrowserVersion() {
         val feed = BrowserUpdateFeed.parse(manifest)
-        assertEquals("https://github.com/yan450863-ui/jian-app/releases/tag/browser-v2.18", feed.releaseUrl)
+        assertEquals("https://raw.githubusercontent.com/yan450863-ui/jian-browser/main/updates/browser.json",
+            BrowserUpdateFeed.URL)
+        assertEquals("https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.18", feed.releaseUrl)
     }
 }
