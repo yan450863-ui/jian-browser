@@ -1,15 +1,15 @@
 # 简浏览器 OpenHarmony
 
-**[下载 0.15.2 预览版 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.2/jian-browser-openharmony-0.15.2.hap)**　[GitHub 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2) · [更新清单](../updates/openharmony.json)
+**[下载 0.15.3 预览版 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.3/jian-browser-openharmony-0.15.3.hap)**　[GitHub 发布说明](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.3) · [更新清单](../updates/openharmony.json)
 
-适用于 OpenHarmony API 23 及以上且接受 SDK 测试签名的环境。已在 OpenHarmony 7.0 模拟器上覆盖安装。华为 HarmonyOS 手机尚未验证。仅建议用作功能体验，请勿使用真实账号或敏感资料。
+适用于 OpenHarmony API 23 及以上且接受 SDK 测试签名的环境。0.15.2 已在 OpenHarmony 7.0 模拟器覆盖安装，0.15.3 沿用同一签名。华为 HarmonyOS 手机尚未验证。仅建议用作功能体验，请勿使用真实账号或敏感资料。
 
 ## 安装与检查更新
 
 连接测试设备后，在 HAP 所在目录执行以下命令。请先确认 `hdc list targets` 列出的是目标设备。
 
 ```sh
-hdc install -r jian-browser-openharmony-0.15.2.hap
+hdc install -r jian-browser-openharmony-0.15.3.hap
 hdc shell aa start -b cn.jianbrowser.openharmony -a EntryAbility
 ```
 
@@ -58,7 +58,7 @@ node node_modules/@ohos/hvigor/bin/hvigor.js --mode module -p product=default -p
 ## 发布新的预览版
 
 1. 同步提高 [app.json5](AppScope/app.json5) 的 `versionCode`、`versionName` 和各包的版本号。在构建命令的 `assembleHap` 前加 `-p buildMode=release`。使用 SDK 的 `hap-sign-tool.jar` 签名并验签。公开包使用不含设备 ID 的描述文件，调试描述文件只留在本地。
-2. 在本目录执行 `node tools/update-feed.mjs --write ../本地安装包/jian-browser-openharmony-0.15.2.hap`，将示例中的版本换成本次发布版本。用 `--check` 替换 `--write` 可核对文件大小、SHA-256、版本、地址和检查逻辑。
+2. 在本目录执行 `node tools/update-feed.mjs --write ../本地安装包/jian-browser-openharmony-0.15.3.hap`，将示例中的版本换成本次发布版本。用 `--check` 替换 `--write` 可核对文件大小、SHA-256、版本、地址和检查逻辑。
 3. 将签名后的 HAP 上传到本仓库的 `openharmony-v<版本号>` 预发布页，保留 Android 的 Latest 标记。确认附件可下载后，将[鸿蒙清单](../updates/openharmony.json)同步到 `main`。应用先读 [GitHub Raw](https://raw.githubusercontent.com/yan450863-ui/jian-browser/main/updates/openharmony.json)，若失败则请求同一文件的 GitHub Contents API。每次只读取版本清单，依据 `versionCode` 判断是否有新版。
 
 这台测试机的 HDC 常规文件传输曾超时。本机部署脚本通过 HDC shell 将调试包按 12,000 字节分块传至 `/data/local/tmp/`，核对两端 SHA-256 一致后用 `bm install -r -p` 覆盖安装。后续如遇超时，先查 `bm dump -n cn.jianbrowser.openharmony` 的安装状态与更新时间，避免重复提交。
