@@ -1,13 +1,18 @@
 # 简浏览器 · OpenHarmony
 
-- 项目版本：0.15.2/code19（OpenHarmony 预览版）
-- 最近实质修改日期：2026-12-27
+- 项目版本：0.15.3/code20（OpenHarmony 预览版）
+- 最近实质修改日期：2026-12-28
 
 简浏览器鸿蒙版使用 ArkTS 和 ArkWeb，提供在线浏览、书签和历史、离线资料、视频资源及下载管理。0.15.2 增加了 GitHub 自动检查更新和手动检查入口。
 
+## 0.15.3 GitHub 预览版
+
+- [发布页](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.3) · [下载 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.3/jian-browser-openharmony-0.15.3.hap) · [更新清单](../updates/openharmony.json)。本版 HAP 采用 OpenHarmony SDK 测试签名。
+- 预览包共 1,419,537 字节，SHA-256 为 627987307ddb559f8e60bb8905f08a215f81bfe98708188325157eb32189fa02。网页账号填充沿用 ArkWeb 的系统自动填充。
+
 ## 0.15.2 GitHub 预览版
 
-- [发布页](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2) · [下载 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.2/jian-browser-openharmony-0.15.2.hap) · [更新清单](../updates/openharmony.json)。包名为 `cn.jianbrowser.openharmony`，入口为 `EntryAbility`。构建方式、发布步骤和使用限制见 [README.md](README.md)。
+- [发布页](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2) · [下载 HAP](https://github.com/yan450863-ui/jian-browser/releases/download/openharmony-v0.15.2/jian-browser-openharmony-0.15.2.hap)。包名为 `cn.jianbrowser.openharmony`，入口为 `EntryAbility`。构建方式、发布步骤和使用限制见 [README.md](README.md)。
 - 预览包共 1,419,536 字节，SHA-256 为 `29c25cd7ef9c5adcfe4e9be04d5e2f749861f7fc9847262a72d200100c792495`。采用 OpenHarmony SDK 测试签名，未绑定测试机标识。兼容性验证仅覆盖 OpenHarmony 7.0 模拟器。
 - 普通模式下，每次成功检查后间隔 24 小时再查。通过「菜单 → 设置 → 关于与使用指南」可关闭自动检查、手动重试或打开发布页。应用使用 `main/updates/openharmony.json`，只提示更高的 `versionCode`。下载和安装由用户操作。
 

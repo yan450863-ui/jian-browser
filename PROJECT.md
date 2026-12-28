@@ -1,13 +1,33 @@
 # 简浏览器开发记录
 
-- 项目版本：Android 2.57/code82（正式版），OpenHarmony 0.15.2/code19（预览版）
-- 最近实质修改日期：2026-12-27
+- 项目版本：Android 2.61/code86（正式版），OpenHarmony 0.15.3/code20（预览版）
+- 最近实质修改日期：2026-12-28
 
-独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.57 正式版说明](RELEASE_NOTES_BROWSER_2.57.md)和[更新清单](updates/browser.json)。
+独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.61 正式版说明](RELEASE_NOTES_BROWSER_2.61.md)和[更新清单](updates/browser.json)。
 
-## OpenHarmony 0.15.2
+## 2.61 正式版
 
-[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。0.15.2 接入 [GitHub 预览版](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.2)和[独立更新清单](updates/openharmony.json)。原测试机已覆盖安装，运行时双击 [启动.cmd](openharmony/启动.cmd) 打开。在「设置 → 关于与使用指南」检查更新。安装说明、签名和测试范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
+[GitHub 正式版](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.61)和 [AtomGit 正式版](https://atomgit.com/yan450863-ui/jian-browser-releases/releases/browser-v2.61)提供相同的签名 APK。已安装 2.61 候选包的用户可继续使用。
+
+账号卡标题只显示网站域名。GeckoView 识别登录表单并发出选择请求。选中账号后，在设备验证前记录表单，验证后核对标签页与 HTTPS 来源并读取已选账号，填入前复核输入框。定向脚本 25 项通过。签名候选已保留数据覆盖安装至 K70，用户在原邮箱登录页确认标题正确，完成设备验证后邮箱和密码均已填入。
+
+## 2.60 本地候选
+
+已保留数据覆盖安装至 K70。用户确认原邮箱页可弹出 GeckoView 账号卡，设备验证返回后提示「表单已变化」。
+
+## 2.59 本地候选
+
+2.59/code84 签名包已保留数据覆盖安装至 K70。触屏点按可触发符合条件的登录表单检查，密码填充脚本 25 项用例通过。书签图标可从已访问页面保存，也可在书签列表获取并落盘。真机邮箱框仍只弹键盘，键盘打开时未看到浏览器底栏，恢复底栏和书签图标持久化待复测。云端 DSH 的连接异常仍待复现。
+
+## 2.58 本地候选
+
+Android 签名候选已保留数据覆盖安装至 K70。在手机上打开简浏览器可直接试用。密码填充扩展 1.0.3 支持未声明原生提交的脚本登录表单，18 项密码填充测试通过。网页键盘弹出时缩小网页显示区域，暂时隐藏底栏，收起键盘后恢复底栏。邮箱页的账号选择和键盘布局待真机核对。
+
+已用 K70 上的云端 DSH 标签对照测试 2.57 与 2.58，短时切后台后返回均未出现连接异常。连接异常原因待复现后查明。
+
+## OpenHarmony 0.15.3
+
+[鸿蒙子项目](openharmony/README.md) 使用 ArkTS 和 ArkWeb。0.15.3 已发布 [GitHub 预览版](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.3)和[独立更新清单](updates/openharmony.json)。本地试用可双击 [启动.cmd](openharmony/启动.cmd) 打开。在「设置 → 关于与使用指南」检查更新。安装说明、签名和测试范围见[鸿蒙开发记录](openharmony/PROJECT.md)。
 
 ## 2.57 正式版
 
