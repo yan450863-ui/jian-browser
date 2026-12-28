@@ -711,6 +711,17 @@ class JianBrowserChrome(
                 refreshContextualBar()
             }
         }
+        if (!isHomePage && sessionId == null) {
+            scope?.launch {
+                store.flow().map { state ->
+                    state.findCustomTabOrSelectedTab(sessionId)?.content?.let { content ->
+                        if (content.private || content.loading) null else content.icon?.let { content.url to it }
+                    }
+                }.distinctUntilChanged().collect { page ->
+                    page?.let { (url, icon) -> saveBookmarkIcon(url, icon) }
+                }
+            }
+        }
         scope?.let { video?.start(it); offlineSiteToolbar.start(it) }
         scope?.launch { context.components.offlineCapture.siteState.collect { refreshAdvanced() } }
         video?.let { controller ->
@@ -1421,6 +1432,13 @@ class JianBrowserChrome(
         (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
     }
 
+    private suspend fun saveBookmarkIcon(url: String, icon: android.graphics.Bitmap) {
+        val favicon = BookmarkLibrary.iconUrl(url) ?: return
+        if (!BookmarkManager.getInstance(context).isBookmarked(url)) return
+        val token = BookmarkLibrary.generation
+        withContext(Dispatchers.IO) { BookmarkLibrary.saveIcon(context, favicon, icon, token) }
+    }
+
     private var previewKey: Pair<String,String>? = null
     private fun schedulePreview(force: Boolean = false) {
         val engine = pageEngineView ?: return
@@ -1445,11 +1463,8 @@ class JianBrowserChrome(
             kotlinx.coroutines.delay(if (force) 120L else 850L)
             if (!visible()) return@launch
             val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
-            val icon = currentSession?.content?.icon
-            if (bookmarked && icon != null) {
-                BookmarkLibrary.iconUrl(url)?.let { favicon ->
-                    withContext(Dispatchers.IO) { BookmarkLibrary.saveIcon(context, favicon, icon, token) }
-                }
+            if (force && bookmarked) {
+                currentSession?.content?.icon?.let { saveBookmarkIcon(url, it) }
                 if (!visible()) return@launch
             }
             val bitmap = awaitPreviewBitmap { complete -> engine.captureThumbnail(complete) } ?: return@launch

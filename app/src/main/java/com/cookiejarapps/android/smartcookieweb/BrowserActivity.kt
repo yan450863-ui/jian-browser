@@ -59,6 +59,8 @@ import com.cookiejarapps.android.smartcookieweb.support.GithubSupportReminder
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -282,6 +284,8 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     private var originalContext: Context? = null
 
     private var lastToolbarPosition: Int = 0
+    private val _keyboardOverlapsContent = MutableStateFlow(false)
+    internal val keyboardOverlapsContent = _keyboardOverlapsContent.asStateFlow()
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -352,14 +356,15 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
 
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
             val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars()
-                        or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val keyboardBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            _keyboardOverlapsContent.value = keyboardBottom > bars.bottom
             v.updatePadding(
                 left = bars.left,
                 top = bars.top,
                 right = bars.right,
-                bottom = bars.bottom,
+                bottom = maxOf(bars.bottom, keyboardBottom),
             )
             val insetsController = WindowCompat.getInsetsController(window, v)
             insetsController.isAppearanceLightStatusBars = !isAppInDarkTheme()

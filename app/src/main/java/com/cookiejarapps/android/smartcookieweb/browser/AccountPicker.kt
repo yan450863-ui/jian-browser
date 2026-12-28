@@ -28,77 +28,102 @@ import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.components.Components
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import mozilla.components.browser.state.selector.selectedTab
-import mozilla.components.browser.state.state.TabSessionState
+import kotlinx.coroutines.withTimeoutOrNull
 import mozilla.components.lib.state.ext.flow
-import kotlin.math.roundToInt
 
 /** Shows the saved accounts for the focused login field and fills after device verification. */
 internal class AccountPicker(private val fragment: Fragment) {
-    private var afterUnlock: (() -> Unit)? = null
+    private var unlocking: JianPasswords.FillOffer? = null
+    private var afterUnlock: ((Boolean) -> Unit)? = null
     private val unlock = fragment.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val action = afterUnlock
         afterUnlock = null
-        if (it.resultCode == Activity.RESULT_OK) action?.invoke()
+        action?.invoke(it.resultCode == Activity.RESULT_OK)
     }
 
     fun bind(app: Components) {
         val owner = fragment.viewLifecycleOwner
         val context = fragment.requireContext()
-        val store = app.store
-        val service = app.passwordFill
+        val passwords = app.passwords
         owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                service.clicks.collectLatest { click ->
-                    val page = store.state.selectedTab ?: return@collectLatest
-                    val site = passwordFillSite(page) ?: return@collectLatest
-                    fun current(): TabSessionState? = store.state.selectedTab?.takeIf {
-                        it.id == page.id && it.engineState.engineSession === click.port.engineSession &&
-                            it.content.loadRequest == page.content.loadRequest && it.content.url == click.url &&
-                            passwordFillSite(it) == site && service.latest === click
-                    }
-                    if (current() == null || afterUnlock != null ||
-                        !fragment.requireActivity().hasWindowFocus()) return@collectLatest
-                    val rows = passwordResult { app.passwords.accountsForSite(site) }
-                    if (current() == null || !fragment.requireActivity().hasWindowFocus()) return@collectLatest
-                    if (rows == null) {
-                        Toast.makeText(context, R.string.jian_password_read_failed, Toast.LENGTH_SHORT).show()
+                passwords.fillOffer.collectLatest { offer ->
+                    if (offer == null || unlocking === offer) return@collectLatest
+                    if (!offer.isCurrent() || unlocking != null || !fragment.requireActivity().hasWindowFocus()) {
+                        passwords.finishFill(offer)
                         return@collectLatest
                     }
-                    if (rows.isEmpty()) return@collectLatest
 
-                    val dialog = createPicker(context, site, rows) { index ->
-                        if (current() == null) return@createPicker
+                    val dialog = createPicker(context, offer.site, offer.accounts) { index ->
+                        if (unlocking != null || !offer.isCurrent() || passwords.fillOffer.value !== offer) return@createPicker
                         val lock = context.getSystemService(KeyguardManager::class.java)
-                        val intent = lock?.takeIf { it.isDeviceSecure }
-                            ?.createConfirmDeviceCredentialIntent(context.getString(R.string.jian_password_unlock_fill), site)
+                        val intent = lock?.takeIf { it.isDeviceSecure }?.createConfirmDeviceCredentialIntent(
+                            context.getString(R.string.jian_password_unlock_fill), offer.site,
+                        )
                         if (intent == null) {
                             Toast.makeText(context, R.string.jian_password_lock_required, Toast.LENGTH_SHORT).show()
                             return@createPicker
                         }
-                        afterUnlock = {
-                            owner.lifecycleScope.launch {
-                                owner.withResumed { }
-                                if (current() == null || passwordResult {
-                                        service.fill(page, rows[index].id, click, ::current)
-                                    } != JianPasswordFill.Result.FILLED) {
-                                    Toast.makeText(context, R.string.jian_password_retry_fill, Toast.LENGTH_SHORT).show()
+                        unlocking = offer
+                        val account = offer.accounts[index]
+                        owner.lifecycleScope.launch selection@{
+                            fun finish() {
+                                unlocking = null
+                                passwords.finishFill(offer)
+                            }
+                            fun retry() {
+                                Toast.makeText(context, R.string.jian_password_retry_fill, Toast.LENGTH_SHORT).show()
+                            }
+                            var launched = false
+                            try {
+                                val form = app.passwordFill.prepareForm(offer.page) {
+                                    passwords.fillOffer.value === offer && offer.isCurrent()
+                                }
+                                if (form == null || !fragment.requireActivity().hasWindowFocus()) {
+                                    retry()
+                                    return@selection
+                                }
+                                afterUnlock = { verified ->
+                                    owner.lifecycleScope.launch result@{
+                                        try {
+                                            if (!verified) return@result
+                                            val focused = withTimeoutOrNull(1_000) {
+                                                owner.withResumed { }
+                                                while (!fragment.requireActivity().hasWindowFocus() && offer.isCurrent()) delay(40)
+                                                true
+                                            } == true
+                                            val login = if (focused && offer.isCurrent()) passwordResult {
+                                                passwords.accountForFill(account, offer.site)
+                                            } else null
+                                            val filled = login != null && app.passwordFill.fill(form, login) {
+                                                owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                                    fragment.requireActivity().hasWindowFocus() && offer.isCurrent()
+                                            }
+                                            if (!filled) retry()
+                                        } finally {
+                                            finish()
+                                        }
+                                    }
+                                }
+                                unlock.launch(intent)
+                                launched = true
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                Toast.makeText(context, R.string.jian_password_lock_unavailable, Toast.LENGTH_SHORT).show()
+                            } finally {
+                                if (!launched) {
+                                    afterUnlock = null
+                                    finish()
                                 }
                             }
                         }
-                        try {
-                            unlock.launch(intent)
-                        } catch (_: android.content.ActivityNotFoundException) {
-                            afterUnlock = null
-                            Toast.makeText(context, R.string.jian_password_lock_unavailable, Toast.LENGTH_SHORT).show()
-                        }
                     }
-                    if (!positionPicker(dialog, click)) return@collectLatest
+                    positionPicker(dialog)
                     coroutineScope {
                         val monitor = launch {
-                            store.flow(owner).collect { if (current() == null) dialog.dismiss() }
+                            app.store.flow(owner).collect { if (!offer.isCurrent()) dialog.dismiss() }
                         }
                         dialog.setOnDismissListener { monitor.cancel() }
                         try {
@@ -106,6 +131,7 @@ internal class AccountPicker(private val fragment: Fragment) {
                             monitor.join()
                         } finally {
                             dialog.dismiss()
+                            if (unlocking !== offer) passwords.finishFill(offer)
                         }
                     }
                 }
@@ -136,15 +162,10 @@ internal class AccountPicker(private val fragment: Fragment) {
                 setStroke(dp(1), context.getColor(R.color.jian_browser_menu_divider))
             }
             addView(label(14f, R.color.jian_browser_ink).apply {
-                setText(R.string.jian_password_accounts)
-                if (rows.size > 1) text = context.getString(R.string.jian_saved_account_count, rows.size)
-                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                setPadding(dp(10), dp(4), dp(10), 0)
-            })
-            addView(label(12f, R.color.jian_browser_muted).apply {
                 text = site.removePrefix("https://")
                 ellipsize = TextUtils.TruncateAt.MIDDLE
-                setPadding(dp(10), 0, dp(10), dp(4))
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
             })
         }
         val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -161,8 +182,8 @@ internal class AccountPicker(private val fragment: Fragment) {
                 background = JianChromeStyle.background(context, 10)
                 setOnClickListener {
                     JianFeedback.tick(this)
-                    dialog.dismiss()
                     onSelected(index)
+                    dialog.dismiss()
                 }
                 addView(android.widget.ImageView(context).apply {
                     setImageResource(R.drawable.ic_baseline_lock)
@@ -200,43 +221,23 @@ internal class AccountPicker(private val fragment: Fragment) {
         return dialog
     }
 
-    private fun positionPicker(dialog: Dialog, click: JianPasswordFill.Click): Boolean {
-        val window = dialog.window ?: return false
-        val engine = fragment.view?.findViewById<View>(R.id.engineView) ?: return false
-        fun dp(value: Int) = JianChromeStyle.dp(engine.context, value)
-        val frame = Rect().also(engine::getWindowVisibleDisplayFrame)
-        val location = IntArray(2).also(engine::getLocationOnScreen)
-        val bounds = Rect(location[0], location[1], location[0] + engine.width, location[1] + engine.height)
-        if (!bounds.intersect(frame)) return false
-        val gap = dp(8)
-        bounds.inset(gap, gap)
-        if (bounds.isEmpty) return false
-
-        // The page reports CSS pixels relative to the visual viewport, including pinch zoom.
-        val scale = click.scale.takeIf { it.isFinite() && it > 0f } ?: engine.resources.displayMetrics.density
-        fun px(value: Float, limit: Int) = (value * scale).takeIf { it.isFinite() }
-            ?.roundToInt()?.coerceIn(0, limit) ?: 0
-        val fieldLeft = location[0] + px(click.x, engine.width)
-        val fieldTop = location[1] + px(click.y, engine.height)
-        val fieldBottom = location[1] + px(click.bottom, engine.height)
-        val above = (fieldTop - gap - bounds.top).coerceAtLeast(0)
-        val below = (bounds.bottom - fieldBottom - gap).coerceAtLeast(0)
-        val width = minOf(dp(if (engine.resources.configuration.fontScale > 1.1f) 340 else 302), bounds.width())
-        val maxHeight = minOf(dp(if (engine.resources.configuration.fontScale > 1.1f) 320 else 264), bounds.height())
-        val content = dialog.findViewById<View>(android.R.id.content) ?: return false
-        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
-        val desired = content.measuredHeight
-        val showAbove = above >= desired || (below < desired && above >= below)
-        val room = if (showAbove) above else below
-        val height = minOf(desired, maxOf(room, dp(112)), maxHeight)
-        val top = if (showAbove) fieldTop - gap - height else fieldBottom + gap
-        window.setLayout(width, height)
-        window.setGravity(Gravity.TOP or Gravity.LEFT)
-        window.attributes = window.attributes.apply {
-            x = fieldLeft.coerceIn(bounds.left, bounds.right - width) - frame.left
-            y = top.coerceIn(bounds.top, bounds.bottom - height) - frame.top
+    private fun positionPicker(dialog: Dialog) {
+        val window = dialog.window ?: return
+        val view = fragment.requireView()
+        val frame = Rect().also(view::getWindowVisibleDisplayFrame)
+        fun dp(value: Int) = JianChromeStyle.dp(view.context, value)
+        val top = maxOf(dp(12), frame.height() / 5)
+        if (frame.width() > 0 && frame.height() > top) {
+            val width = minOf(dp(340), frame.width())
+            val height = minOf(dp(264), frame.height() - top)
+            val content = dialog.findViewById<View>(android.R.id.content)
+            content?.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST))
+            window.setLayout(width, content?.measuredHeight?.takeIf { it > 0 } ?: height)
         }
-        return true
+        window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        window.attributes = window.attributes.apply { y = top }
+        // Keep the login field and its native autocomplete request focused.
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     }
 }

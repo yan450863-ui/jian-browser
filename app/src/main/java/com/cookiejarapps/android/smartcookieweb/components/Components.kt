@@ -35,6 +35,7 @@ import com.cookiejarapps.android.smartcookieweb.offline.OfflinePackCollector
 import mozilla.components.browser.icons.BrowserIcons
 import mozilla.components.browser.state.action.SearchAction
 import mozilla.components.browser.state.engine.middleware.TranslationsMiddleware
+import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.SearchState
 import mozilla.components.browser.state.store.BrowserStore
@@ -113,7 +114,7 @@ private class LocaleLocationService : LocationService {
 open class Components(private val applicationContext: Context) {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val passwords by lazy { JianPasswords(applicationContext, applicationScope) }
-    internal val passwordFill by lazy { JianPasswordFill(applicationScope, passwords) }
+    internal val passwordFill by lazy { JianPasswordFill(applicationScope) }
     internal val spaces: BrowseSpaces by lazy {
         BrowseSpaces(applicationContext, runtime, engine, engineSettings, applicationScope, ecosystemPageRead)
     }
@@ -192,6 +193,7 @@ open class Components(private val applicationContext: Context) {
                 )
             },
             engineSettings = { engineSettings },
+            loginStorageDelegate = passwords.autocompleteStorage { store.state.selectedTab },
         )
     }
 

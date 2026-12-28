@@ -1,5 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.browser
 
+import android.util.Log
 import cn.jianbrowser.core.SiteConnection
 import java.util.Collections
 import java.util.UUID
@@ -18,66 +19,38 @@ import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.webextension.MessageHandler
 import mozilla.components.concept.engine.webextension.Port
 import mozilla.components.concept.engine.webextension.WebExtension
+import mozilla.components.concept.storage.Login
 import mozilla.components.lib.state.ext.flow
 import org.json.JSONObject
 
-internal class JianPasswordFill(private val scope: CoroutineScope, private val passwords: JianPasswords) {
-    class Click(
+/** Binds a native account selection to the top-level form across device verification. */
+internal class JianPasswordFill(private val scope: CoroutineScope) {
+    class Form internal constructor(
         val port: Port,
+        val session: EngineSession,
         val url: String,
-        val token: String,
-        val x: Float,
-        val y: Float,
-        val bottom: Float,
-        val scale: Float,
+        val id: String = UUID.randomUUID().toString(),
     )
-    val clicks = kotlinx.coroutines.flow.MutableSharedFlow<Click>(extraBufferCapacity = 1)
-    var latest: Click? = null
-        private set
-    enum class Result { FILLED, NO_FORM, UNAVAILABLE }
 
-    private class Request(val id: String, val url: String, val session: EngineSession, val isCurrent: () -> Boolean) {
-        val prepared = CompletableDeferred<Boolean>()
-        val applied = CompletableDeferred<Boolean>()
-    }
+    private class Check(
+        val form: Form,
+        val phase: String,
+        val result: CompletableDeferred<Boolean> = CompletableDeferred(),
+    )
 
     private var installed: CompletableDeferred<WebExtension?>? = null
-    private var pending: Request? = null
+    private var pending: Check? = null
     private val attached = Collections.newSetFromMap(WeakHashMap<EngineSession, Boolean>())
     private val messages = object : MessageHandler {
         override fun onPortMessage(message: Any, port: Port) {
             val data = message as? JSONObject ?: return
             scope.launch {
-                if (data.optString("phase") == "choose") {
-                    val url = data.optString("url")
-                    val token = data.optString("token")
-                    // Gecko wraps the native port again for each message. Keep the stable
-                    // connection from the extension so a reconnect invalidates this click.
-                    val session = port.engineSession ?: return@launch
-                    val connected = installed?.await()?.getConnectedPort(PORT, session) ?: return@launch
-                    if (token.length == 36 && matchesFillDocument(url, port.senderUrl(), url) &&
-                        matchesFillDocument(url, connected.senderUrl(), url)) {
-                        val click = Click(
-                            port = connected,
-                            url = url,
-                            token = token,
-                            x = data.optDouble("x", 0.0).toFloat(),
-                            y = data.optDouble("y", 0.0).toFloat(),
-                            bottom = data.optDouble("bottom", 0.0).toFloat(),
-                            scale = data.optDouble("scale", 1.0).toFloat(),
-                        )
-                        latest = click
-                        clicks.tryEmit(click)
-                    }
-                    return@launch
-                }
-                val request = pending ?: return@launch
-                if (!request.isCurrent() || port.engineSession !== request.session || data.optString("id") != request.id ||
-                    !matchesFillDocument(request.url, port.senderUrl(), data.optString("url"))) return@launch
-                when (data.optString("phase")) {
-                    "prepared" -> request.prepared.complete(data.optBoolean("ok"))
-                    "applied" -> request.applied.complete(data.optBoolean("ok"))
-                }
+                val check = pending ?: return@launch
+                val form = check.form
+                if (port.engineSession === form.session && port.senderUrl() == form.port.senderUrl() &&
+                    data.optString("id") == form.id && data.optString("phase") == check.phase &&
+                    data.optString("url") == form.url
+                ) check.result.complete(data.optBoolean("ok"))
             }
         }
     }
@@ -87,7 +60,10 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
         val ready = CompletableDeferred<WebExtension?>()
         installed = ready
         engine.installBuiltInWebExtension("jian-password-fill@jianbrowser.app",
-            "resource://android/assets/extensions/jian-password-fill/", { ready.complete(it) }, { ready.complete(null) })
+            "resource://android/assets/extensions/jian-password-fill/", { ready.complete(it) }, {
+                Log.w("JianPasswordFill", "Built-in form validation extension unavailable")
+                ready.complete(null)
+            })
         scope.launch {
             val extension = ready.await() ?: return@launch
             store.flow().map { state ->
@@ -100,43 +76,51 @@ internal class JianPasswordFill(private val scope: CoroutineScope, private val p
         }
     }
 
-    suspend fun fill(page: TabSessionState, accountId: String, click: Click, current: () -> TabSessionState?): Result {
-        val site = passwordFillSite(page) ?: return Result.UNAVAILABLE
-        val session = page.engineState.engineSession ?: return Result.UNAVAILABLE
-        val extension = installed?.await() ?: return Result.UNAVAILABLE
-        val port = click.port
-        if (pending != null || port.engineSession !== session) return Result.UNAVAILABLE
-        val url = page.content.url
-        fun isCurrent(): Boolean = current()?.let {
-            it.id == page.id && it.engineState.engineSession === session && it.content.url == url &&
-                it.content.loadRequest == page.content.loadRequest && passwordFillSite(it) == site &&
-                latest === click && extension.getConnectedPort(PORT, session) === port &&
-                matchesFillDocument(url, port.senderUrl(), click.url)
-        } == true
+    suspend fun prepareForm(page: TabSessionState, isCurrent: () -> Boolean): Form? {
+        val site = passwordFillSite(page) ?: return null
+        val session = page.engineState.engineSession ?: return null
+        val extension = withTimeoutOrNull(1_000) { installed?.await() } ?: return null
+        val port = extension.getConnectedPort(PORT, session)
+        if (port == null || passwordOrigin(port.senderUrl()) != site) {
+            Log.d(TAG, "Form bridge unavailable for current page")
+            return null
+        }
+        val form = Form(port, session, page.content.url)
+        return form.takeIf { exchange(form, "prepare", JSONObject(), isCurrent) }
+    }
 
-        if (!isCurrent()) return Result.UNAVAILABLE
-        val request = Request(UUID.randomUUID().toString(), url, session, ::isCurrent)
-        pending = request
+    suspend fun fill(form: Form, login: Login, isCurrent: () -> Boolean): Boolean {
+        val data = JSONObject().put("username", login.username).put("password", login.password)
+        return exchange(form, "apply", data, isCurrent).also {
+            if (it) Log.d(TAG, "Selected login filled")
+        }
+    }
+
+    private suspend fun exchange(form: Form, phase: String, data: JSONObject, isCurrent: () -> Boolean): Boolean {
+        val extension = installed?.await() ?: return false
+        fun connected() = extension.getConnectedPort(PORT, form.session) === form.port
+        if (pending != null || !isCurrent() || !connected()) {
+            Log.d(TAG, "Form $phase skipped for inactive page or connection")
+            return false
+        }
+        val check = Check(form, phase)
+        pending = check
         try {
-            port.postMessage(JSONObject().put("phase", "prepare").put("token", click.token).put("id", request.id).put("url", url))
-            val prepared = withTimeoutOrNull(1_500) { request.prepared.await() } ?: return Result.UNAVAILABLE
-            if (!prepared) return Result.NO_FORM
-            if (!isCurrent()) return Result.UNAVAILABLE
-            val login = withTimeoutOrNull(2_000) { passwords.accountForFill(accountId, site) } ?: return Result.UNAVAILABLE
-            if (!isCurrent()) return Result.UNAVAILABLE
-            port.postMessage(JSONObject().put("phase", "apply").put("token", click.token).put("id", request.id).put("url", url)
-                .put("username", login.username).put("password", login.password))
-            return when (withTimeoutOrNull(1_500) { request.applied.await() }) {
-                true -> Result.FILLED
-                false -> Result.NO_FORM
-                null -> Result.UNAVAILABLE
+            form.port.postMessage(data.put("id", form.id).put("url", form.url).put("phase", phase))
+            val result = withTimeoutOrNull(1_000) { check.result.await() }
+            when (result) {
+                null -> Log.d(TAG, "Form $phase timed out")
+                false -> Log.d(TAG, "Form $phase rejected")
+                true -> Unit
             }
+            return result == true && connected() && isCurrent()
         } finally {
             pending = null
         }
     }
 
     private companion object {
+        const val TAG = "JianPasswordFill"
         const val PORT = "jianPasswordFill"
     }
 }
@@ -149,6 +133,3 @@ internal fun passwordFillSite(page: TabSessionState): String? {
     if (SiteConnection.forPage(url, security.host, true, false).status != SiteConnection.Status.VERIFIED) return null
     return passwordOrigin(url)
 }
-
-internal fun matchesFillDocument(expected: String, sender: String, document: String): Boolean =
-    passwordOrigin(expected) != null && expected == document && expected.substringBefore('#') == sender.substringBefore('#')

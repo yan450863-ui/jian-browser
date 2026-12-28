@@ -153,6 +153,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     @VisibleForTesting
     internal var browserInitialized: Boolean = false
     private var initUIJob: Job? = null
+    private var findInPageOpen = false
     protected var webAppToolbarShouldBeVisible = true
 
     private val sharedViewModel: SharedViewModel by activityViewModels()
@@ -304,6 +305,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 stub = binding.stubFindInPage,
                 engineView = binding.engineView,
                 prepareLayout = { findBarHeight ->
+                    findInPageOpen = true
                     browserToolbarView.view.translationY = -browserToolbarView.view.height.toFloat()
                     browserToolbarView.view.isVisible = false
                     val browserEngine = binding.swipeRefresh.layoutParams as CoordinatorLayout.LayoutParams
@@ -321,14 +323,10 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                     }
                 },
                 restorePreviousLayout = {
+                    findInPageOpen = false
                     browserToolbarView.setToolbarBehavior()
-                    val browserEngine = binding.swipeRefresh.layoutParams as CoordinatorLayout.LayoutParams
-                    browserEngine.bottomMargin = 0
                     browserToolbarView.view.translationY = 0f
-                    browserToolbarView.view.isVisible = webAppToolbarShouldBeVisible
-                    initializeEngineView(
-                        toolbarHeight = toolbarHeight
-                    )
+                    updateBrowserToolbarLayout(toolbarHeight)
                 }
             ),
             owner = this,
@@ -557,7 +555,12 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             view = view,
         )
 
-        initializeEngineView(toolbarHeight)
+        updateBrowserToolbarLayout(toolbarHeight)
+        viewLifecycleOwner.lifecycleScope.launch {
+            activity.keyboardOverlapsContent.collect {
+                if (UserPreferences(context).shouldUseBottomToolbar) updateBrowserToolbarLayout(toolbarHeight)
+            }
+        }
     }
 
     private fun showSiteInformation() {
@@ -644,6 +647,16 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         return UserPreferences(requireContext()).swipeToRefresh
     }
 
+    private fun updateBrowserToolbarLayout(toolbarHeight: Int) {
+        if (findInPageOpen || jianFullscreen || webpageFullscreen) return
+        val host = requireActivity() as BrowserActivity
+        val keyboardCoversBottomToolbar =
+            host.keyboardOverlapsContent.value && UserPreferences(host).shouldUseBottomToolbar
+        val showToolbar = webAppToolbarShouldBeVisible && !keyboardCoversBottomToolbar
+        browserToolbarView.view.isVisible = showToolbar
+        initializeEngineView(if (showToolbar) toolbarHeight else 0)
+    }
+
     @VisibleForTesting
     internal fun initializeEngineView(toolbarHeight: Int) {
         val context = requireContext()
@@ -652,7 +665,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         params.bottomMargin = 0
         binding.swipeRefresh.requestLayout()
 
-        if (UserPreferences(context).hideBarWhileScrolling) {
+        if (toolbarHeight > 0 && UserPreferences(context).hideBarWhileScrolling) {
             binding.engineView.setDynamicToolbarMaxHeight(toolbarHeight)
 
             val (topToolbarHeight, bottomToolbarHeight) =
@@ -671,6 +684,9 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 )
         } else {
             binding.engineView.setDynamicToolbarMaxHeight(0)
+            binding.engineView.setVerticalClipping(0)
+            params.behavior = null
+            binding.swipeRefresh.translationY = 0f
 
             val swipeRefreshParams =
                 binding.swipeRefresh.layoutParams as CoordinatorLayout.LayoutParams
@@ -1124,12 +1140,8 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
             )
             (view as? SwipeGestureLayout)?.isSwipeEnabled = true
 
-            if (webAppToolbarShouldBeVisible) {
-                browserToolbarView.view.isVisible = true
-                val toolbarHeight = resources.getDimensionPixelSize(R.dimen.browser_toolbar_height)
-                initializeEngineView(toolbarHeight)
-                browserToolbarView.expand()
-            }
+            updateBrowserToolbarLayout(resources.getDimensionPixelSize(R.dimen.browser_toolbar_height))
+            if (browserToolbarView.view.isVisible) browserToolbarView.expand()
         }
 
         binding.swipeRefresh.isEnabled = shouldPullToRefreshBeEnabled()
@@ -1142,6 +1154,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         exitJianFullscreen()
         tabletTabs = null
         webpageFullscreen = false
+        findInPageOpen = false
         siteInfoDialog?.dismiss()
         siteInfoDialog = null
         downloadPrompt?.dismiss()
@@ -1175,9 +1188,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         tabletTabs?.updateWindow()
         _browserToolbarView?.let { toolbar ->
             toolbar.setToolbarBehavior()
-            if (toolbar.view.isVisible && !jianFullscreen && !webpageFullscreen) {
-                initializeEngineView(resources.getDimensionPixelSize(R.dimen.browser_toolbar_height))
-            }
+            updateBrowserToolbarLayout(resources.getDimensionPixelSize(R.dimen.browser_toolbar_height))
         }
     }
 

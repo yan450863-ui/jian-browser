@@ -17,10 +17,7 @@ import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkF
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkItem
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkSiteItem
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
-import com.cookiejarapps.android.smartcookieweb.ext.components
 import kotlinx.coroutines.*
-import mozilla.components.browser.icons.Icon
-import mozilla.components.browser.icons.IconRequest
 import java.util.Locale
 
 
@@ -83,34 +80,21 @@ open class BookmarkAdapter(
             holder.url.text = secondary
             holder.url.isVisible = secondary.isNotBlank() && secondary != holder.title.text.toString()
             holder.iconRequest?.cancel()
-            val address = Uri.parse(url)
-            val domain = address.host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
-            val placeholder = siteBadge(domain.ifBlank { holder.title.text.toString() })
-            holder.icon.setImageDrawable(placeholder)
-            holder.iconRequest = if (!loadImages) null else BookmarkLibrary.iconUrl(url)?.let { favicon ->
+            val favicon = if (loadImages) BookmarkLibrary.iconUrl(url) else null
+            val cached = favicon?.let(BookmarkLibrary::cachedIcon)
+            if (cached != null) {
+                holder.icon.setImageBitmap(cached)
+            } else {
+                val domain = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
+                holder.icon.setImageDrawable(siteBadge(domain.ifBlank { holder.title.text.toString() }))
+            }
+            holder.iconRequest = if (cached == null && favicon != null) {
                 val token = BookmarkLibrary.generation
                 scope.launch {
-                    val local = withContext(Dispatchers.IO) { BookmarkLibrary.loadIcon(context, favicon) }
-                    if (token != BookmarkLibrary.generation) return@launch
-                    if (local != null) {
-                        holder.icon.setImageBitmap(local)
-                        return@launch
-                    }
-                    val resource = IconRequest.Resource(favicon, IconRequest.Resource.Type.FAVICON)
-                    val icon = try {
-                        context.components.icons.loadIcon(IconRequest(url, resources = listOf(resource))).await()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        return@launch
-                    }
-                    if (token != BookmarkLibrary.generation || icon.source == Icon.Source.GENERATOR) return@launch
-                    holder.icon.setImageBitmap(icon.bitmap)
-                    withContext(Dispatchers.IO) {
-                        BookmarkLibrary.saveIcon(context, favicon, icon.bitmap, token, fallback = true)
-                    }
+                    val icon = BookmarkIcons.load(context, favicon, token) ?: return@launch
+                    if (token == BookmarkLibrary.generation) holder.icon.setImageBitmap(icon)
                 }
-            }
+            } else null
         }
     }
 

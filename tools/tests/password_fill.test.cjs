@@ -1,38 +1,99 @@
-const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const script=fs.readFileSync('app/src/main/assets/extensions/jian-password-fill/fill.js','utf8');
-function scenario(kind){
- const events={},sent=[],loc=new URL('https://fixture.invalid/login');
- const form={method:kind==='get'?'get':'post',getAttribute:()=>kind==='cross'?'https://other.invalid/':kind==='implicit'?null:'/login'};
- class Input {
- constructor(type){Object.assign(this,{type,form,autocomplete:'',isConnected:true,value:'',name:type})}
- getRootNode(){return doc} matches(){return false} closest(){return null} getClientRects(){return [1]} getBoundingClientRect(){return {left:10,top:20,bottom:40}} checkVisibility(){return true}
- hasAttribute(){return false} dispatchEvent(){if(kind==='replace')form.elements[1]=new Input('password')}
- }
- const user=new Input('text'),pass=new Input('password');form.elements=[user,pass];
- if(kind==='register')pass.autocomplete='new-password';
- const listen=(k,f)=>events[k]=f;
- const doc={addEventListener:listen,activeElement:user,baseURI:loc.href};
- const w=kind==='zoom'?{devicePixelRatio:3,visualViewport:{offsetLeft:4,offsetTop:7,scale:2}}:{};let receive;
- const port={onDisconnect:{addListener(){}},onMessage:{addListener:f=>receive=f},postMessage:m=>sent.push(m)};
- vm.runInNewContext(script,{window:w,top:kind==='frame'?{}:w,document:doc,location:loc,isSecureContext:true,performance,crypto,HTMLInputElement:Input,Event,URL,addEventListener:listen,browser:{runtime:{connectNative:()=>port}}});
- events.click?.({isTrusted:kind!=='fake',button:0,target:user});
- if(kind==='zoom'){
-   const {x,y,bottom,scale}=sent[0];
-   assert.deepEqual([x,y,bottom,scale],[6,13,33,6]);
- }
- if(['get','cross','frame','fake','register'].includes(kind))assert.equal(sent.length,0,kind);
- const msg={id:'1',token:sent[0]?.token,url:loc.href};
- receive?.({...msg,phase:'prepare'});
- if(kind==='route')loc.pathname='/other';
- if(kind==='changed')form.getAttribute=()=>'https://other.invalid/';
- if(kind==='stale')events.click({isTrusted:true,button:0,target:user});
- if(kind==='hidden')doc.hidden=true;
- receive?.({...msg,phase:'apply',username:'fixture',password:'synthetic'});
- const fills=['ok','implicit','zoom'].includes(kind);
- assert.equal(pass.value,fills?'synthetic':'',kind);
- assert.equal(sent.some(m=>m.phase==='applied'),fills,kind);
- if(fills)assert.equal(user.value,'fixture');
+const vm = require("node:vm");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const script = fs.readFileSync("app/src/main/assets/extensions/jian-password-fill/fill.js", "utf8");
+
+function scenario({
+  method = "post", action = "/login", focus = "user", passwordHint = "current-password",
+  userHint = "email", named = true, noForm = false, extraPassword = false,
+  hidden = false, stale = false, frame = false, override = false, afterPrepare = null,
+} = {}) {
+  const url = new URL("https://fixture.invalid/login");
+  const doc = {baseURI: url.href, hidden, body: {}, addEventListener() {}};
+  const form = noForm ? null : {
+    method: method ?? "get",
+    getAttribute: attr => ({action, method})[attr],
+    hasAttribute(attr) { return this.getAttribute(attr) != null; },
+  };
+  class Input {
+    constructor(type, autocomplete) {
+      Object.assign(this, {type, autocomplete, form, name: named ? type : "", isConnected: true});
+    }
+    getRootNode() { return doc; }
+    matches() { return false; }
+    closest() { return null; }
+    getClientRects() { return [1]; }
+    checkVisibility() { return true; }
+    hasAttribute(attr) { return override && attr === "formaction"; }
+    get value() { return this.text ?? ""; }
+    set value(text) { this.text = text; }
+    dispatchEvent() {}
+  }
+  const user = new Input("email", userHint);
+  const pass = new Input("password", passwordHint);
+  const inputs = extraPassword ? [user, pass, new Input("password", "new-password")] : [user, pass];
+  if (form) form.elements = inputs;
+  doc.activeElement = {user, pass, other: {}}[focus];
+  doc.querySelectorAll = () => inputs;
+  const window = {};
+  const replies = [];
+  let receive;
+  const port = {
+    onDisconnect: {addListener() {}},
+    onMessage: {addListener(handler) { receive = handler; }},
+    postMessage(message) { replies.push(message); },
+  };
+  vm.runInNewContext(script, {
+    document: doc, window, top: frame ? {} : window, isSecureContext: true, location: url,
+    HTMLInputElement: Input, addEventListener() {}, URL, Event, performance,
+    browser: {runtime: {connectNative: () => port}},
+  });
+  const request = {id: "probe", url: stale ? url.href + "?old" : url.href};
+  receive?.({...request, phase: "prepare"});
+  if (!afterPrepare) return replies[0]?.ok;
+  const apply = {...request, phase: "apply", username: "test-user", password: "test-only"};
+  afterPrepare({doc, user, pass, form, inputs, Input, apply});
+  receive?.(apply);
+  return {ok: replies[1]?.ok, username: user.value, password: pass.value};
 }
-const cases=['ok','implicit','zoom','fake','cross','get','register','frame','replace','route','changed','stale','hidden'];
-for(const k of cases)scenario(k);
-console.log(cases.length+' cases passed');
+
+const cases = [
+  [{}, true],
+  [{focus: "pass"}, true],
+  [{focus: "other"}, false],
+  [{action: "https://other.invalid/login"}, false],
+  [{action: "http://fixture.invalid/login"}, false],
+  [{override: true}, false],
+  [{method: "get"}, false],
+  [{method: null, action: null, named: false}, true],
+  [{method: null, action: null, named: true}, false],
+  [{method: null, action: null, named: false, passwordHint: ""}, true],
+  [{method: null, action: "/login", named: false}, false],
+  [{passwordHint: "new-password"}, false],
+  [{extraPassword: true}, false],
+  [{userHint: "one-time-code"}, false],
+  [{noForm: true}, true],
+  [{noForm: true, focus: "pass"}, true],
+  [{noForm: true, passwordHint: ""}, true],
+  [{frame: true}, undefined],
+  [{hidden: true}, undefined],
+  [{stale: true}, undefined],
+];
+
+for (const [options, expected] of cases) {
+  assert.equal(scenario(options), expected, JSON.stringify(options));
+}
+
+const applied = [
+  [({doc}) => { doc.activeElement = doc.body; }, true],
+  [({inputs, Input}) => { inputs[1] = new Input("password", "current-password"); }, false],
+  [({pass}) => { pass.name = "changed"; }, false],
+  [({doc}) => { doc.activeElement = {}; }, false],
+  [({apply}) => { apply.id = "unrelated"; }, false],
+];
+for (const [afterPrepare, ok] of applied) {
+  assert.deepEqual(scenario({afterPrepare}), {
+    ok, username: ok ? "test-user" : "", password: ok ? "test-only" : "",
+  });
+}
+console.log(cases.length + applied.length + " cases passed");

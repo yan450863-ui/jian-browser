@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import com.cookiejarapps.android.smartcookieweb.utils.withScaledPreview
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.LruCache
 import com.cookiejarapps.android.smartcookieweb.browser.bookmark.items.BookmarkSiteItem
 import java.io.File
 import java.io.RandomAccessFile
@@ -65,34 +66,48 @@ internal object BookmarkLibrary {
         return match(text) ?: match(uri.path.orEmpty()) ?: match(folder.orEmpty()) ?: "其他"
     }
     private fun iconDir(c: Context) = File(c.filesDir, "bookmark-icons")
+    private val icons = LruCache<String, Bitmap>(128)
+
+    fun cachedIcon(iconUrl: String): Bitmap? = icons.get(iconUrl)
+
     fun iconUrl(url: String): String? {
         val uri = Uri.parse(url)
         if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank() || uri.userInfo != null) return null
         return uri.buildUpon().path("/favicon.ico").clearQuery().fragment(null).build().toString()
     }
-    fun loadIcon(c: Context, iconUrl: String): Bitmap? = runCatching {
+    fun loadIcon(c: Context, iconUrl: String, token: Long): Bitmap? {
+        if (token != generation) return null
+        cachedIcon(iconUrl)?.let { return it }
+        val decoded = readIcon(c, iconUrl) ?: return null
+        return synchronized(this) {
+            if (token != generation) null else cachedIcon(iconUrl) ?: decoded.also { icons.put(iconUrl, it) }
+        }
+    }
+
+    private fun readIcon(c: Context, iconUrl: String): Bitmap? = runCatching {
         val file = File(iconDir(c), key(iconUrl) + ".png")
         if (file.isFile) BitmapFactory.decodeFile(file.path) else null
     }.getOrNull()
 
     // A real page icon supersedes the fallback. A late fallback must not overwrite it.
-    @Synchronized fun saveIcon(c: Context, iconUrl: String, bitmap: Bitmap, token: Long, fallback: Boolean = false) {
-        if (token != generation || bitmap.isRecycled || minOf(bitmap.width, bitmap.height) < 8) return
-        runCatching {
+    @Synchronized fun saveIcon(c: Context, iconUrl: String, bitmap: Bitmap, token: Long, fallback: Boolean = false): Bitmap? {
+        if (token != generation || bitmap.isRecycled || minOf(bitmap.width, bitmap.height) < 8) return null
+        if (fallback) loadIcon(c, iconUrl, token)?.let { return it }
+        return runCatching {
             val dst = File(iconDir(c), key(iconUrl) + ".png")
-            if (fallback && dst.isFile && loadIcon(c, iconUrl) != null) return
             dst.parentFile?.mkdirs()
             val tmp = File(dst.path + ".tmp")
             val scale = minOf(1f, 128f / maxOf(bitmap.width, bitmap.height))
             val scaled = if (scale == 1f) bitmap else Bitmap.createScaledBitmap(bitmap,
                 (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
             try {
+                icons.put(iconUrl, scaled)
                 if (tmp.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }) tmp.renameTo(dst)
             } finally {
-                if (scaled !== bitmap) scaled.recycle()
                 tmp.delete()
             }
-        }
+            scaled
+        }.getOrElse { cachedIcon(iconUrl) }
     }
 
     // Previews are part of the bookmark library, so keep them outside Android's evictable cache.
@@ -142,6 +157,7 @@ internal object BookmarkLibrary {
     }
     @Synchronized fun clearSince(c: Context, cutoff: Long): Boolean {
         generation++
+        icons.evictAll()
         val p = prefs(c)
         val edit = p.edit()
         p.all.filterKeys { it.startsWith("hit_") }.forEach { (id,raw) ->

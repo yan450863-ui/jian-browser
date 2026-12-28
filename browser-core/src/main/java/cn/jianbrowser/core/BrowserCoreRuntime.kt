@@ -36,6 +36,7 @@ class BrowserCoreRuntime(
     context: Context,
     runtimeConfig: () -> BrowserRuntimeConfig,
     engineSettings: () -> DefaultSettings,
+    private val loginStorageDelegate: Autocomplete.StorageDelegate? = null,
 ) {
     private val appContext = context.applicationContext
 
@@ -46,6 +47,7 @@ class BrowserCoreRuntime(
             .extensionsProcessEnabled(true)
             .debugLogging(config.debugLogging)
             .extensionsWebAPIEnabled(true)
+            .loginAutofillEnabled(false)
             .contentBlocking(config.trackingPolicy.toContentBlockingSetting())
             .build()
 
@@ -66,9 +68,7 @@ class BrowserCoreRuntime(
         }
 
         GeckoRuntime.create(appContext, settings).apply {
-            // Keep the shared Gecko login provider empty: products manage their own credentials.
-            // Never enable automatic Gecko login lookup as a side effect of the refactor.
-            autocompleteStorageDelegate = object : Autocomplete.StorageDelegate {
+            autocompleteStorageDelegate = loginStorageDelegate ?: object : Autocomplete.StorageDelegate {
                 override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> =
                     GeckoResult.fromValue(emptyArray())
 
