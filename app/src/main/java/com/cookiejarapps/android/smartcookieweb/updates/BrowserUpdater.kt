@@ -61,7 +61,12 @@ internal object BrowserUpdater {
             }
         }
 
-    suspend fun download(context: Context, feed: BrowserUpdateFeed, asset: BrowserUpdateFeed.Asset): File {
+    suspend fun download(
+        context: Context,
+        feed: BrowserUpdateFeed,
+        asset: BrowserUpdateFeed.Asset,
+        onProgress: suspend (Long) -> Unit,
+    ): File {
         var file: File? = null
         return try {
             withContext(Dispatchers.IO) {
@@ -71,7 +76,8 @@ internal object BrowserUpdater {
                 folder.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
                 val apk = File.createTempFile("browser-", ".apk", folder).also { file = it }
                 feed.downloadFromSources(asset) { address ->
-                    writeVerifiedAsset(apk, asset, address)
+                    onProgress(0L)
+                    writeVerifiedAsset(apk, asset, address, onProgress)
                     verifyPackage(context, apk, feed)
                 }
                 ensureActive()
@@ -83,9 +89,15 @@ internal object BrowserUpdater {
         }
     }
 
-    private suspend fun writeVerifiedAsset(file: File, asset: BrowserUpdateFeed.Asset, address: String) {
+    private suspend fun writeVerifiedAsset(
+        file: File,
+        asset: BrowserUpdateFeed.Asset,
+        address: String,
+        onProgress: suspend (Long) -> Unit,
+    ) {
         val hash = MessageDigest.getInstance("SHA-256")
         var total = 0L
+        var previousPercent = 0
         get(address).use { response ->
             if (response.code != 200) throw IOException("Update asset unavailable")
             val body = response.body ?: throw IOException("Missing update asset")
@@ -101,6 +113,11 @@ internal object BrowserUpdater {
                     if (total > asset.size) throw InvalidApk()
                     hash.update(bytes, 0, count)
                     output.write(bytes, 0, count)
+                    val percent = (total * 100 / asset.size).toInt()
+                    if (percent != previousPercent) {
+                        previousPercent = percent
+                        onProgress(total)
+                    }
                 }
             }
         }

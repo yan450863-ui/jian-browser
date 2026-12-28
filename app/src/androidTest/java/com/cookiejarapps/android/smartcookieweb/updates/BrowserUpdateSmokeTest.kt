@@ -35,9 +35,10 @@ class BrowserUpdateSmokeTest {
                 assertEquals(1, fragments.size)
                 val alert = fragments.single().dialog as AlertDialog
                 assertTrue(alert.isShowing)
-                assertEquals("下载更新", alert.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+                assertEquals("更新", alert.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
                 assertEquals("GitHub 更新", alert.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
                 assertTrue(alert.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled)
+                assertEquals("跳过", alert.getButton(AlertDialog.BUTTON_NEGATIVE).text.toString())
                 assertNotNull(context.packageManager.resolveActivity(
                     android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(feed.releaseUrl)), 0))
                 fragments.single().dismissNow()
@@ -49,7 +50,7 @@ class BrowserUpdateSmokeTest {
                     .put("cancelDismisses", true).put("tabsPreserved", true)
             }
             assertEquals("GitHub 更新", context.getString(R.string.jian_update_github))
-            assertTrue(browserUpdateCheckDue(1_000, 0))
+            assertTrue(browserUpdateCheckDue(1_000, null))
             assertFalse(browserUpdateCheckDue(1_000, 1_000))
         } finally {
             instrumentation.runOnMainSync { activity.finish() }

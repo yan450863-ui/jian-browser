@@ -24,11 +24,13 @@ import com.cookiejarapps.android.smartcookieweb.settings.fragment.ImportExportSe
 import com.cookiejarapps.android.smartcookieweb.settings.fragment.MultiAppSettingsFragment
 import com.cookiejarapps.android.smartcookieweb.settings.fragment.PrivacyAndSecuritySettingsFragment
 import com.cookiejarapps.android.smartcookieweb.settings.fragment.SettingsFragment
+import com.cookiejarapps.android.smartcookieweb.updates.BrowserUpdateDialog
 
 class SettingsActivity : AppCompatActivity() {
-    internal enum class Section { TextSize, Cleanup, PersonalCenter }
+    internal enum class Section { TextSize, Cleanup, PersonalCenter, Update }
     internal val privateMode get() = intent.getBooleanExtra(EXTRA_PRIVATE, false)
     private val entrySection get() = intent.getStringExtra(EXTRA_SECTION)
+    private var showUpdateOnResume = false
     private val libraryPage = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OPEN_PAGE) result.data?.let(::returnPageToBrowser)
     }
@@ -44,6 +46,9 @@ class SettingsActivity : AppCompatActivity() {
 
         internal fun mainIntent(context: Context, privateMode: Boolean) =
             Intent(context, SettingsActivity::class.java).putExtra(EXTRA_PRIVATE, privateMode)
+
+        internal fun updateIntent(context: Context) =
+            mainIntent(context, privateMode = false).putExtra(EXTRA_SECTION, Section.Update.name)
 
         internal fun pageResult(url: String, newTab: Boolean, privateMode: Boolean = false) = Intent()
             .putExtra(EXTRA_PAGE_URL, url)
@@ -61,6 +66,11 @@ class SettingsActivity : AppCompatActivity() {
             fragments.findFragmentByTag(BOOKMARK_SHEET) == null) {
             BookmarkFragment().showNow(fragments, BOOKMARK_SHEET)
         }
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (showUpdateOnResume && BrowserUpdateDialog.show(this)) showUpdateOnResume = false
     }
 
     internal fun openBookmarkInBrowser(url: String, newTab: Boolean) {
@@ -99,6 +109,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 Section.Cleanup.name -> PrivacyAndSecuritySettingsFragment()
                 Section.PersonalCenter.name -> ImportExportSettingsFragment()
+                Section.Update.name -> AboutSettingsFragment().also { showUpdateOnResume = true }
                 else -> SettingsFragment()
             }
             supportFragmentManager

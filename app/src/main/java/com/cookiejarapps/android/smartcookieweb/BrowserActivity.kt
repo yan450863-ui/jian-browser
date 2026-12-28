@@ -398,17 +398,12 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
             recreate()
             return
         }
-        BrowserAutoUpdate.check(this, onFinished = ::maybeShowGithubSupport) {
-            !isJianPrivateMode && !isInPictureInPictureMode && taskPreview?.isShowing != true &&
-                components.ecosystemPageRead.taskTab.value == null &&
-                supportFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true }
-        }
-        maybeShowGithubSupport()
     }
 
     override fun onPostResume() {
         super.onPostResume()
         jianFloatingTab?.resume()
+        if (hasWindowFocus()) checkUpdateAndSupport()
     }
 
     override fun onPause() {
@@ -431,7 +426,19 @@ open class BrowserActivity : LocaleAwareAppCompatActivity(), ComponentCallbacks2
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         jianFloatingTab?.refresh()
-        if (hasFocus) maybeShowGithubSupport()
+        if (hasFocus && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) checkUpdateAndSupport()
+    }
+
+    private fun checkUpdateAndSupport() {
+        BrowserAutoUpdate.check(this, onFinished = ::maybeShowGithubSupport) {
+            ::binding.isInitialized && ::browsingModeManager.isInitialized &&
+                !isJianPrivateMode && !browsingModeManager.mode.isPrivate && hasWindowFocus() &&
+                !isInPictureInPictureMode && taskPreview?.isShowing != true &&
+                components.ecosystemPageRead.taskTab.value == null &&
+                supportFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true } &&
+                navHost.childFragmentManager.fragments.none { it is androidx.fragment.app.DialogFragment && it.dialog?.isShowing == true }
+        }
+        maybeShowGithubSupport()
     }
 
     private fun maybeShowGithubSupport() {

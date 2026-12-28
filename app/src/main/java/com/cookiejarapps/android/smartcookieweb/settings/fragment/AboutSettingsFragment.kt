@@ -6,10 +6,16 @@ import com.cookiejarapps.android.smartcookieweb.ext.components
 import mozilla.components.browser.state.selector.selectedTab
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.Preference
 import com.cookiejarapps.android.smartcookieweb.R
 import com.cookiejarapps.android.smartcookieweb.updates.BrowserUpdateDialog
+import com.cookiejarapps.android.smartcookieweb.updates.BrowserUpdateDownloadService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.launch
 
 class AboutSettingsFragment : BaseSettingsFragment() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -27,6 +33,26 @@ class AboutSettingsFragment : BaseSettingsFragment() {
                         else "https://www.apache.org/licenses/LICENSE-2.0"
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }.setNegativeButton(R.string.cancel, null).show()
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val update = findPreference<Preference>("pref_browser_update") ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                BrowserUpdateDownloadService.state.collect { state ->
+                    update.summary = when (state) {
+                        BrowserUpdateDownloadService.State.Idle -> null
+                        is BrowserUpdateDownloadService.State.Downloading ->
+                            getString(R.string.jian_update_about_progress, state.feed.versionName, state.progressText(requireContext()))
+                        is BrowserUpdateDownloadService.State.Ready -> getString(R.string.jian_update_ready, state.feed.versionName)
+                        is BrowserUpdateDownloadService.State.Failed -> getString(
+                            if (state.invalidApk) R.string.jian_update_invalid_apk else R.string.jian_update_download_failed,
+                        )
+                    }
+                }
+            }
         }
     }
 }
