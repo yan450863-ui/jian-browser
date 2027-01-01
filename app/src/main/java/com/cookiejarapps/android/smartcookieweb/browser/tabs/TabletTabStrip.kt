@@ -103,8 +103,7 @@ internal class TabletTabStrip(
                         val content = tab.content
                         val title = when {
                             tab.id == task -> browser.getString(R.string.jian_ecosystem_task_active)
-                            content.url == "about:homepage" -> browser.getString(R.string.homepage_title)
-                            else -> content.title.ifBlank { content.url }
+                            else -> tab.displayTitle(browser.getString(R.string.homepage_title))
                         }
                         Tab(tab.id, title, content.icon, content.url == "about:homepage", tab.id == state.selectedTabId, tab.id == task)
                     }

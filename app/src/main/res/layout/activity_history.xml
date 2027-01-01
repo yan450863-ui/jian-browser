@@ -35,15 +35,9 @@
             android:textColor="@color/jian_browser_library_ink"
             android:textSize="16sp" />
 
-        <androidx.appcompat.widget.AppCompatImageButton
-            android:id="@+id/historyDensity"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="center_vertical|end"
-            android:layout_marginEnd="48dp"
-            android:padding="12dp"
-            android:scaleType="centerInside"
-            app:tint="@color/jian_browser_library_ink" />
+        <TextView android:id="@+id/historyDensity" android:layout_width="68dp"
+            android:layout_height="48dp" android:layout_gravity="center_vertical|end"
+            android:layout_marginEnd="48dp" />
         <androidx.appcompat.widget.AppCompatImageButton
             android:id="@+id/history_clean"
             android:layout_width="48dp"

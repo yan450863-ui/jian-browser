@@ -105,17 +105,10 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
         }
         row.addView(View(row.context),android.widget.LinearLayout.LayoutParams(0,1,1f))
         row.addView(android.widget.TextView(row.context).apply {
-            text = if (compact) "紧凑  ⇅" else "预览  ⇅"
-            contentDescription = if (compact) "切换到预览" else "切换到紧凑"
-            gravity = Gravity.CENTER
-            setTextColor(context.getColor(R.color.jian_browser_muted))
-            isFocusable = true
-            setOnClickListener {
-                if (reorderTouch?.canReorder() == true) {
-                    compact = !compact
-                    BookmarkLibrary.prefs(context).edit().putBoolean("compact",compact).apply()
-                    refreshRows()
-                }
+            bindDensity(!compact, { reorderTouch?.canReorder() == true }) { preview ->
+                compact = !preview
+                BookmarkLibrary.prefs(context).edit().putBoolean("compact",compact).apply()
+                refreshRows()
             }
         }, JianChromeStyle.dp(row.context,68), -1)
     }
@@ -504,10 +497,9 @@ class BookmarkFragment : BrowserBottomSheet(), BookmarkAdapter.OnBookmarkRecycle
             return
         }
         val range = if (folder) "当前文件夹及子文件夹" else "当前列表"
-        val cap = if (urls.size > 180) "\n预览缓存最多保留 180 张，建议分文件夹刷新。" else ""
         val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("刷新网址预览")
-            .setMessage(range + "共 " + urls.size + " 个网址。将逐个联网加载，不使用当前登录状态。失败时保留原图。" + cap)
+            .setMessage(range + "共 " + urls.size + " 个网址。将逐个联网加载，不使用当前登录状态。失败时保留原图。")
             .setNegativeButton(R.string.cancel,null)
             .setNeutralButton("全部刷新",null)
             .setPositiveButton("只刷新缺少的",null).create()

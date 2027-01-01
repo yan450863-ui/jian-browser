@@ -54,6 +54,7 @@ class ToolbarGestureHandler(
     private val previewOffset =
         activity.resources.getDimensionPixelSize(R.dimen.browser_fragment_gesture_preview_offset)
 
+    private val preferences = UserPreferences(activity)
     private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
     private val minimumFlingVelocity = ViewConfiguration.get(activity).scaledMinimumFlingVelocity
 
@@ -75,7 +76,7 @@ class ToolbarGestureHandler(
         @Suppress("ComplexCondition")
         return if (
             !activity.window.decorView.isKeyboardVisible() &&
-            start.isInToolbar() &&
+            preferences.gesturesEnabled && preferences.swipeToolbarForTabs && start.isInToolbar() &&
             abs(dx) > touchSlop &&
             abs(dy) < abs(dx)
         ) {
@@ -279,7 +280,7 @@ class ToolbarGestureHandler(
         // In Android 10, the system gesture touch area overlaps the bottom of the toolbar, so
         // lets make our swipe area taller by that amount
         activity.window.decorView.getWindowInsets()?.let { insets ->
-            if (UserPreferences(activity).toolbarPosition == ToolbarPosition.BOTTOM.ordinal) {
+            if (preferences.toolbarPosition == ToolbarPosition.BOTTOM.ordinal) {
                 toolbarLocation.top -= (insets.mandatorySystemGestureInsets.bottom - insets.stableInsetBottom)
             }
         }

@@ -23,7 +23,7 @@ internal class ToolbarTabsGestureHandler(
     private var sourceTabId: String? = null
     private var firstUpdate = false
 
-    private fun canOpen() = preferences.swipeToolbarForTabs && toolbar.isShown && toolbar.isAttachedToWindow &&
+    private fun canOpen() = preferences.gesturesEnabled && preferences.swipeToolbarForTabs && toolbar.isShown && toolbar.isAttachedToWindow &&
         toolbar.hasWindowFocus() && !toolbar.rootView.isKeyboardVisible()
 
     override fun onSwipeStarted(start: PointF, next: PointF): Boolean {

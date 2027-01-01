@@ -36,6 +36,7 @@ import com.cookiejarapps.android.smartcookieweb.components.toolbar.*
 import com.cookiejarapps.android.smartcookieweb.databinding.FragmentBrowserBinding
 import com.cookiejarapps.android.smartcookieweb.downloads.DownloadService
 import com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadPrompt
+import com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity
 import com.cookiejarapps.android.smartcookieweb.ext.alreadyOnDestination
 import com.cookiejarapps.android.smartcookieweb.ext.components
 import com.cookiejarapps.android.smartcookieweb.integration.ContextMenuIntegration
@@ -524,21 +525,19 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
 
         binding.swipeRefresh.isEnabled = shouldPullToRefreshBeEnabled()
 
-        if (binding.swipeRefresh.isEnabled) {
-            val primaryTextColor = ContextCompat.getColor(context, R.color.primary_icon)
-            binding.swipeRefresh.setColorSchemeColors(primaryTextColor)
-            swipeRefreshFeature.set(
-                feature = SwipeRefreshFeature(
-                    requireContext().components.store,
-                    context.components.sessionUseCases.reload,
-                    binding.swipeRefresh,
-                    ({}),
-                    customTabSessionId
-                ),
-                owner = this,
-                view = view
-            )
+        val primaryTextColor = ContextCompat.getColor(context, R.color.primary_icon)
+        binding.swipeRefresh.setColorSchemeColors(primaryTextColor)
+        val refresh = SwipeRefreshFeature(
+            requireContext().components.store,
+            context.components.sessionUseCases.reload,
+            binding.swipeRefresh,
+            ({}),
+            customTabSessionId
+        )
+        binding.swipeRefresh.setOnChildScrollUpCallback { parent, child ->
+            !shouldPullToRefreshBeEnabled() || refresh.canChildScrollUp(parent, child)
         }
+        swipeRefreshFeature.set(feature = refresh, owner = this, view = view)
 
         webExtensionPromptFeature.set(
             feature = WebExtensionPromptFeature(
@@ -642,9 +641,11 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
         browserToolbarView.expand()
     }
 
+    private val refreshPreferences by lazy { UserPreferences(requireContext().applicationContext) }
+
     @VisibleForTesting
     internal fun shouldPullToRefreshBeEnabled(): Boolean {
-        return UserPreferences(requireContext()).swipeToRefresh
+        return refreshPreferences.run { gesturesEnabled && swipeToRefresh }
     }
 
     private fun updateBrowserToolbarLayout(toolbarHeight: Int) {
@@ -868,6 +869,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
     @CallSuper
     override fun onResume() {
         super.onResume()
+        binding.swipeRefresh.isEnabled = shouldPullToRefreshBeEnabled()
         val components = requireContext().components
 
         val preferredColorScheme = components.darkEnabled()
@@ -915,6 +917,7 @@ abstract class BaseBrowserFragment : Fragment(), UserInteractionHandler, Activit
                 fullScreenFeature.onBackPressed() ||
                 promptsFeature.onBackPressed() ||
                 sessionFeature.onBackPressed() ||
+                (customTabSessionId == null && JianDownloadsActivity.returnFromSource(activity as? BrowserActivity)) ||
                 returnToOfflineHub() || removeSessionIfNeeded()
     }
 

@@ -1,5 +1,7 @@
 package com.cookiejarapps.android.smartcookieweb.ecosystem
 
+import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import com.cookiejarapps.android.smartcookieweb.browser.spaces.BrowseSpace
 import cn.jianbrowser.core.SiteConnection
@@ -197,6 +199,7 @@ internal class EcosystemPageRead(
                     val live = store.state.findTab(tab.id) ?: return@withTimeoutOrNull null
                     if (live.engineState.crashed || !canUseTaskTab(tab.id, store.state.selectedTabId) ||
                         backgroundOrigin(live.content.url) == null) return@withTimeoutOrNull null
+                    if (task.general && backgroundOrigin(live.content.url) != task.origin) return@withTimeoutOrNull null
                     documentFor(live, background = true)?.let { return@withTimeoutOrNull it }
                 }
                 @Suppress("UNREACHABLE_CODE")
@@ -443,7 +446,43 @@ internal class EcosystemPageRead(
         return if (result.optBoolean("ok") && active.lease.renew()) "OK" else "STALE"
     }
 
+    var manualPage: ManualBrowserPage? = null
+        private set
+
+    @androidx.annotation.RequiresApi(30)
+    fun openManual(page: ManualBrowserPage): Bundle {
+        closeManual()
+        manualPage = page
+        return bridgeStatus("OK").apply {
+            putString("session", page.token)
+            putString("space", BrowseSpace.AI.key)
+        }
+    }
+
+    fun closeManual() {
+        if (Build.VERSION.SDK_INT >= 30) manualPage?.close()
+        manualPage = null
+    }
+
+    fun releaseViews(engine: Engine) {
+        closeManual()
+        viewport?.detach(engine)
+    }
+
+    fun withTaskView(uid: Int, token: String, block: (TaskViewport, EngineSession) -> Bundle): Bundle {
+        val task = ownedTab?.takeIf { !it.general && it.matches(uid, token) } ?: return bridgeStatus("PERMISSION")
+        if (opening === task) return bridgeStatus("LOADING")
+        val active = currentControl(uid, token, task.store) ?: return bridgeStatus("PERMISSION")
+        val tab = task.store.state.findTab(task.tabId) ?: return bridgeStatus("STALE")
+        if (tab.contextId != aiContext() || tab.id != active.page.tabId) return bridgeStatus("PERMISSION")
+        return block(viewport ?: return bridgeStatus("UNSUPPORTED"), active.page.session)
+    }
+
     fun revoke(uid: Int, token: String): String {
+        if (Build.VERSION.SDK_INT >= 30 && manualPage?.let { it.uid == uid && it.token == token } == true) {
+            closeManual()
+            return "OK"
+        }
         opening?.takeIf { it.matches(uid, token) }?.let {
             opening = null
             it.job?.cancel()
@@ -465,6 +504,8 @@ internal class EcosystemPageRead(
         control?.let { it.uid == uid && isControlCurrent(it, store) } == true
 
     fun clearAuthorizations(): Boolean {
+        val hadPage = manualPage != null
+        closeManual()
         val clearedGrants = grants.clear()
         pending?.reply?.complete(null)
         val task = opening ?: ownedTab?.takeIf { it.origin == BLANK_TASK_URL }
@@ -472,12 +513,13 @@ internal class EcosystemPageRead(
             opening = null
             closeOwnedTab(task)
         }
-        return stopControl() || task != null || clearedGrants
+        return stopControl() || task != null || clearedGrants || hadPage
     }
 
     fun stopControl(): Boolean {
         val active = control ?: return false
         control = null
+        viewport?.close()
         draining = active
         pending?.takeIf { it.page === active.page }?.reply?.complete(null)
         if (active.mustDrain) scope.launch { awaitDrain(active) } else completeDrain(active)
@@ -577,6 +619,7 @@ internal class EcosystemPageRead(
         val tab = store.state.findTab(active.page.tabId) ?: return false
         val nextOrigin = readableOrigin(tab.content.url)
         if (nextOrigin != active.origin) {
+            if (ownedTab?.general == true) return false
             if (SystemClock.elapsedRealtime() >= active.navigationUntil || nextOrigin?.startsWith("https://") != true) return false
             active.origin = nextOrigin
             ownedTab?.takeIf { it.tabId == tab.id }?.origin = nextOrigin

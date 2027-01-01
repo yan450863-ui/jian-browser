@@ -11,7 +11,8 @@ internal class TabSearchQuery(raw: String) {
     }
 
     fun matches(tab: TabSessionState, homeTitle: String): Boolean {
-        val title = if (tab.content.url == "about:homepage") homeTitle else tab.content.title
+        if (terms.isEmpty()) return true
+        val title = tab.displayTitle(homeTitle)
         return matches(title, tab.content.url)
     }
 

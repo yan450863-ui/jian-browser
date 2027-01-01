@@ -32,6 +32,7 @@ class BrowserFragment : BaseBrowserFragment(), UserInteractionHandler {
         val context = requireContext()
         val components = context.components
         val browser = requireActivity() as BrowserActivity
+        binding.gestureLayout.pageTouch = components.pageGestures.Touch(binding.engineView.asView(), browserToolbarView.view)
 
         binding.gestureLayout.addGestureListener(
             ToolbarTabsGestureHandler(browserToolbarView.view, components.store) {

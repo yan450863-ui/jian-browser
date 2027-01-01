@@ -40,13 +40,7 @@ class TabListViewHolder(
         this.tab = tab
         this.styling = styling
 
-        val title = if (tab.content.url == "about:homepage") {
-            itemView.context.getString(R.string.homepage_title)
-        } else if (tab.content.title.isNotEmpty()) {
-            tab.content.title
-        } else {
-            tab.content.url
-        }
+        val title = tab.displayTitle(itemView.context.getString(R.string.homepage_title))
 
         titleView.text = title
         closeView.labelForTab(title)
@@ -92,8 +86,9 @@ internal fun AppCompatImageButton.labelForTab(title: String) {
 }
 
 internal fun View.bindTabDetail(siteName: String?, task: Boolean, suspended: Boolean, floating: Boolean = false) {
-    val site = findViewById<TextView>(R.id.jian_tab_site) ?: return
-    val title = findViewById<TextView>(R.id.mozac_browser_tabstray_title)
+    val grid = id == R.id.tab_tray_grid_item
+    val site = findViewById<TextView>(if (grid) R.id.urlTextView else R.id.jian_tab_site)
+    val title = findViewById<TextView>(if (grid) R.id.titleTextView else R.id.mozac_browser_tabstray_title)
     val detail = when {
         task -> context.getString(R.string.jian_ecosystem_task_active)
         floating && siteName != null -> context.getString(R.string.jian_floating_tab_active_site, siteName)
@@ -104,7 +99,7 @@ internal fun View.bindTabDetail(siteName: String?, task: Boolean, suspended: Boo
     }
     site.text = detail
     site.ellipsize = if ((suspended || floating) && !task) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MIDDLE
-    site.setTextColor(context.getColor(when {
+    if (!grid) site.setTextColor(context.getColor(when {
         floating -> R.color.jian_browser_focus
         task -> R.color.jian_browser_system_ink
         else -> R.color.jian_browser_muted

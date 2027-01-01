@@ -190,11 +190,11 @@ internal fun BrowseSpaceActivity.confirmReset(group: BrowseSpaces.Group) {
         .setMessage(R.string.jian_space_reset_text).setNegativeButton(R.string.jian_space_cancel, null)
         .setPositiveButton(R.string.jian_space_clear) { _, _ ->
             val message = when {
-                group.taskId != null -> R.string.jian_space_reset_busy
-                group.reset() -> R.string.jian_space_reset_ok
+                group.hasTask -> R.string.jian_space_reset_busy
+                group.reset() -> R.string.jian_space_reset_requested
                 else -> R.string.jian_space_reset_failed
             }
-            if (group.manualTabs.isEmpty()) group.add()
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            if (group.manualTabs.isEmpty() && !group.hasTask) group.add()
+            Toast.makeText(this@confirmReset, message, Toast.LENGTH_LONG).show()
         }.show()
 }

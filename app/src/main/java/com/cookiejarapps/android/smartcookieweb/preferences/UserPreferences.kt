@@ -83,6 +83,9 @@ class UserPreferences(appContext: Context): PreferencesHolder {
             editor.apply()
         }
     var saveSitePasswords by booleanPreference("jian_save_site_passwords", true)
+    var gesturesEnabled by booleanPreference("jian_gestures", true)
+    var pageGestureMode by intPreference("jian_page_gesture", 0)
+    var swipeCloseTabs by booleanPreference("jian_swipe_close_tabs", true)
     var swipeToRefresh by booleanPreference(SWIPE_TO_REFRESH, true)
     var swipeToolbarForTabs by booleanPreference("jian_swipe_toolbar_tabs", true)
     var remoteDebugging by booleanPreference(REMOTE_DEBUGGING, false)

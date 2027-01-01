@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
@@ -22,12 +23,15 @@ import org.json.JSONObject
 
 class BrowserBridgeService : Service() {
     private val replyDescriptor = ThreadLocal<ParcelFileDescriptor>()
+    private val replySurface = ThreadLocal<android.view.SurfaceControlViewHost.SurfacePackage>()
     private val bridge = object : IBrowserBridge.Stub() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean = try {
             super.onTransact(code, data, reply, flags)
         } finally {
             replyDescriptor.get()?.let { descriptor -> runCatching { descriptor.close() } }
             replyDescriptor.remove()
+            if (Build.VERSION.SDK_INT >= 30) replySurface.get()?.release()
+            replySurface.remove()
         }
 
         override fun getCapabilities(): Bundle {
@@ -41,7 +45,9 @@ class BrowserBridgeService : Service() {
                     putStringArray("capabilities", arrayOf(READ_CAPABILITY, "browser.snapshot", "browser.scroll", CLICK_CAPABILITY,
                         BACKGROUND_CAPABILITY, "browser.consent.in_agent", "browser.background.blank",
                         "browser.background.shared", "browser.control.renewable", "browser.scroll.report",
-                        "browser.automation.v1", "browser.navigation.https", "browser.background.spaces.v1"))
+                        "browser.automation.v1", "browser.navigation.https", "browser.background.spaces.v1",
+                        "browser.background.authorized.v1") +
+                        if (Build.VERSION.SDK_INT >= 30) arrayOf("browser.view.v1") else emptyArray<String>())
                     putInt("maxBytes", EcosystemPageRead.MAX_BYTES)
                     putBoolean("enabled", enabled)
                     putString("authorizationState", when {
@@ -104,6 +110,19 @@ class BrowserBridgeService : Service() {
         override fun openBackgroundInSpace(url: String?, space: String?): Bundle {
             val uid = checkCaller()
             val target = BrowseSpace.forTask(space) ?: return bridgeStatus("BAD_ARGS")
+            if (target != BrowseSpace.AI) return bridgeStatus("PERMISSION")
+            return openTask(uid, url, target)
+        }
+
+        // The signed SugarDot client obtains consent in its native UI, scoped to this HTTPS origin.
+        override fun openAuthorizedBackground(url: String?, approvedOrigin: String?): Bundle {
+            val uid = checkCaller()
+            if (url == null || approvedOrigin.isNullOrEmpty() || backgroundOrigin(url) != approvedOrigin)
+                return bridgeStatus("PERMISSION")
+            return openTask(uid, url, BrowseSpace.GENERAL)
+        }
+
+        private fun openTask(uid: Int, url: String?, target: BrowseSpace): Bundle {
             if (backgroundTaskUrl(url) == null) return bridgeStatus("BAD_ARGS")
             val app = applicationContext.components
             return respondEnabled {
@@ -113,6 +132,58 @@ class BrowserBridgeService : Service() {
                     putString("space", target.key)
                     session?.let { putString("session", it) }
                 }
+            }
+        }
+
+        override fun openView(url: String?): Bundle {
+            val uid = checkCaller()
+            if (Build.VERSION.SDK_INT < 30) return bridgeStatus("UNSUPPORTED")
+            if (url == null || backgroundOrigin(url) == null) return bridgeStatus("BAD_ARGS")
+            return respondEnabled {
+                val app = applicationContext.components
+                app.ecosystemPageRead.openManual(ManualBrowserPage(uid, app.runtime, app.spaces.ai.contextId, url))
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        override fun attachView(session: String?, host: Bundle?): Bundle = withView(session) { page, token, uid ->
+            if (host == null) return@withView bridgeStatus("BAD_ARGS")
+            page?.surface?.attach(applicationContext, host, page.session)
+                ?: applicationContext.components.ecosystemPageRead.withTaskView(uid, token) { viewport, current ->
+                    viewport.attach(applicationContext.components.engine, current, host)
+                }
+        }.also { result ->
+            if (Build.VERSION.SDK_INT >= 30) replySurface.set(result.getParcelable("surface"))
+        }
+
+        override fun resizeView(session: String?, width: Int, height: Int) = withView(session) { page, token, uid ->
+            page?.surface?.resize(width, height)
+                ?: applicationContext.components.ecosystemPageRead.withTaskView(uid, token) { viewport, _ ->
+                    viewport.resizeRemote(width, height)
+                }
+        }
+
+        override fun detachView(session: String?) = withView(session) { page, token, uid ->
+            if (page != null) {
+                page.surface.detach()
+                bridgeStatus("OK")
+            } else applicationContext.components.ecosystemPageRead.withTaskView(uid, token) { viewport, _ ->
+                viewport.detach(applicationContext.components.engine)
+                bridgeStatus("OK")
+            }
+        }
+
+        override fun controlView(session: String?, action: String?, url: String?) = withView(session) { page, _, _ ->
+            page?.control(action, url) ?: bridgeStatus("PERMISSION")
+        }
+
+        private fun withView(session: String?, block: (ManualBrowserPage?, String, Int) -> Bundle): Bundle {
+            val uid = checkCaller()
+            if (Build.VERSION.SDK_INT < 30) return bridgeStatus("UNSUPPORTED")
+            if (session == null || !validToken(session)) return bridgeStatus("BAD_ARGS")
+            return respondEnabled {
+                val page = applicationContext.components.ecosystemPageRead.manualPage
+                block(page?.takeIf { it.uid == uid && it.token == session }, session, uid)
             }
         }
 
@@ -277,6 +348,12 @@ class BrowserBridgeService : Service() {
 
     private fun <Result> onMain(operation: suspend () -> Result): Result? = runBlocking {
         withTimeoutOrNull(1_250) { withContext(Dispatchers.Main.immediate) { operation() } }
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        val app = applicationContext.components
+        app.ecosystemPageRead.releaseViews(app.engine)
+        return super.onUnbind(intent)
     }
 
     override fun onBind(intent: Intent?): IBinder? =

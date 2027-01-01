@@ -9,7 +9,7 @@ import mozilla.components.concept.storage.VisitInfo
 internal sealed interface HistoryRow {
     data class Site(val host: String, val latest: VisitInfo, val count: Int, val expanded: Boolean, val preview: Boolean, val zone: ZoneId) : HistoryRow
     data class Day(val date: LocalDate, val label: DayLabel) : HistoryRow
-    data class Entry(val visit: VisitInfo, val zone: ZoneId) : HistoryRow
+    data class Entry(val visit: VisitInfo, val zone: ZoneId, val preview: Boolean = false) : HistoryRow
 
     enum class DayLabel { TODAY, YESTERDAY, DATE }
 }
@@ -64,7 +64,7 @@ internal fun buildSiteRows(visits: List<VisitInfo>, filter: HistorySearchQuery, 
             val (host, pages) = byUrl.getValue(row.visit.url)
             val open = host == expanded && pages.size > 1
             add(HistoryRow.Site(host,row.visit,pages.size,open,preview,now.zone))
-            if (open) for (index in 1 until pages.size) add(HistoryRow.Entry(pages[index],now.zone))
+            if (open) for (index in 1 until pages.size) add(HistoryRow.Entry(pages[index],now.zone,preview))
         }
     }
 }

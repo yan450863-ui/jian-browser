@@ -21,7 +21,7 @@
     <string name="jian_space_clear">清理此空间</string>
     <string name="jian_space_reset_title">清理%1$s？</string>
     <string name="jian_space_reset_text">将关闭这里的所有标签并清理 Cookie 和本地网站数据。再次访问时可能需要重新登录。其他空间不受影响。</string>
-    <string name="jian_space_reset_ok">已切换到空白空间，正在清理旧数据</string>
+    <string name="jian_space_reset_requested">已重置浏览空间，并请求清理旧的浏览数据。</string>
     <string name="jian_space_reset_busy">请先接管或结束糖点任务，再清理此空间。</string>
     <string name="jian_space_reset_failed">无法确认清理结果，请稍后再试。</string>
     <string name="jian_space_hint">各空间分开保存网站数据。网络地址与设备信息仍可能相同。</string>

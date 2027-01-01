@@ -28,6 +28,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -348,6 +349,10 @@ class TabsTrayFragment : BrowserBottomSheet() {
             manager.scrollToPositionWithOffset(position, manager.getDecoratedTop(last) - tray.paddingTop + heightChange)
         }
     }
+
+    override fun compactHeightExtra(): Int = if (_binding?.tabsTray?.layoutManager is GridLayoutManager) {
+        resources.getDimensionPixelSize(R.dimen.jian_tab_grid_row_height) / 2
+    } else JianChromeStyle.dp(requireContext(), 32)
 
     override fun minimumHalfBodyHeight(): Int {
         val ui = binding
@@ -678,8 +683,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val sites = tabSiteLabels(selection.candidates)
         val keepAliveAtSelection = app.tabKeepAlive.ids
         val labels = selection.candidates.map { tab ->
-            val title = if (tab.content.url == "about:homepage") getString(R.string.homepage_title)
-            else tab.content.title.ifBlank { tab.content.url }
+            val title = tab.displayTitle(getString(R.string.homepage_title))
             val named = sites[tab.id]?.let { getString(R.string.jian_tabs_title_with_site, title, it) } ?: title
             if (tab.id in keepAliveAtSelection) getString(R.string.jian_tabs_marked_keep_alive, named) else named
         }.toTypedArray()
@@ -866,7 +870,7 @@ class TabsTrayFragment : BrowserBottomSheet() {
                     JianRecentlyClosedItemBinding.bind(convertView)
                 }
                 val entry = requireNotNull(getItem(position)).state
-                val title = entry.title.ifBlank { entry.url }
+                val title = pageTitle(entry.url, entry.title)
                 val site = sites[entry.id]
                 row.recentTitle.text = title
                 row.recentTitle.maxLines = if (site == null) 2 else 1
@@ -959,6 +963,25 @@ class TabsTrayFragment : BrowserBottomSheet() {
         val tray = binding.tabsTray
         tray.isSaveEnabled = false
         tray.adapter = adapter
+        if (preferences.gesturesEnabled && preferences.swipeCloseTabs) {
+            ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+                override fun getSwipeDirs(list: RecyclerView, holder: RecyclerView.ViewHolder): Int {
+                    val row = adapter.currentList.getOrNull(holder.bindingAdapterPosition) ?: return 0
+                    return if (isSheetPrivate || row.task || row.floating || row.tab.content.private) 0
+                        else super.getSwipeDirs(list, holder)
+                }
+
+                override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+
+                override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
+                    val position = holder.bindingAdapterPosition
+                    val tab = adapter.currentList.getOrNull(position)?.tab ?: return
+                    if (canActOnTab(tab) && tab.id != activeTaskTabId() && !isSheetPrivate) {
+                        closeTabs(listOf(tab.id), offerUndo = true)
+                    } else adapter.notifyItemChanged(position)
+                }
+            }).attachToRecyclerView(tray)
+        }
         (tray.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)?.supportsChangeAnimations = false
         tray.addItemDecoration(ListTopFade(tray.context))
         applyTabLayout(tray, adapter.showsGrid, preferences.stackFromBottom)

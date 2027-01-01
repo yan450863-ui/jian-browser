@@ -48,6 +48,7 @@ class BrowserApp : Application() {
         Facts.registerProcessor(LogFactProcessor())
 
         components.engine.warmUp()
+        components.pageGestures.start()
         components.offlineCapture.start(components.engine, components.store)
         components.passwordFill.start(components.engine, components.store)
         if (BuildConfig.JIAN_ECOSYSTEM) components.ecosystemPageRead.start(components.engine, components.store, components.spaces.ai.store)
@@ -119,7 +120,6 @@ class BrowserApp : Application() {
         super.onTrimMemory(level)
 
         runOnlyInMainProcess {
-            com.cookiejarapps.android.smartcookieweb.history.HistoryImages.trimMemory(level)
             components.trimIcons(level)
             components.store.dispatch(SystemAction.LowMemoryAction(level))
         }

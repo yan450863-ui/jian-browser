@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "Jian page gestures",
+  "version": "1.0.1",
+  "incognito": "not_allowed",
+  "browser_specific_settings": { "gecko": { "id": "jian-gestures@jianbrowser.app" } },
+  "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent"],
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["gestures.js"],
+    "run_at": "document_start",
+    "all_frames": false
+  }]
+}

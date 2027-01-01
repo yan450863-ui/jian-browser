@@ -129,6 +129,7 @@ open class Components(private val applicationContext: Context) {
     internal val recentlyClosed by lazy { JianRecentlyClosed.create(applicationContext) }
     internal val siteMode = JianSiteMode(applicationContext)
     internal val offlineLibrary by lazy { OfflineLibrary(applicationContext) }
+    internal val pageGestures by lazy { com.cookiejarapps.android.smartcookieweb.browser.PageGestures(this) }
     internal val offlineCapture by lazy { OfflineCapture(applicationScope, offlineLibrary, applicationContext) }
     internal val offlinePackCollector by lazy { OfflinePackCollector(offlineLibrary, offlineCapture) }
     internal val mediaSniffer by lazy { MediaSniffer(applicationScope, applicationContext) }
@@ -197,7 +198,7 @@ open class Components(private val applicationContext: Context) {
         )
     }
 
-    private val runtime get() = browserCore.runtime
+    internal val runtime get() = browserCore.runtime
 
     private val notificationManagerCompat = NotificationManagerCompat.from(applicationContext)
 

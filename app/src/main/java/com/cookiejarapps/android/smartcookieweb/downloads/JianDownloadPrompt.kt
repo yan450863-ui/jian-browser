@@ -29,7 +29,7 @@ internal class JianDownloadPrompt(
         val eligible = JianDownloadHandoff.publicUrl(download.url, privateMode) != null &&
             JianDownloadHandoff.isAvailable(activity)
         val prompt = showDownloadConfirmation(activity, download.copy(private = privateMode), ::valid,
-            local = { named, shown -> accept(named); shown.dismiss() },
+            local = { named, shown -> accept(named.copy(sessionId = source.id)); shown.dismiss() },
             host = if (!eligible) null else { named, shown ->
                 if (JianDownloadHandoff.launch(activity, named.url, privateMode, named.fileName, named.contentType, named.referrerUrl)) {
                     cancel()

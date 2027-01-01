@@ -33,6 +33,7 @@ internal object BookmarkIcons {
     @MainThread
     suspend fun load(context: Context, iconUrl: String, token: Long): Bitmap? {
         if (token != BookmarkLibrary.generation) return null
+        BookmarkLibrary.cachedIcon(iconUrl)?.let { return it }
         val key = token to iconUrl
         pending[key]?.let { return it.await() }
 

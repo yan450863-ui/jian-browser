@@ -54,6 +54,7 @@ internal class BrowseSpaces(
 
     inner class Group(val space: BrowseSpace) {
         private val temporary = space == BrowseSpace.TEMPORARY
+        @Volatile private var resetting = false
         var contextId = if (temporary) space.newContext() else
             ids.getString(space.key, null)?.takeIf(space::owns) ?: space.prefix
             private set
@@ -100,8 +101,8 @@ internal class BrowseSpaces(
             when (action) {
                 is ContentAction.UpdatePermissionsRequest -> scope.launch { action.permissionRequest.reject() }
                 is ContentAction.UpdateAppPermissionsRequest -> scope.launch { action.appPermissionRequest.reject() }
-                is TabListAction.AddTabAction -> if (action.tab.contextId == contextId && action.tab.content.private == temporary) next(action) else Unit
-                is EngineAction.LinkEngineSessionAction -> if (current.state.findTab(action.tabId)?.contextId == contextId) next(action)
+                is TabListAction.AddTabAction -> if (!resetting && action.tab.contextId == contextId && action.tab.content.private == temporary) next(action) else Unit
+                is EngineAction.LinkEngineSessionAction -> if (!resetting && current.state.findTab(action.tabId)?.contextId == contextId) next(action)
                     else scope.launch { action.engineSession.close() }
                 else -> next(action)
             }
@@ -113,6 +114,7 @@ internal class BrowseSpaces(
         val manualTabs get() = store.state.tabs.filter { it.id != bridge.taskTab.value && it.contextId == contextId }
 
         fun add(url: String = BLANK_TASK_URL) {
+            if (resetting) return
             require(url == BLANK_TASK_URL || JianWebAppUrl.browserUrl(url))
             val tab = createTab(url, private = temporary, contextId = contextId)
             store.dispatch(TabListAction.AddTabAction(tab, select = true))
@@ -128,15 +130,23 @@ internal class BrowseSpaces(
             store.dispatch(TabListAction.RemoveTabAction(id))
         }
 
+        val hasTask get() = taskId != null || bridge.temporaryTabId != null && bridge.taskStore(store) === store
+
         fun reset(): Boolean {
-            if (taskId != null || bridge.temporaryTabId != null && bridge.taskStore(store) === store) return false
+            if (hasTask) return false
             val old = contextId
             val fresh = space.newContext()
-            // Rotate before requesting asynchronous erasure, so new pages cannot see stale data.
             if (!temporary && !ids.edit().putString(space.key, fresh).commit()) return false
-            contextId = fresh
-            store.dispatch(TabListAction.RemoveTabsAction(store.state.tabs.map { it.id }))
-            return runCatching { runtime.storageController.clearDataForSessionContext(old) }.isSuccess
+            resetting = true
+            try {
+                if (space == BrowseSpace.AI) bridge.closeManual()
+                contextId = fresh
+                store.dispatch(TabListAction.RemoveTabsAction(store.state.tabs.map { it.id }))
+                // GeckoView submits this request asynchronously and exposes no completion callback.
+                return runCatching { runtime.storageController.clearDataForSessionContext(old) }.isSuccess
+            } finally {
+                resetting = false
+            }
         }
     }
 }

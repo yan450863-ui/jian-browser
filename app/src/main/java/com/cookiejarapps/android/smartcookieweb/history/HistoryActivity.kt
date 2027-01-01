@@ -2,6 +2,7 @@ package com.cookiejarapps.android.smartcookieweb.history
 
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianFeedback
 
+import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.bindDensity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -95,21 +96,10 @@ class HistoryActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        preview = getPreferences(MODE_PRIVATE).getBoolean("preview",false)
-        fun updateDensity() {
-            binding.historyDensity.setImageResource(if (preview) R.drawable.jian_history_preview else R.drawable.jian_history_compact)
-            binding.historyDensity.isSelected = preview
-            androidx.core.view.ViewCompat.setStateDescription(binding.historyDensity, if (preview) "预览" else "紧凑")
-            binding.historyDensity.contentDescription = if (preview) "切换到紧凑" else "切换到预览"
-        }
-        binding.historyDensity.background = com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle.background(this, 14)
-        updateDensity()
-        binding.historyDensity.setOnClickListener { button ->
-            JianFeedback.tick(button)
-            preview = !preview
+        preview = getPreferences(MODE_PRIVATE).getBoolean("preview", true)
+        binding.historyDensity.bindDensity(preview) { value ->
+            preview = value
             getPreferences(MODE_PRIVATE).edit().putBoolean("preview",preview).apply()
-            updateDensity()
-            JianFeedback.reveal(button)
             renderHistory()
         }
         rows = HistoryItemRecyclerViewAdapter(this, lifecycleScope, onToggle = { host ->
@@ -146,6 +136,7 @@ class HistoryActivity : AppCompatActivity() {
         super.onResume()
         if (reloadAfterCleanup) {
             reloadAfterCleanup = false
+            rows.notifyItemRangeChanged(0, rows.itemCount)
             loadHistory()
         } else renderHistory()
     }
@@ -224,8 +215,10 @@ class HistoryActivity : AppCompatActivity() {
         if (!removing.add(key)) return
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { components.historyStorage.deleteVisit(visit.url, visit.visitTime) }
-                HistoryImages.clear(visit.url)
+                withContext(Dispatchers.IO) {
+                    components.historyStorage.deleteVisit(visit.url, visit.visitTime)
+                    HistoryImages.clear(applicationContext, visit.url)
+                }
                 history = history?.filterNot { it.url == visit.url && it.visitTime == visit.visitTime }
                 renderHistory()
             } catch (cancelled: CancellationException) {

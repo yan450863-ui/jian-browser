@@ -124,7 +124,7 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         container.layoutParams = (container.layoutParams as CoordinatorLayout.LayoutParams).apply {
             // Start compact so the selected tab is laid out against the actual bottom edge.
             height = if (tablet || fullHeight) ViewGroup.LayoutParams.MATCH_PARENT else {
-                (container.resources.displayMetrics.heightPixels * COMPACT_FRACTION).toInt()
+                (container.resources.displayMetrics.heightPixels * COMPACT_FRACTION).toInt() + compactHeightExtra()
             }
             width = if (tablet) sideSheetWidth(container.context) else ViewGroup.LayoutParams.MATCH_PARENT
             gravity = Gravity.TOP or (if (tablet) Gravity.END else Gravity.START)
@@ -205,7 +205,7 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
         val topInset = insets?.getInsets(WindowInsetsCompat.Type.statusBars() or
             WindowInsetsCompat.Type.displayCutout())?.top ?: 0
         val maxHeight = (host.height - (topInset - hostTop).coerceAtLeast(0)).coerceAtLeast(1)
-        val compactHeight = (host.height * COMPACT_FRACTION).toInt()
+        val compactHeight = (host.height * COMPACT_FRACTION).toInt() + compactHeightExtra()
         val fixed = toolbar.measuredHeight + covered
         val body = preferredHalfBodyHeight()
         val naturalHeight = if (body == null) maxHeight else minOf(maxHeight, fixed + body)
@@ -236,6 +236,8 @@ abstract class BrowserBottomSheet : BottomSheetDialogFragment() {
     protected open fun onSheetViewportReady() = Unit
 
     protected open fun onSheetResize(heightChange: Int) = Unit
+
+    protected open fun compactHeightExtra(): Int = 0
 
     protected abstract fun minimumHalfBodyHeight(): Int
 

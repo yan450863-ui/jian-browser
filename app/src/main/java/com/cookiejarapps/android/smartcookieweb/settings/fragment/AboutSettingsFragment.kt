@@ -18,6 +18,11 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 
 class AboutSettingsFragment : BaseSettingsFragment() {
+    override fun onResume() {
+        super.onResume()
+        BrowserUpdateDownloadService.resume(requireContext())
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.preferences_about, rootKey)
         val context = requireContext()

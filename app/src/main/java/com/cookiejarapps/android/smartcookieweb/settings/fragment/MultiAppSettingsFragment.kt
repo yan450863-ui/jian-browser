@@ -111,6 +111,10 @@ class MultiAppSettingsFragment : Fragment() {
                 }
                 enabled.setOnCheckedChangeListener { _, checked ->
                     MultiAppAccess.setEnabled(context, checked)
+                    if (!checked) {
+                        localConsent.clear()
+                        context.components.ecosystemPageRead.clearAuthorizations()
+                    }
                     refresh()
                 }
                 check.setOnClickListener { refresh() }

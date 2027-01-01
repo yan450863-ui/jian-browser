@@ -7,7 +7,7 @@ import androidx.annotation.Dimension
 import androidx.annotation.Dimension.Companion.DP
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.widget.AppCompatImageButton
-import androidx.constraintlayout.widget.ConstraintLayout
+import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.R
 import com.google.android.material.card.MaterialCardView
 import mozilla.components.browser.state.state.TabSessionState
@@ -30,16 +30,22 @@ class TabGridViewHolder(
         private val thumbnailStorage: ThumbnailStorage? = null
 ) : TabViewHolder(itemView) {
     @VisibleForTesting
-    internal val iconView: ImageView? = itemView.findViewById(R.id.mozac_browser_tabstray_icon)
+    internal val iconView: ImageView = itemView.findViewById(R.id.imageButton)
     @VisibleForTesting
-    internal val titleView: TextView = itemView.findViewById(R.id.mozac_browser_tabstray_title)
-    @VisibleForTesting
-    internal val tabBackground: ConstraintLayout = itemView.findViewById(R.id.tab_grid_item)
+    internal val titleView: TextView = itemView.findViewById(R.id.titleTextView)
     @VisibleForTesting
     internal val closeView: AppCompatImageButton = itemView.findViewById(R.id.mozac_browser_tabstray_close)
 
     private val thumbnailView: TabThumbnailView = itemView.findViewById(R.id.mozac_browser_tabstray_thumbnail)
     private val card: MaterialCardView = itemView.findViewById(R.id.jian_tab_grid_card)
+    init {
+        fun dp(value: Int) = JianChromeStyle.dp(itemView.context, value)
+        itemView.findViewById<View>(R.id.dropdownBookmark).visibility = View.GONE
+        itemView.findViewById<View>(R.id.captionRow).setPaddingRelative(dp(8), 0, dp(8), dp(7))
+        iconView.layoutParams = iconView.layoutParams.apply { width = dp(24); height = dp(24) }
+        titleView.textSize = 14f
+        (titleView.parent as View).layoutParams.let { (it as android.view.ViewGroup.MarginLayoutParams).marginStart = dp(6) }
+    }
     internal var keepAlive = false
 
     override var tab: TabSessionState? = null
@@ -55,14 +61,10 @@ class TabGridViewHolder(
         this.tab = tab
         this.styling = styling
 
-        val title = if (tab.content.url == "about:homepage") {
-            itemView.context.getString(R.string.homepage_title)
-        } else if (tab.content.title.isNotEmpty()) {
-            tab.content.title
-        } else {
-            tab.content.url
-        }
+        val title = tab.displayTitle(itemView.context.getString(R.string.homepage_title))
 
+        iconView.setImageBitmap(tab.content.icon)
+        iconView.visibility = if (tab.content.icon == null) View.GONE else View.VISIBLE
         titleView.text = title
         closeView.labelForTab(title)
 
@@ -130,7 +132,7 @@ class TabGridViewHolder(
     override fun updateSelectedTabIndicator(showAsSelected: Boolean) {
         val isPrivate = tab?.content?.private == true
         itemView.isSelected = showAsSelected
-        styleTabEntry(tabBackground, titleView, closeView, isPrivate, showAsSelected)
+        titleView.setTypeface(null, if (showAsSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         card.strokeColor = card.context.getColor(when {
             keepAlive && !isPrivate -> R.color.jian_tab_keep_alive_outline
             showAsSelected -> if (isPrivate) tabGroupInk(true) else R.color.jian_browser_focus
@@ -140,6 +142,6 @@ class TabGridViewHolder(
     }
 
     companion object {
-        @Dimension(unit = DP) private const val THUMBNAIL_SIZE = 100
+        @Dimension(unit = DP) private const val THUMBNAIL_SIZE = 180
     }
 }

@@ -48,6 +48,7 @@ internal class DownloadRecovery(
     private val files: DownloadFileUtils,
 ) : Middleware<BrowserState, BrowserAction> {
     private val storage by lazy { DownloadStorage(context) }
+    private val pages by lazy { com.cookiejarapps.android.smartcookieweb.downloads.DownloadPages(context) }
     private val sources by lazy { DownloadRequestSources.create(context) }
     private val failures by lazy { DownloadFailures.get(context) }
 
@@ -102,15 +103,26 @@ internal class DownloadRecovery(
                 current.url == previous.url && current.referrerUrl == previous.referrerUrl) return
         }
         when (action) {
-            is DownloadAction.AddDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)
-            is DownloadAction.UpdateDownloadAction -> store.state.downloads[action.download.id]?.let(sources::remember)
+            is DownloadAction.AddDownloadAction -> store.state.downloads[action.download.id]?.let { task ->
+                sources.remember(task)
+                val tab = store.state.tabs.firstOrNull { it.id == task.sessionId && !it.content.private }
+                if (tab != null) pages.record(task, tab.content.url)
+                if (MediaDownloads.marker(context, task)?.startsWith("hls\n") == true) pages.markHls(task.id)
+            }
+            is DownloadAction.UpdateDownloadAction -> store.state.downloads[action.download.id]?.let { task ->
+                sources.remember(task)
+                if (previous != null && previous.status != Status.COMPLETED && task.status == Status.COMPLETED)
+                    pages.completed(task)
+            }
             is DownloadAction.RemoveDownloadAction -> {
                 TransferStats.forget(context, action.downloadId)
                 sources.remove(action.downloadId)
+                pages.remove(action.downloadId)
                 MediaDownloads.forget(context, action.downloadId)
             }
             is DownloadAction.RemoveAllDownloadsAction -> {
                 sources.removeAll()
+                pages.clear()
                 removedIds.forEach {
                     TransferStats.forget(context, it)
                     MediaDownloads.forget(context, it)

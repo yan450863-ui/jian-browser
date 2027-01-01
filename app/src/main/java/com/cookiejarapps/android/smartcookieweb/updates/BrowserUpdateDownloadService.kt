@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.cookiejarapps.android.smartcookieweb.updates.BrowserUpdateTaskStore.Phase
+import com.cookiejarapps.android.smartcookieweb.updates.BrowserUpdateTaskStore.Task
 
 internal class BrowserUpdateDownloadService : Service() {
     sealed interface State {
@@ -59,17 +61,20 @@ internal class BrowserUpdateDownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transfer: Job? = null
+    private var activeTask: Task? = null
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (transfer?.isActive == true) return START_NOT_STICKY
-        val request = state.value as? State.Downloading
-        if (request == null) {
+        if (transfer?.isActive == true) return START_STICKY
+        val task = BrowserUpdateTaskStore.read(this)?.takeIf { it.phase == Phase.DOWNLOADING }
+        if (task == null) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        val request = progress(this, task)
+        mutableState.value = request
         try {
             notifications.createNotificationChannel(
                 NotificationChannel(CHANNEL, getString(R.string.jian_update_notification_channel),
@@ -77,14 +82,15 @@ internal class BrowserUpdateDownloadService : Service() {
             )
             startForeground(NOTIFICATION_ID, progressNotification(request))
         } catch (_: SecurityException) {
-            mutableState.value = State.Failed(request.feed, request.asset)
+            failed(this, task)
             stopSelf(startId)
             return START_NOT_STICKY
         } catch (_: IllegalStateException) {
-            mutableState.value = State.Failed(request.feed, request.asset)
+            failed(this, task)
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        activeTask = task
         transfer = scope.launch {
             try {
                 val apk = BrowserUpdater.download(applicationContext, request.feed, request.asset) { copied ->
@@ -94,10 +100,12 @@ internal class BrowserUpdateDownloadService : Service() {
                         notifyUpdate(progressNotification(progress))
                     }
                 }
+                BrowserUpdateTaskStore.write(this@BrowserUpdateDownloadService, task.copy(phase = Phase.READY))
                 mutableState.value = State.Ready(request.feed, request.asset, apk)
             } catch (error: IOException) {
-                mutableState.value = State.Failed(request.feed, request.asset, error is BrowserUpdater.InvalidApk)
+                failed(this@BrowserUpdateDownloadService, task, error is BrowserUpdater.InvalidApk)
             } finally {
+                activeTask = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 when (val result = state.value) {
                     is State.Ready -> notifyUpdate(notification(
@@ -113,7 +121,7 @@ internal class BrowserUpdateDownloadService : Service() {
                 stopSelf()
             }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -121,9 +129,8 @@ internal class BrowserUpdateDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        activeTask?.let { failed(this, it) }
         scope.cancel()
-        val interrupted = state.value as? State.Downloading
-        if (interrupted != null) mutableState.value = State.Failed(interrupted.feed, interrupted.asset)
         super.onDestroy()
     }
 
@@ -153,6 +160,7 @@ internal class BrowserUpdateDownloadService : Service() {
     companion object {
         private const val CHANNEL = "jian_browser_updates"
         private const val NOTIFICATION_ID = 26861
+        private val restoration = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val mutableState = MutableStateFlow<State>(State.Idle)
         val state = mutableState.asStateFlow()
 
@@ -160,14 +168,62 @@ internal class BrowserUpdateDownloadService : Service() {
             val current = state.value
             if (current is State.Downloading ||
                 (current is State.Ready && current.asset == asset && current.file.isFile)) return
-            mutableState.value = State.Downloading(feed, asset)
+            val task = Task(feed, asset, Phase.DOWNLOADING)
+            if (!BrowserUpdateTaskStore.write(context, task)) {
+                mutableState.value = State.Failed(feed, asset)
+                return
+            }
+            launchTransfer(context, task)
+        }
+
+        fun resume(context: Context) {
+            if (state.value != State.Idle) return
+            val application = context.applicationContext
+            val task = BrowserUpdateTaskStore.read(application) ?: return
+            when (task.phase) {
+                Phase.DOWNLOADING -> launchTransfer(application, task)
+                Phase.FAILED, Phase.INVALID ->
+                    mutableState.value = State.Failed(task.feed, task.asset, task.phase == Phase.INVALID)
+                Phase.READY -> {
+                    mutableState.value = State.Downloading(task.feed, task.asset, task.asset.size)
+                    restoration.launch {
+                        try {
+                            val apk = BrowserUpdater.restoreVerified(application, task.feed, task.asset)
+                            mutableState.value = State.Ready(task.feed, task.asset, apk)
+                        } catch (error: IOException) {
+                            if (error is BrowserUpdater.InvalidApk) BrowserUpdateTaskStore.apk(application, task.asset).delete()
+                            failed(application, task, error is BrowserUpdater.InvalidApk)
+                        }
+                    }
+                }
+            }
+        }
+
+        fun notificationsEnabled(context: Context): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        private fun progress(context: Context, task: Task): State.Downloading {
+            val copied = BrowserUpdateTaskStore.partial(context, task.asset).length().coerceAtMost(task.asset.size)
+            return State.Downloading(task.feed, task.asset, copied)
+        }
+
+        private fun launchTransfer(context: Context, task: Task) {
+            mutableState.value = progress(context, task)
             try {
                 ContextCompat.startForegroundService(context, Intent(context, BrowserUpdateDownloadService::class.java))
             } catch (_: IllegalStateException) {
-                mutableState.value = State.Failed(feed, asset)
+                failed(context, task)
             } catch (_: SecurityException) {
-                mutableState.value = State.Failed(feed, asset)
+                failed(context, task)
             }
+        }
+
+        private fun failed(context: Context, task: Task, invalid: Boolean = false) {
+            BrowserUpdateTaskStore.write(context, task.copy(phase = if (invalid) Phase.INVALID else Phase.FAILED))
+            mutableState.value = State.Failed(task.feed, task.asset, invalid)
         }
     }
 }

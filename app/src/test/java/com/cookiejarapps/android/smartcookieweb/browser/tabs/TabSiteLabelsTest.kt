@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TabSiteLabelsTest {
+    @Test fun prefersPageNameToRawAddress() {
+        val url = "https://www.example.test/guide/first-page.html?token=demo"
+        assertEquals("教程", pageTitle(url, url, "教程"))
+        assertEquals("first page", pageTitle(url, "example.test"))
+        assertEquals("example.test", pageTitle("https://www.example.test/", ""))
+    }
+
     @Test fun returnsOnlyHostsForMatchingTitlesAtDifferentSites() {
         val first = createTab("https://news.example.test/story?token=demo", id = "first", title = "Daily news")
         val second = createTab("https://reader.example.test/another#top", id = "second", title = " daily NEWS ")

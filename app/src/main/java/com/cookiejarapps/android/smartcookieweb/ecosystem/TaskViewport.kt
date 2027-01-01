@@ -22,6 +22,7 @@ internal class TaskViewport(private val context: Context) : AutoCloseable {
     private var session: GeckoSession? = null
     private var display: GeckoDisplay? = null
     private var images: ImageReader? = null
+    private var remote: RemoteBrowserView? = null
     private val handler = Handler(Looper.getMainLooper())
 
     fun update(engine: Engine, state: BrowserState, taskId: String?) {
@@ -39,6 +40,10 @@ internal class TaskViewport(private val context: Context) : AutoCloseable {
             return
         }
         close()
+        bindOffscreen(engine, next)
+    }
+
+    private fun bindOffscreen(engine: Engine, next: EngineSession) {
         try {
             // Use the public EngineView binding, without attaching it to an Android window.
             // Its GeckoView therefore owns no display; this task supplies its own Surface.
@@ -56,6 +61,36 @@ internal class TaskViewport(private val context: Context) : AutoCloseable {
         } catch (_: RuntimeException) {
             close()
         }
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    fun attach(engine: Engine, tabSession: EngineSession, host: android.os.Bundle): android.os.Bundle {
+        if (engineSession !== tabSession) return bridgeStatus("LOADING")
+        // A GeckoSession may only drive one display.
+        val current = session ?: return bridgeStatus("LOADING")
+        close()
+        engineSession = tabSession
+        session = current
+        val output = RemoteBrowserView()
+        remote = output
+        try {
+            return output.attach(context, host, current).also {
+                if (it.getString("status") != "OK") detach(engine)
+            }
+        } catch (error: RuntimeException) {
+            detach(engine)
+            throw error
+        }
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    fun resizeRemote(width: Int, height: Int) = remote?.resize(width, height) ?: bridgeStatus("STALE")
+
+    fun detach(engine: Engine) {
+        if (remote == null) return
+        val next = engineSession ?: return
+        close()
+        bindOffscreen(engine, next)
     }
 
     fun resize(force: Boolean = false) {
@@ -86,6 +121,8 @@ internal class TaskViewport(private val context: Context) : AutoCloseable {
     override fun close() {
         val gecko = session
         val output = display
+        if (android.os.Build.VERSION.SDK_INT >= 30) remote?.detach()
+        remote = null
         session = null
         display = null
         engineSession = null

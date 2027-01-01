@@ -23,7 +23,7 @@
             app:singleLineTitle="false"
             app:defaultValue="true" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="地址栏与手势">
+    <PreferenceCategory android:title="地址栏">
         <SwitchPreferenceCompat
             app:key="@string/key_move_navbar"
             app:title="@string/move_navbar"
@@ -37,16 +37,6 @@
         <SwitchPreferenceCompat
             app:key="@string/key_hide_url_bar"
             app:title="@string/hide_url_bar"
-            app:singleLineTitle="false"
-            app:defaultValue="true" />
-        <SwitchPreferenceCompat
-            app:key="@string/key_swipe_refresh"
-            app:title="@string/swipe_to_refresh"
-            app:singleLineTitle="false"
-            app:defaultValue="true" />
-        <SwitchPreferenceCompat
-            app:key="jian_swipe_toolbar_tabs"
-            app:title="@string/jian_tabs_toolbar_swipe"
             app:singleLineTitle="false"
             app:defaultValue="true" />
     </PreferenceCategory>

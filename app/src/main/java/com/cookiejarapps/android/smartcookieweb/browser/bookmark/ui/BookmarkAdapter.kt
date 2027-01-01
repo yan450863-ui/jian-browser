@@ -53,63 +53,12 @@ open class BookmarkAdapter(
             val url = item.url
             val secondary = listOfNotNull(Uri.parse(url).host?.takeIf { it.isNotBlank() } ?: url,folderPath?.invoke(item)).joinToString(" · ")
             holder.previewJob?.cancel()
-            holder.image?.let { image ->
-                val card = holder.itemView
-                val expand = card.findViewById<View>(R.id.expandPreview)
-                val colors = intArrayOf(0xff979797.toInt(),0xff898989.toInt(),0xff888888.toInt(),0xffa3a3a3.toInt())
-                image.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(colors[(secondary.hashCode() and Int.MAX_VALUE) % colors.size],0xff333333.toInt()))
-                image.setImageDrawable(null)
-                expand.isVisible = false
-                fun resize() {
-                    val big = item.id in expanded
-                    card.layoutParams = card.layoutParams.apply { height = JianChromeStyle.dp(context, if (big) 230 else 146) }
-                    expand.contentDescription = if (big) "收起预览" else "放大预览"
-                }
-                resize()
-                expand.setOnClickListener {
-                    if (!expanded.add(item.id)) expanded.remove(item.id)
-                    resize()
-                }
-                holder.previewJob = scope.launch {
-                    val bitmap = if (loadImages) withContext(Dispatchers.IO) { BookmarkLibrary.load(context,url) } else null
-                    image.setImageBitmap(bitmap)
-                    expand.isVisible = bitmap != null
-                }
-            }
+            if (holder.image != null) holder.previewJob = holder.itemView.bindPreviewImage(scope, url, expanded, item.id, false, loadImages)
             holder.url.text = secondary
             holder.url.isVisible = secondary.isNotBlank() && secondary != holder.title.text.toString()
             holder.iconRequest?.cancel()
-            val favicon = if (loadImages) BookmarkLibrary.iconUrl(url) else null
-            val cached = favicon?.let(BookmarkLibrary::cachedIcon)
-            if (cached != null) {
-                holder.icon.setImageBitmap(cached)
-            } else {
-                val domain = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
-                holder.icon.setImageDrawable(siteBadge(domain.ifBlank { holder.title.text.toString() }))
-            }
-            holder.iconRequest = if (cached == null && favicon != null) {
-                val token = BookmarkLibrary.generation
-                scope.launch {
-                    val icon = BookmarkIcons.load(context, favicon, token) ?: return@launch
-                    if (token == BookmarkLibrary.generation) holder.icon.setImageBitmap(icon)
-                }
-            } else null
+            holder.iconRequest = holder.icon.bindSiteIcon(scope, url, false, loadImages)
         }
-    }
-
-    private fun siteBadge(domain: String): android.graphics.drawable.Drawable {
-        val colors = intArrayOf(0xff444444.toInt(), 0xff444444.toInt(), 0xff444444.toInt(), 0xff444444.toInt())
-        val glyph = domain.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "•"
-        val bitmap = android.graphics.Bitmap.createBitmap(80, 80, android.graphics.Bitmap.Config.ARGB_8888)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = colors[(domain.hashCode() and Int.MAX_VALUE) % colors.size]
-            textSize = 62f
-            textAlign = android.graphics.Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        android.graphics.Canvas(bitmap).drawText(glyph, 40f, 40f - (paint.ascent() + paint.descent()) / 2, paint)
-        return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
     }
 
     override fun onViewRecycled(holder: BookmarkItemHolder) {

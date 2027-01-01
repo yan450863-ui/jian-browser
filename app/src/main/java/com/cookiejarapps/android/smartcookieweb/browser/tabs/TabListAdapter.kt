@@ -219,7 +219,7 @@ internal class TabListAdapter(
         private fun sameVisibleContent(oldItem: Row, newItem: Row): Boolean {
             val old = oldItem.tab.content
             val new = newItem.tab.content
-            return old.title == new.title && old.url == new.url && old.icon === new.icon && oldItem.site == newItem.site &&
+            return old.title == new.title && old.history == new.history && old.url == new.url && old.icon === new.icon && oldItem.site == newItem.site &&
                 oldItem.task == newItem.task && oldItem.suspended == newItem.suspended &&
                 oldItem.keepAlive == newItem.keepAlive && oldItem.floating == newItem.floating &&
                 oldItem.tab.contextId == newItem.tab.contextId

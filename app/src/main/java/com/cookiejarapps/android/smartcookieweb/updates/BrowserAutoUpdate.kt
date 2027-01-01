@@ -34,6 +34,7 @@ internal object BrowserAutoUpdate {
         if (isChecking || !canPrompt() || activity.isFinishing ||
             !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             activity.supportFragmentManager.isStateSaved) return
+        BrowserUpdateDownloadService.resume(activity)
         when (BrowserUpdateDownloadService.state.value) {
             is BrowserUpdateDownloadService.State.Downloading, is BrowserUpdateDownloadService.State.Ready -> {
                 pending = null

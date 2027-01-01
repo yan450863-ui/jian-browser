@@ -163,11 +163,14 @@ class JianBrowserChrome(
 
     private val back = NavigationAction(R.drawable.jian_chrome_chevron_back,
         label = { if (canReturnToHomeSource(store.state)) R.string.jian_home_return_to_page else R.string.jian_browser_back },
-        enabled = { currentSession?.content?.canGoBack == true || canReturnToHomeSource(store.state) },
+        enabled = { currentSession?.content?.canGoBack == true || canReturnToHomeSource(store.state) ||
+            JianDownloadsActivity.canReturnFromSource(currentSession) },
         canHold = { currentSession?.content?.canGoBack == true },
         holdLabel = R.string.jian_tab_history_back,
         hold = { showNavigationHistory(forward = false) }) {
-        interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Back(false))
+        if (sessionId != null || !JianDownloadsActivity.returnFromSource(activity)) {
+            interactor.onBrowserToolbarMenuItemTapped(ToolbarMenu.Item.Back(false))
+        }
     }
     private val advanced = NavigationAction(R.drawable.jian_chrome_advanced,
         { R.string.jian_advanced_title }, { activity != null && sessionId == null },
@@ -718,7 +721,7 @@ class JianBrowserChrome(
                         if (content.private || content.loading) null else content.icon?.let { content.url to it }
                     }
                 }.distinctUntilChanged().collect { page ->
-                    page?.let { (url, icon) -> saveBookmarkIcon(url, icon) }
+                    page?.let { (url, icon) -> savePageIcon(url, icon) }
                 }
             }
         }
@@ -755,6 +758,7 @@ class JianBrowserChrome(
     }
 
     override fun stop() {
+        previewKey = null
         scope?.cancel()
         scope = null
         video?.stop()
@@ -1432,17 +1436,22 @@ class JianBrowserChrome(
         (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
     }
 
-    private suspend fun saveBookmarkIcon(url: String, icon: android.graphics.Bitmap) {
+    private suspend fun savePageIcon(url: String, icon: android.graphics.Bitmap) {
         val favicon = BookmarkLibrary.iconUrl(url) ?: return
-        if (!BookmarkManager.getInstance(context).isBookmarked(url)) return
+        if (store !== context.components.store) return
         val token = BookmarkLibrary.generation
-        withContext(Dispatchers.IO) { BookmarkLibrary.saveIcon(context, favicon, icon, token) }
+        val historyToken = HistoryImages.epoch
+        val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
+        withContext(Dispatchers.IO) {
+            HistoryImages.save(context, url, icon, historyToken, icon = true)
+            if (bookmarked) BookmarkLibrary.saveIcon(context, favicon, icon, token)
+        }
     }
 
     private var previewKey: Pair<String,String>? = null
     private fun schedulePreview(force: Boolean = false) {
         val engine = pageEngineView ?: return
-        if (isHomePage || sessionId != null) return
+        if (isHomePage || sessionId != null || store !== context.components.store) return
         val tab = currentSession as? TabSessionState ?: return
         val url = tab.content.url
         if (tab.content.private || tab.content.loading || tab.engineState.crashed || !canBookmark(url)) {
@@ -1460,11 +1469,11 @@ class JianBrowserChrome(
                 live.engineState.engineSession === tab.engineState.engineSession && engine.asView().isShown && token == BookmarkLibrary.generation
         }
         scope?.launch {
-            kotlinx.coroutines.delay(if (force) 120L else 850L)
+            kotlinx.coroutines.delay(if (force) 120L else 450L)
             if (!visible()) return@launch
             val bookmarked = BookmarkManager.getInstance(context).isBookmarked(url)
             if (force && bookmarked) {
-                currentSession?.content?.icon?.let { saveBookmarkIcon(url, it) }
+                currentSession?.content?.icon?.let { savePageIcon(url, it) }
                 if (!visible()) return@launch
             }
             val bitmap = awaitPreviewBitmap { complete -> engine.captureThumbnail(complete) } ?: return@launch
@@ -1472,7 +1481,7 @@ class JianBrowserChrome(
                 if (!visible()) return@launch
                 withContext(Dispatchers.IO) {
                     if (bookmarked) BookmarkLibrary.save(context,url,bitmap,token)
-                    HistoryImages.save(url,bitmap,historyToken)
+                    HistoryImages.save(context,url,bitmap,historyToken)
                 }
             } finally { bitmap.recycle() }
         }

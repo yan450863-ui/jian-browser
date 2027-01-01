@@ -36,6 +36,7 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
                         entry.isIconSpaceReserved = false
                         entry.widgetLayoutResource = when {
                             entry is androidx.preference.SwitchPreferenceCompat -> R.layout.jian_preference_switch
+                            entry is com.cookiejarapps.android.smartcookieweb.settings.GesturePreference -> R.layout.jian_preference_split_switch
                             entry.isSelectable -> R.layout.jian_preference_arrow
                             else -> 0
                         }

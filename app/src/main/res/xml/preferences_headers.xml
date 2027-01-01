@@ -10,6 +10,10 @@
             android:fragment="com.cookiejarapps.android.smartcookieweb.settings.fragment.CustomizationSettingsFragment"
             android:title="@string/jian_layout_settings"
             android:singleLineTitle="false" />
+        <com.cookiejarapps.android.smartcookieweb.settings.GesturePreference
+            app:key="jian_gestures"
+            app:title="手势操作"
+            app:persistent="false" />
         <androidx.preference.Preference
             android:key="header_video"
             android:fragment="com.cookiejarapps.android.smartcookieweb.settings.fragment.VideoSettingsFragment"

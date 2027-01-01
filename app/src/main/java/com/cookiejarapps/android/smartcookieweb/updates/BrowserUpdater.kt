@@ -20,6 +20,7 @@ import okhttp3.Response
 import okio.Buffer
 import okio.ByteString.Companion.toByteString
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -30,7 +31,6 @@ internal class UpdateFileProvider : FileProvider()
 internal object BrowserUpdater {
     class InvalidApk : IOException()
 
-    private const val CACHE_FOLDER = "browser-update"
     private const val MAX_FEED_BYTES = 32_768L
     private val hosts = setOf("jian.sugardot.top", "raw.githubusercontent.com", "github.com",
         "release-assets.githubusercontent.com", "objects.githubusercontent.com")
@@ -66,43 +66,75 @@ internal object BrowserUpdater {
         feed: BrowserUpdateFeed,
         asset: BrowserUpdateFeed.Asset,
         onProgress: suspend (Long) -> Unit,
-    ): File {
-        var file: File? = null
-        return try {
-            withContext(Dispatchers.IO) {
-                val folder = File(context.cacheDir, CACHE_FOLDER)
-                if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Update cache unavailable")
-                val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-                folder.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
-                val apk = File.createTempFile("browser-", ".apk", folder).also { file = it }
-                feed.downloadFromSources(asset) { address ->
-                    onProgress(0L)
-                    writeVerifiedAsset(apk, asset, address, onProgress)
-                    verifyPackage(context, apk, feed)
-                }
-                ensureActive()
-                apk
+    ): File = withContext(Dispatchers.IO) {
+        val folder = BrowserUpdateTaskStore.directory(context)
+        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Update storage unavailable")
+        val apk = BrowserUpdateTaskStore.apk(context, asset)
+        val partial = BrowserUpdateTaskStore.partial(context, asset)
+        folder.listFiles()?.filter { it.isFile && it != apk && it != partial }?.forEach(File::delete)
+        if (apk.isFile) {
+            try {
+                onProgress(asset.size)
+                verifyAsset(context, apk, feed, asset)
+                return@withContext apk
+            } catch (_: InvalidApk) {
+                apk.delete()
             }
-        } catch (error: Exception) {
-            file?.delete()
-            throw error
+        }
+        feed.downloadFromSources(asset) { address ->
+            val offset = partial.length().takeIf { it <= asset.size } ?: 0L
+            try {
+                if (offset != asset.size) writeAsset(partial, asset, address, offset, onProgress)
+                onProgress(asset.size)
+                verifyAsset(context, partial, feed, asset)
+            } catch (error: InvalidApk) {
+                partial.delete()
+                if (offset == 0L) throw error
+                // A partial from an old HTTP response may belong to a different mirror object.
+                try {
+                    writeAsset(partial, asset, address, 0L, onProgress)
+                    verifyAsset(context, partial, feed, asset)
+                } catch (invalid: InvalidApk) {
+                    partial.delete()
+                    throw invalid
+                }
+            }
+        }
+        ensureActive()
+        if (!partial.renameTo(apk)) throw IOException("Cannot keep the verified update")
+        apk
+    }
+
+    suspend fun restoreVerified(
+        context: Context,
+        feed: BrowserUpdateFeed,
+        asset: BrowserUpdateFeed.Asset,
+    ): File = withContext(Dispatchers.IO) {
+        BrowserUpdateTaskStore.apk(context, asset).also { apk ->
+            verifyAsset(context, apk, feed, asset)
         }
     }
 
-    private suspend fun writeVerifiedAsset(
+    private suspend fun writeAsset(
         file: File,
         asset: BrowserUpdateFeed.Asset,
         address: String,
+        offset: Long,
         onProgress: suspend (Long) -> Unit,
     ) {
-        val hash = MessageDigest.getInstance("SHA-256")
-        var total = 0L
-        var previousPercent = 0
-        get(address).use { response ->
-            if (response.code != 200) throw IOException("Update asset unavailable")
+        get(address, downloadOffset = offset).use { response ->
+            val append = offset > 0 && response.code == 206
+            if (append && response.header("Content-Range") != "bytes $offset-${asset.size - 1}/${asset.size}") {
+                throw InvalidApk()
+            }
+            if (offset > 0 && response.code == 416) throw InvalidApk()
+            if (!append && response.code != 200) throw IOException("Update asset unavailable")
+            var total = if (append) offset else 0L
+            var previousPercent = (total * 100 / asset.size).toInt()
             val body = response.body ?: throw IOException("Missing update asset")
-            if (body.contentLength().let { it >= 0 && it != asset.size }) throw InvalidApk()
-            file.outputStream().buffered().use { output ->
+            if (body.contentLength().let { it >= 0 && it != asset.size - total }) throw InvalidApk()
+            FileOutputStream(file, append).buffered().use { output ->
+                onProgress(total)
                 val bytes = ByteArray(64 * 1024)
                 val input = body.byteStream()
                 while (true) {
@@ -111,7 +143,6 @@ internal object BrowserUpdater {
                     if (count == -1) break
                     total += count
                     if (total > asset.size) throw InvalidApk()
-                    hash.update(bytes, 0, count)
                     output.write(bytes, 0, count)
                     val percent = (total * 100 / asset.size).toInt()
                     if (percent != previousPercent) {
@@ -120,8 +151,24 @@ internal object BrowserUpdater {
                     }
                 }
             }
+            if (total != asset.size) throw IOException("Incomplete update asset")
         }
-        if (total != asset.size || hash.digest().toByteString().hex() != asset.sha256) throw InvalidApk()
+    }
+
+    private suspend fun verifyAsset(context: Context, file: File, feed: BrowserUpdateFeed, asset: BrowserUpdateFeed.Asset) {
+        if (!file.isFile || file.length() != asset.size) throw InvalidApk()
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val bytes = ByteArray(64 * 1024)
+            while (true) {
+                coroutineContext.ensureActive()
+                val count = input.read(bytes)
+                if (count == -1) break
+                hash.update(bytes, 0, count)
+            }
+        }
+        if (hash.digest().toByteString().hex() != asset.sha256) throw InvalidApk()
+        verifyPackage(context, file, feed)
     }
 
     @Suppress("DEPRECATION")
@@ -145,13 +192,16 @@ internal object BrowserUpdater {
             .apply { clipData = ClipData.newRawUri("Browser update", uri) }
     }
 
-    private fun get(address: String, http: OkHttpClient = client, maxRequests: Int = 6): Response {
+    private fun get(address: String, http: OkHttpClient = client, maxRequests: Int = 6, downloadOffset: Long? = null): Response {
         var url = address.toHttpUrl()
         repeat(maxRequests) {
             if (!url.isHttps || url.port != 443 || url.host !in hosts || url.username.isNotEmpty() || url.password.isNotEmpty()) {
                 throw IOException("Unexpected update address")
             }
-            val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).build()
+            val request = Request.Builder().url(url).cacheControl(CacheControl.FORCE_NETWORK).apply {
+                if (downloadOffset != null) header("Accept-Encoding", "identity")
+                if (downloadOffset != null && downloadOffset > 0) header("Range", "bytes=$downloadOffset-")
+            }.build()
             val response = http.newCall(request).execute()
             if (!response.isRedirect) return response
             url = response.use { it.header("Location")?.let(url::resolve) } ?: throw IOException("Invalid update redirect")

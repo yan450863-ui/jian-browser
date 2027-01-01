@@ -1,5 +1,6 @@
 package com.cookiejarapps.android.smartcookieweb.settings.fragment
 
+import com.cookiejarapps.android.smartcookieweb.history.HistoryImages
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -40,6 +41,20 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 isSelectable = false; isPersistent = false
             })
             return
+        }
+        val app = requireContext().applicationContext
+        fun counts(count: Int) = "历史 " + (if (count == 0) "关闭" else "$count 条") + " · 书签 全部"
+        clickableDynamicPreference("jian_image_limit", summary = counts(HistoryImages.limit(app))) { summary ->
+            val limits = listOf(0, 10, 30, 50, 100, 200, 500)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("历史图标与预览")
+                .setSingleChoiceItems(limits.map { if (it == 0) "关闭" else "$it 条" }.toTypedArray(),
+                    limits.indexOf(HistoryImages.limit(app))) { dialog, index ->
+                    val count = limits[index]
+                    app.components.applicationScope.launch(Dispatchers.IO) { HistoryImages.setLimit(app, count) }
+                    summary.updateSummary(counts(count))
+                    dialog.dismiss()
+                }.show()
         }
         val preferences = UserPreferences(requireContext())
         switchPreference("jian_save_site_passwords", preferences.saveSitePasswords) { enabled ->
@@ -115,7 +130,6 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 components.recentlyClosed.clearSince(cutoff)
                 com.cookiejarapps.android.smartcookieweb.search.RecentInputs.clearSince(requireContext(), cutoff)
                 val appContext = requireContext().applicationContext
-                com.cookiejarapps.android.smartcookieweb.history.HistoryImages.clear()
                 val progress = MaterialAlertDialogBuilder(requireContext())
                     .setMessage(R.string.jian_site_data_clearing)
                     .setCancelable(false)
@@ -124,7 +138,8 @@ class PrivacyAndSecuritySettingsFragment : BaseSettingsFragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     val completed = try {
                         val previewsCleared = withContext(Dispatchers.IO) {
-                            com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearSince(appContext, cutoff)
+                            com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary.clearVisitsSince(appContext, cutoff)
+                            HistoryImages.clear(appContext, since = cutoff)
                         }
                         components.historyStorage.deleteVisitsSince(cutoff)
                         previewsCleared

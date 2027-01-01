@@ -19,8 +19,7 @@
         android:background="@drawable/jian_bookmark_history_tile"
         android:importantForAccessibility="no"
         android:padding="8dp"
-        app:srcCompat="@drawable/jian_chrome_history"
-        app:tint="@color/jian_browser_library_ink" />
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:layout_width="0dp"

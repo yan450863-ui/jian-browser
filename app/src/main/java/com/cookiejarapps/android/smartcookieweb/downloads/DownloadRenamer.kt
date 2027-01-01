@@ -51,15 +51,15 @@ internal object DownloadRenamer {
                 val name = requireNotNull(task.fileName)
                 require(DownloadNames.valid(name) == name)
                 val size = requireNotNull(task.contentLength?.takeIf { it > 0 } ?: task.currentBytesCopied.takeIf { it > 0 })
-                val uri = requireNotNull(files.findDownloadFileUri(name, task.directoryPath))
+                val uri = requireNotNull(files.localUri(context, name, task.directoryPath))
                 require(uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY)
                 val id = android.content.ContentUris.parseId(uri)
-                require(id > 0 && uri.pathSegments.size == 3 && uri.pathSegments[1] == "downloads")
+                require(id > 0 && uri.pathSegments.size == 3 && uri.pathSegments[1] in setOf("downloads", "file"))
                 val resolver = context.contentResolver
                 val columns = arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME, MediaStore.MediaColumns.DISPLAY_NAME,
                     MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.IS_PENDING,
                     MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.MIME_TYPE)
-                val args = arrayOf(context.packageName, name, size.toString(), android.os.Environment.DIRECTORY_DOWNLOADS + "/", "0")
+                val args = arrayOf(context.packageName, name, size.toString(), File(task.directoryPath).name + "/", "0")
                 require(resolver.query(uri, columns, null, null, null)?.use { cursor ->
                     cursor.count == 1 && cursor.moveToFirst() && args.indices.all { cursor.getString(it) == args[it] } &&
                         cursor.getLong(5) >= task.createdTime / 1000 &&
@@ -69,6 +69,32 @@ internal object DownloadRenamer {
                 require(all[task.id] == task && all.values.none { it.id != task.id && it.fileName == name &&
                     it.directoryPath == task.directoryPath && it.status == DownloadState.Status.COMPLETED })
                 resolver.delete(uri, columns.take(args.size).joinToString(" AND ") { "$it = ?" }, args) == 1
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun move(context: Context, store: BrowserStore, files: DownloadFileUtils,
+        task: DownloadState, folder: String): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+        lock.withLock {
+            runCatching {
+                require(task.status == DownloadState.Status.COMPLETED && store.state.downloads[task.id] == task)
+                val name = requireNotNull(task.fileName)
+                val destination = publicPath(folder)
+                require(files.localUri(context, name, destination) == null)
+                val uri = requireNotNull(files.localUri(context, name, task.directoryPath))
+                val resolver = context.contentResolver
+                require(uri.authority == MediaStore.AUTHORITY)
+                val row = android.content.ContentUris.withAppendedId(
+                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), android.content.ContentUris.parseId(uri))
+                val where = "owner_package_name = ? AND _display_name = ? AND relative_path = ? AND is_pending = 0"
+                val args = arrayOf(context.packageName, name, File(task.directoryPath).name + "/")
+                val values = ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/") }
+                require(resolver.update(row, values, where, args) == 1)
+                val actual = requireNotNull(displayName(context, row))
+                val updated = task.copy(directoryPath = destination, fileName = actual)
+                if (!task.private) DownloadStorage(context).update(updated)
+                store.dispatch(DownloadAction.UpdateDownloadAction(updated))
+                true
             }.getOrDefault(false)
         }
     }
@@ -83,9 +109,9 @@ internal object DownloadRenamer {
                 val journal = DownloadRenameJournal.create(context)
                 var renamed: String? = null
                 val result = renameCompletedDownload(live, requested,
-                    exists = { files.fileExists(live.directoryPath, it) },
+                    exists = { files.localUri(context, it, live.directoryPath) != null },
                     rename = { old, new ->
-                        val uri = files.findDownloadFileUri(old, live.directoryPath)
+                        val uri = files.localUri(context, old, live.directoryPath)
                         if (uri == null || !live.private && !journal.begin(live, new, uri.toString(), fileDigest(context, uri))) null
                         else renameFile(context, files, live.directoryPath, old, new)
                     },
@@ -117,7 +143,7 @@ internal object DownloadRenamer {
         val actual = sourceUri?.let { displayName(context, it) }
         val name = recoveredDownloadName(stored, entry, actual) { candidate ->
             runCatching {
-                val uri = files.findDownloadFileUri(candidate, stored.directoryPath) ?: return@runCatching false
+                val uri = files.localUri(context, candidate, stored.directoryPath) ?: return@runCatching false
                 fileDigest(context, uri) == entry.sha256
             }.getOrDefault(false)
         } ?: return@withLock stored
@@ -150,7 +176,7 @@ internal object DownloadRenamer {
     }.getOrNull()
 
     private fun renameFile(context: Context, files: DownloadFileUtils, directory: String, old: String, name: String): String? {
-        val uri = files.findDownloadFileUri(old, directory) ?: return null
+        val uri = files.localUri(context, old, directory) ?: return null
         if (uri.scheme == "file") {
             val parent = File(directory).canonicalFile
             val from = File(parent, old).canonicalFile

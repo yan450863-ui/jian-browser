@@ -4,7 +4,9 @@ import android.content.Context
 import android.view.View
 import androidx.core.view.isVisible
 import com.cookiejarapps.android.smartcookieweb.databinding.BookmarkPreviewBinding
-import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.BookmarkLibrary
+import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.bindPreviewImage
+import com.cookiejarapps.android.smartcookieweb.browser.bookmark.ui.bindSiteIcon
+import com.cookiejarapps.android.smartcookieweb.browser.tabs.pageTitle
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import kotlinx.coroutines.*
 import android.text.format.DateFormat
@@ -22,7 +24,6 @@ import java.time.format.FormatStyle
 import java.util.Date
 import java.util.TimeZone
 import mozilla.components.concept.storage.VisitInfo
-import mozilla.components.support.ktx.kotlin.tryGetHostFromUrl
 
 internal class HistoryItemRecyclerViewAdapter(
     context: Context,
@@ -35,10 +36,11 @@ internal class HistoryItemRecyclerViewAdapter(
         .withLocale(context.resources.configuration.locales[0])
     private val timeFormat = DateFormat.getTimeFormat(context)
 
-    override fun getItemViewType(position: Int) = when (getItem(position)) {
+    private val expanded = mutableSetOf<String>()
+    override fun getItemViewType(position: Int) = when (val row = getItem(position)) {
         is HistoryRow.Day -> TYPE_DAY
-        is HistoryRow.Site -> if (getItem(position).let { it is HistoryRow.Site && it.preview }) TYPE_PREVIEW else TYPE_ENTRY
-        is HistoryRow.Entry -> TYPE_ENTRY
+        is HistoryRow.Site -> if (row.preview) TYPE_PREVIEW else TYPE_ENTRY
+        is HistoryRow.Entry -> if (row.preview) TYPE_PREVIEW else TYPE_ENTRY
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
@@ -61,8 +63,8 @@ internal class HistoryItemRecyclerViewAdapter(
                     HistoryRow.DayLabel.DATE -> text = dayFormat.format(row.date)
                 }
             }
-            is HistoryRow.Site -> if (holder is PreviewHolder) bindPreview(holder,row) else bindSite(holder as EntryHolder,row)
-            is HistoryRow.Entry -> bindVisit(holder as EntryHolder, row)
+            is HistoryRow.Site -> if (holder is PreviewHolder) bindPreview(holder,row.latest,stamp(row.latest,row.zone) + " · " + subtitle(row),row) else bindSite(holder as EntryHolder,row)
+            is HistoryRow.Entry -> if (holder is PreviewHolder) bindPreview(holder,row.visit,stamp(row.visit,row.zone,true) + " · " + row.visit.url.substringAfter("://").substringBefore('?').substringBefore('#'),null) else bindVisit(holder as EntryHolder, row)
         }
     }
 
@@ -92,48 +94,36 @@ internal class HistoryItemRecyclerViewAdapter(
         }
     }
 
-    private fun bindPreview(holder: PreviewHolder, row: HistoryRow.Site) = with(holder.binding) {
+    private fun bindPreview(holder: PreviewHolder, visit: VisitInfo, subtitle: String, row: HistoryRow.Site?) = with(holder.binding) {
         holder.load?.cancel()
-        val visit = row.latest
+        holder.icon?.cancel()
         val context = root.context
         root.background = JianChromeStyle.shape(context,0xff444444.toInt(),16)
         root.clipToOutline = true
-        root.layoutParams = root.layoutParams.apply { height = JianChromeStyle.dp(context,146) }
-        titleTextView.text = visit.displayTitle()
-        urlTextView.text = stamp(visit,row.zone) + " · " + subtitle(row)
-        imageButton.setImageResource(R.drawable.jian_chrome_history)
-        imageButton.setColorFilter(context.getColor(R.color.jian_browser_library_ink))
-        sitePreview.setImageDrawable(null)
-        sitePreview.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xff989898.toInt(),0xff343434.toInt()))
-        expandPreview.isVisible = false
+        caption.titleTextView.text = visit.displayTitle()
+        caption.urlTextView.text = subtitle
         expandMark.background = JianChromeStyle.shape(context,0x44101820,6)
-        var large = false
-        expandPreview.contentDescription = "放大预览"
-        expandPreview.setOnClickListener {
-            large = !large
-            root.layoutParams = root.layoutParams.apply { height = JianChromeStyle.dp(context,if (large) 230 else 146) }
-            expandPreview.contentDescription = if (large) "收起预览" else "放大预览"
-        }
-        holder.load = scope.launch {
-            val image = withContext(Dispatchers.IO) { HistoryImages.load(visit.url) ?: BookmarkLibrary.load(context,visit.url) }
-            sitePreview.setImageBitmap(image)
-            expandPreview.isVisible = image != null
-        }
+        holder.icon = caption.imageButton.bindSiteIcon(scope, visit.url, true)
+        holder.load = root.bindPreviewImage(scope, visit.url, expanded, visit.url, true)
         root.setOnClickListener { onOpen(visit) }
         root.setOnLongClickListener { onMenu(visit); true }
-        dropdownBookmark.contentDescription = context.getString(R.string.jian_history_more,visit.displayTitle())
-        dropdownBookmark.setOnClickListener { onMenu(visit) }
-        expandButton(previewHistoryExpand,row)
+        caption.dropdownBookmark.contentDescription = context.getString(R.string.jian_history_more,visit.displayTitle())
+        caption.dropdownBookmark.setOnClickListener { onMenu(visit) }
+        if (row == null) caption.previewHistoryExpand.isVisible = false else expandButton(caption.previewHistoryExpand,row)
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        if (holder is PreviewHolder) holder.load?.cancel()
+        if (holder is PreviewHolder) {
+            holder.load?.cancel()
+            holder.icon?.cancel()
+        }
+        if (holder is EntryHolder) holder.icon?.cancel()
         super.onViewRecycled(holder)
     }
 
     private class PreviewHolder(val binding: BookmarkPreviewBinding): RecyclerView.ViewHolder(binding.root) {
         var load: Job? = null
+        var icon: Job? = null
     }
 
     private fun bindVisit(holder: EntryHolder, row: HistoryRow.Entry) {
@@ -141,7 +131,8 @@ internal class HistoryItemRecyclerViewAdapter(
         val title = visit.displayTitle()
         with(holder.binding) {
             historyExpand.isVisible = false
-            historyIcon.visibility = View.INVISIBLE
+            holder.icon?.cancel()
+            holder.icon = historyIcon.bindSiteIcon(scope, visit.url, true)
             historyTitle.text = title
             historyUrl.text = visit.url.substringAfter("://").substringBefore('?').substringBefore('#')
             historyTime.text = stamp(visit,row.zone,true)
@@ -163,7 +154,9 @@ internal class HistoryItemRecyclerViewAdapter(
         }
     }
 
-    private class EntryHolder(val binding: HistoryListItemBinding) : RecyclerView.ViewHolder(binding.root)
+    private class EntryHolder(val binding: HistoryListItemBinding) : RecyclerView.ViewHolder(binding.root) {
+        var icon: Job? = null
+    }
 
     private object Diff : DiffUtil.ItemCallback<HistoryRow>() {
         override fun areItemsTheSame(oldItem: HistoryRow, newItem: HistoryRow): Boolean = when {
@@ -185,5 +178,4 @@ internal class HistoryItemRecyclerViewAdapter(
     }
 }
 
-internal fun VisitInfo.displayTitle(): String =
-    title?.takeIf { it.isNotBlank() } ?: url.tryGetHostFromUrl()?.takeIf { it.isNotBlank() } ?: url
+internal fun VisitInfo.displayTitle(): String = pageTitle(url, title)

@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.os.Environment
 import android.os.SystemClock
 import android.widget.LinearLayout
-import com.cookiejarapps.android.smartcookieweb.R
 import mozilla.components.browser.state.state.content.DownloadState
 import mozilla.components.browser.state.state.content.DownloadState.Status
 
@@ -70,55 +69,53 @@ internal fun transferFraction(bytes: Long, total: Long?, time: TransferTime?): F
 
 internal class TransferLayout(context: Context) : LinearLayout(context) {
     private val paint = Paint()
-    private val accent = context.getColor(R.color.jian_browser_focus)
     private val density = resources.displayMetrics.density
-    private var fraction = 0f
+    private var progress = 0f
     private var parts = 0
     private var verified = 0
-    private var active = false
-    private var taskId = ""
-    private var animation: android.animation.ValueAnimator? = null
+    private var fill = 0
+    var divider = 0
 
-    fun progress(id: String, target: Float, time: TransferTime?, transferring: Boolean) {
+    fun progress(fraction: Float?, time: TransferTime?, status: Status, merging: Boolean) {
+        progress = fraction ?: 0f
         parts = time?.parts ?: 0
         verified = time?.verified ?: 0
-        active = transferring
-        animation?.cancel()
-        if (id == taskId && active && target > fraction && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            animation = android.animation.ValueAnimator.ofFloat(fraction, target).apply {
-                duration = 360
-                addUpdateListener { fraction = it.animatedValue as Float; invalidate() }
-                start()
-            }
-        } else fraction = target
-        taskId = id
+        fill = when {
+            status == Status.PAUSED -> 0xffe9edf1.toInt()
+            merging -> 0xffddf3e9.toInt()
+            status == Status.DOWNLOADING -> 0xffd6eaff.toInt()
+            else -> 0
+        }
         invalidate()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        paint.color = context.getColor(R.color.jian_browser_menu_divider)
-        canvas.drawRect(0f, height - 1f, width.toFloat(), height.toFloat(), paint)
-        if (!isSelected && fraction > 0f) {
-            paint.color = accent
-            paint.alpha = if (active) 36 else 12
-            canvas.drawRect(0f, 0f, width * fraction, height.toFloat(), paint)
-        }
-        if (active) {
-            val y = height - 3 * density
-            paint.color = accent
-            paint.alpha = 42
-            canvas.drawRect(0f, y, width.toFloat(), height.toFloat(), paint)
-            paint.color = accent
-            val end = if (parts > 0) verified.toFloat() / parts else fraction
-            canvas.drawRect(0f, y, width * end, height.toFloat(), paint)
-            if (parts > 1) {
-                paint.color = context.getColor(R.color.jian_browser_surface)
-                val stride = kotlin.math.ceil(parts * density * 5 / width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-                for (i in stride until parts step stride) {
-                    val x = width.toFloat() * i / parts
-                    canvas.drawRect(x, y, x + density, height.toFloat(), paint)
+        val w = width.toFloat()
+        if (fill != 0) {
+            paint.color = fill
+            if (isSelected) paint.alpha = 153
+            if (parts <= 1) {
+                canvas.drawRect(0f, 0f, w * progress, height.toFloat(), paint)
+            } else {
+                // HLS verifies in order. Group only when individual pieces would be too narrow.
+                val count = minOf(parts, (w / (8 * density)).toInt().coerceAtLeast(1))
+                val gap = 4 * density
+                val step = (w + gap) / count
+                for (i in 0 until count) {
+                    val first = i * parts / count
+                    if (first >= verified) break
+                    val end = (i + 1) * parts / count
+                    val ratio = (minOf(verified, end) - first).toFloat() / (end - first)
+                    val x = i * step
+                    canvas.drawRect(x, 0f, x + (step - gap) * ratio, height.toFloat(), paint)
                 }
             }
+        }
+        if (divider != 0) {
+            paint.color = LINE
+            val indent = divider == 1
+            canvas.drawRect(if (indent) 55 * density else 0f, 0f,
+                if (indent) w - 17 * density else w, density, paint)
         }
         super.dispatchDraw(canvas)
     }

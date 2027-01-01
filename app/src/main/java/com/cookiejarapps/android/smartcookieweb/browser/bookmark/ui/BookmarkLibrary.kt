@@ -155,9 +155,7 @@ internal object BookmarkLibrary {
             true
         }.getOrDefault(false)
     }
-    @Synchronized fun clearSince(c: Context, cutoff: Long): Boolean {
-        generation++
-        icons.evictAll()
+    fun clearVisitsSince(c: Context, cutoff: Long) {
         val p = prefs(c)
         val edit = p.edit()
         p.all.filterKeys { it.startsWith("hit_") }.forEach { (id,raw) ->
@@ -165,6 +163,11 @@ internal object BookmarkLibrary {
             if (kept.isEmpty()) edit.remove(id) else edit.putString(id,kept.joinToString(","))
         }
         edit.apply()
+    }
+    @Synchronized fun clearSince(c: Context, cutoff: Long): Boolean {
+        generation++
+        icons.evictAll()
+        clearVisitsSince(c, cutoff)
         var cleared = true
         for (folder in listOf(dir(c), legacyDir(c), iconDir(c))) {
             if (!folder.exists()) continue

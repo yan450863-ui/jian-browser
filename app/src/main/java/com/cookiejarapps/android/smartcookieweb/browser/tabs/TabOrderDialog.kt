@@ -30,8 +30,7 @@ internal fun showTabOrderDialog(
     val order = TabOrder(initialStoreOrder, tabs.map { it.id })
     val sites = tabSiteLabels(tabs)
     val items = tabs.mapIndexed { index, tab ->
-        val title = if (tab.content.url == "about:homepage") context.getString(R.string.homepage_title)
-            else tab.content.title.ifBlank { tab.content.url }
+        val title = tab.displayTitle(context.getString(R.string.homepage_title))
         OrderRow(index.toLong(), title, sites[tab.id])
     }.toMutableList()
     lateinit var rows: OrderRows

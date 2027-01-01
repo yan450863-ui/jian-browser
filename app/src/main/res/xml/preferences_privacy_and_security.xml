@@ -8,6 +8,9 @@
             app:key="jian_manage_site_passwords"
             app:title="@string/jian_password_manage" />
     </PreferenceCategory>
+    <PreferenceCategory android:title="图标与预览">
+        <Preference app:key="jian_image_limit" app:title="缓存数量" />
+    </PreferenceCategory>
     <PreferenceCategory android:title="清除浏览数据">
         <Preference
             app:key="@string/key_clear_tabs"

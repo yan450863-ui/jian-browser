@@ -22,6 +22,7 @@ class SwipeGestureLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var isSwipeEnabled = true
+    internal var pageTouch: PageGestures.Touch? = null
     internal var onFeedbackTouchDown: ((MotionEvent) -> Unit)? = null
 
     private val gestureListener = object : GestureDetector.SimpleOnGestureListener() {
@@ -84,6 +85,7 @@ class SwipeGestureLayout @JvmOverloads constructor(
             gestureBlocked = true
             cancelSwipe()
         }
+        if (isSwipeEnabled) pageTouch?.observe(event)
         return super.dispatchTouchEvent(event)
     }
 

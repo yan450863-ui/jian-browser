@@ -1,8 +1,11 @@
 package com.cookiejarapps.android.smartcookieweb.updates
 
+import android.Manifest
 import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,17 +30,20 @@ import kotlinx.coroutines.launch
 
 internal class BrowserUpdateDialog : DialogFragment() {
     private var offered: BrowserUpdateFeed? = null
-    private var verifiedApk: File? = null
     private var operation: Job? = null
     private var started = false
     private lateinit var progressBar: ProgressBar
     private val allowInstall = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (isAdded && requireContext().packageManager.canRequestPackageInstalls()) openInstaller()
     }
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val download = BrowserUpdateDownloadService.state.value
+        if (granted && download is BrowserUpdateDownloadService.State.Downloading) dismissAllowingStateLoss()
+        else if (isAdded) renderDownload(download)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        verifiedApk = savedInstanceState?.getString(VERIFIED_APK_PATH)?.let(::File)?.takeIf(File::isFile)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 BrowserUpdateDownloadService.state.collect(::renderDownload)
@@ -53,31 +59,21 @@ internal class BrowserUpdateDialog : DialogFragment() {
             .setMessage(R.string.jian_update_checking)
             .setView(content)
             .setNegativeButton(R.string.jian_update_close, null)
-            .setNeutralButton(R.string.jian_update_github) { _, _ ->
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offered?.releaseUrl ?: BrowserUpdateFeed.RELEASES_URL)))
-                } catch (_: ActivityNotFoundException) {
-                } catch (_: SecurityException) {
-                }
-            }
+            .setNeutralButton(R.string.jian_update_github, null)
             .setPositiveButton(R.string.jian_update_download, null)
             .create()
     }
 
-    override fun onStart() {
-        super.onStart()
-        if (started) return
-        started = true
+    override fun onResume() {
+        super.onResume()
+        BrowserUpdateDownloadService.resume(requireContext())
         val download = BrowserUpdateDownloadService.state.value
         if (download != BrowserUpdateDownloadService.State.Idle) {
             renderDownload(download)
             return
         }
-        if (verifiedApk?.isFile == true) {
-            state(getString(R.string.jian_update_install), getString(R.string.jian_update_restored),
-                R.string.jian_update_install, action = ::requestInstall)
-            return
-        }
+        if (started) return
+        started = true
         state(getString(R.string.jian_update_check), getString(R.string.jian_update_checking))
         val feed = offered
         if (feed != null) available(feed) else check()
@@ -111,7 +107,10 @@ internal class BrowserUpdateDialog : DialogFragment() {
             getString(R.string.jian_update_size, Formatter.formatShortFileSize(requireContext(), asset.size)),
             R.string.jian_update_download,
             negativeButton = R.string.jian_update_skip,
-            onNegative = { BrowserAutoUpdate.skip(requireContext(), feed.versionCode) },
+            onNegative = {
+                BrowserAutoUpdate.skip(requireContext(), feed.versionCode)
+                dismiss()
+            },
         ) { startDownload(feed, asset) }
     }
 
@@ -120,22 +119,25 @@ internal class BrowserUpdateDialog : DialogFragment() {
     }
 
     private fun renderDownload(download: BrowserUpdateDownloadService.State) {
+        if (download != BrowserUpdateDownloadService.State.Idle) operation?.cancel()
         when (download) {
             BrowserUpdateDownloadService.State.Idle -> Unit
             is BrowserUpdateDownloadService.State.Downloading -> {
                 offered = download.feed
-                verifiedApk = null
+                val notificationsOff = !BrowserUpdateDownloadService.notificationsEnabled(requireContext())
+                val progressText = download.progressText(requireContext())
                 state(
                     getString(R.string.jian_update_downloading_title, download.feed.versionName),
-                    download.progressText(requireContext()),
+                    if (notificationsOff) "$progressText\n${getString(R.string.jian_update_notifications_off)}" else progressText,
                     negativeButton = R.string.jian_update_background,
+                    onNegative = ::backgroundDownload,
                     progress = download.percent,
+                    notificationSettings = notificationsOff,
                 )
             }
             is BrowserUpdateDownloadService.State.Ready -> {
                 offered = download.feed
-                verifiedApk = download.file.takeIf(File::isFile)
-                if (verifiedApk == null) {
+                if (!download.file.isFile) {
                     renderDownload(BrowserUpdateDownloadService.State.Failed(download.feed, download.asset))
                     return
                 }
@@ -144,12 +146,42 @@ internal class BrowserUpdateDialog : DialogFragment() {
             }
             is BrowserUpdateDownloadService.State.Failed -> {
                 offered = download.feed
-                verifiedApk = null
                 val message = if (download.invalidApk) R.string.jian_update_invalid_apk else R.string.jian_update_download_failed
                 state(getString(R.string.jian_update_found, download.feed.versionName), getString(message),
                     R.string.jian_update_retry) { startDownload(download.feed, download.asset) }
             }
         }
+    }
+
+    private fun backgroundDownload() {
+        val context = requireContext()
+        val preferences = context.getSharedPreferences("browser-update", Context.MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !preferences.getBoolean(ASKED_NOTIFICATIONS, false)) {
+            preferences.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            dismiss()
+        }
+    }
+
+    private fun openNotificationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName))
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun openRelease() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(offered?.releaseUrl ?: BrowserUpdateFeed.RELEASES_URL)))
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+        dismiss()
     }
 
     private fun requestInstall() {
@@ -170,7 +202,8 @@ internal class BrowserUpdateDialog : DialogFragment() {
     }
 
     private fun openInstaller() {
-        val apk = verifiedApk?.takeIf(File::isFile) ?: run {
+        val ready = BrowserUpdateDownloadService.state.value as? BrowserUpdateDownloadService.State.Ready
+        val apk = ready?.file?.takeIf(File::isFile) ?: run {
             installFailed()
             return
         }
@@ -186,11 +219,6 @@ internal class BrowserUpdateDialog : DialogFragment() {
     private fun installFailed() = state(getString(R.string.jian_update_install),
         getString(R.string.jian_update_install_failed), R.string.jian_update_install, action = ::requestInstall)
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        verifiedApk?.takeIf(File::isFile)?.absolutePath?.let { outState.putString(VERIFIED_APK_PATH, it) }
-        super.onSaveInstanceState(outState)
-    }
-
     private fun state(
         title: String,
         message: String?,
@@ -198,6 +226,7 @@ internal class BrowserUpdateDialog : DialogFragment() {
         negativeButton: Int = R.string.jian_update_close,
         onNegative: (() -> Unit)? = null,
         progress: Int? = null,
+        notificationSettings: Boolean = false,
         action: (() -> Unit)? = null,
     ) {
         val alert = dialog as? AlertDialog ?: return
@@ -208,11 +237,14 @@ internal class BrowserUpdateDialog : DialogFragment() {
         alert.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
             setText(negativeButton)
             setOnClickListener {
-                onNegative?.invoke()
-                dismiss()
+                if (onNegative == null) dismiss() else onNegative()
             }
         }
-        alert.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility = if (progress == null) View.VISIBLE else View.GONE
+        alert.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+            visibility = if (notificationSettings || progress == null) View.VISIBLE else View.GONE
+            setText(if (notificationSettings) R.string.jian_update_notifications_settings else R.string.jian_update_github)
+            setOnClickListener { if (notificationSettings) openNotificationSettings() else openRelease() }
+        }
         alert.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
             visibility = if (button == null) View.GONE else View.VISIBLE
             if (button != null) setText(button)
@@ -227,7 +259,7 @@ internal class BrowserUpdateDialog : DialogFragment() {
 
     companion object {
         private const val TAG = "jian-browser-update"
-        private const val VERIFIED_APK_PATH = "verified_apk_path"
+        private const val ASKED_NOTIFICATIONS = "asked_update_notifications"
 
         fun show(activity: FragmentActivity, feed: BrowserUpdateFeed? = null): Boolean {
             val fragments = activity.supportFragmentManager

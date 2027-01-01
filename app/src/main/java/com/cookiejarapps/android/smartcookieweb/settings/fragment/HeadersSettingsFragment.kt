@@ -20,6 +20,7 @@ import com.cookiejarapps.android.smartcookieweb.addons.JianScriptTools
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle
 import com.cookiejarapps.android.smartcookieweb.components.toolbar.JianChromeStyle.Tone
 import com.cookiejarapps.android.smartcookieweb.downloads.JianDownloadsActivity
+import com.cookiejarapps.android.smartcookieweb.settings.GesturePreference
 import com.cookiejarapps.android.smartcookieweb.settings.activity.SettingsActivity
 
 class SettingsFragment : BaseSettingsFragment() {
@@ -55,6 +56,7 @@ class SettingsFragment : BaseSettingsFragment() {
         headerIcon("header_guide", R.drawable.jian_chrome_reader, Tone.Reading)
         headerIcon("header_general", R.drawable.jian_chrome_settings, Tone.System)
         headerIcon("header_customization", R.drawable.jian_chrome_spaces, Tone.Reading)
+        headerIcon("jian_gestures", R.drawable.jian_chrome_gestures, Tone.System)
         headerIcon("header_video", R.drawable.jian_chrome_sniffer, Tone.Download)
         findPreference<Preference>("header_video")?.isVisible = !privateMode
         headerIcon("header_privacy", R.drawable.jian_chrome_private, Tone.Private)
@@ -106,6 +108,7 @@ class SettingsFragment : BaseSettingsFragment() {
         }
         preferenceScreen.addPreference(empty)
         aliases = mapOf(
+            "jian_gestures" to GesturePreference.searchTerms,
             "header_ad_blocking" to getString(R.string.jian_settings_ad_terms),
             "header_scripts" to getString(R.string.jian_settings_script_terms),
             "header_bookmarks" to getString(R.string.jian_settings_bookmark_terms),
@@ -182,7 +185,7 @@ class SettingsFragment : BaseSettingsFragment() {
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
-        if (preference.fragment != null) hideSearchKeyboard()
+        if (preference.fragment != null || preference is GesturePreference) hideSearchKeyboard()
         return super.onPreferenceTreeClick(preference)
     }
 
@@ -202,6 +205,7 @@ class SettingsFragment : BaseSettingsFragment() {
         val matches = settingsSearchMatcher(query)
         for ((category, entries) in sections) {
             for (entry in entries) {
+                if (entry is GesturePreference) entry.searchQuery = query
                 val shortcut = entry.key in setOf("header_bookmarks", "header_downloads", "header_history", "header_offline")
                 entry.isVisible = (!shortcut || query.isNotBlank()) &&
                     matches(listOf(entry.title, entry.summary, category.title, aliases[entry.key]))
