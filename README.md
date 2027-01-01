@@ -8,7 +8,7 @@
 
 **简浏览器** 是一款适合单手操作的 Android 浏览器。地址栏、标签和常用工具都在屏幕底部。读到生词，长按就能看译文。遇到好文章，可以把正文和相关页面一起存进资料包，留到路上慢慢读。
 
-**[下载 2.61 正式版](https://github.com/yan450863-ui/jian-browser/releases/latest)**　适用于 Android 8.0 及以上的 ARM64 手机和平板，支持 Redmi K Pad 横竖屏布局。[更新说明](RELEASE_NOTES_BROWSER_2.61.md)
+**[下载 2.62 正式版](https://github.com/yan450863-ui/jian-browser/releases/latest)**　适用于 Android 8.0 及以上的 ARM64 手机和平板，支持 Redmi K Pad 横竖屏布局。[更新说明](RELEASE_NOTES_BROWSER_2.62.md)
 
 **[下载 OpenHarmony 0.15.3 预览版 HAP](https://github.com/yan450863-ui/jian-browser/releases/tag/openharmony-v0.15.3)**　适用于接受 OpenHarmony SDK 测试签名的 API 23 及以上环境。华为 HarmonyOS 手机兼容性待验证。[安装与自动更新](openharmony/README.md)
 

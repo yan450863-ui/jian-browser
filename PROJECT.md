@@ -1,9 +1,13 @@
 # 简浏览器开发记录
 
-- 项目版本：Android 2.61/code86（正式版），OpenHarmony 0.15.3/code20（预览版）
-- 最近实质修改日期：2026-12-28
+- 项目版本：Android 2.62/code87（正式版），OpenHarmony 0.15.3/code20（预览版）
+- 最近实质修改日期：2027-01-02
 
-独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.61 正式版说明](RELEASE_NOTES_BROWSER_2.61.md)和[更新清单](updates/browser.json)。
+独立 Android 浏览器，使用 GeckoView 显示网页。使用说明和构建入口见 [README.md](README.md)。本版变化见 [2.62 正式版说明](RELEASE_NOTES_BROWSER_2.62.md)和[更新清单](updates/browser.json)。
+
+## 2.62 正式版
+
+[GitHub](https://github.com/yan450863-ui/jian-browser/releases/tag/browser-v2.62) 和 [AtomGit](https://atomgit.com/yan450863-ui/jian-browser-releases/releases/browser-v2.62) 提供同一签名的 ARM64 安装包。手势操作位于设置首页。已安装同版本早期候选包时，请手动覆盖安装。
 
 ## 2.61 正式版
 
